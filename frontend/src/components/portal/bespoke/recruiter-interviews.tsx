@@ -114,7 +114,7 @@ export function RecruiterInterviewsModule({ role: _role }: { role?: Role }) {
       );
     },
     onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Failed to submit feedback.");
+      showToast(err instanceof ApiError ? err.message : "Failed to submit feedback");
     },
   });
 
@@ -127,10 +127,10 @@ export function RecruiterInterviewsModule({ role: _role }: { role?: Role }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["recruiter-interviews"] });
       qc.invalidateQueries({ queryKey: ["home"] });
-      showToast("Interview round cancelled.");
+      showToast("Interview round cancelled");
     },
     onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Failed to cancel interview.");
+      showToast(err instanceof ApiError ? err.message : "Failed to cancel interview");
     },
   });
 
@@ -142,7 +142,7 @@ export function RecruiterInterviewsModule({ role: _role }: { role?: Role }) {
       {/* Toast Notification */}
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl bg-ink px-4 py-3 text-sm text-surface shadow-2xl animate-in fade-in slide-in-from-bottom-2">
-          <Sparkles className="size-4 text-brand shrink-0" />
+          <Sparkles className="size-4 text-gold shrink-0" />
           <span>{toast}</span>
         </div>
       )}

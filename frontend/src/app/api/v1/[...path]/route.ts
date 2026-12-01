@@ -231,9 +231,9 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
     const parsed = LoginBody.safeParse(body);
     // Generic message: never reveal whether the account exists.
     if (!parsed.success) return error(401, "invalid_credentials", "Invalid email or password.");
-    // The University Super Admin signs in at university scope; everyone else into exactly one college.
+    // The University Super Admin and external recruiters sign in at university scope; everyone else into exactly one college.
     let college: string = ALL_COLLEGES;
-    if (parsed.data.role !== "admin") {
+    if (parsed.data.role !== "admin" && parsed.data.role !== "recruiter") {
       const c = await withRequestContext({ scope: "all", readOnly: true }, () => getCollege(parsed.data.college));
       if (!c) return error(422, "college_required", "Choose your college.");
       if (c.status === "Suspended") return error(403, "college_suspended", "Access for this college has been suspended by the university.");

@@ -17,7 +17,7 @@ export interface SessionPayload {
   name: string;
   /** University (tenant) id. */
   tenant: string;
-  /** College scope: a college id, or "all" (University Super Admin only). */
+  /** College scope: a college id, or "all" (University Super Admin or external recruiter). */
   college: string;
   /** Department name (e.g. for HOD, Faculty, or Student), if assigned. */
   department?: string;
@@ -93,7 +93,7 @@ export async function verifySession(
       typeof p.name !== "string" ||
       typeof p.tenant !== "string" ||
       !isCollegeScope(p.college) ||
-      (p.college === ALL_COLLEGES && p.role !== "admin") ||
+      (p.college === ALL_COLLEGES && p.role !== "admin" && p.role !== "recruiter") ||
       typeof p.mfa !== "boolean" ||
       typeof p.exp !== "number"
     ) {
