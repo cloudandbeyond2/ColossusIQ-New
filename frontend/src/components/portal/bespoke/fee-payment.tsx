@@ -35,96 +35,98 @@ export function FeePaymentModule() {
   const notOpen = !d.offlineModes.length;
   return (
     <div className="space-y-5">
-      {result ? (
-        <Card className={cn("flex items-start gap-3 p-4 text-sm", result.tone === "teal" ? "border-teal" : result.tone === "rose" ? "border-rose" : "border-amber")} role="status">
-          <Fi name={result.tone === "teal" ? "check-circle" : "info"} className={cn("mt-0.5", result.tone === "teal" ? "text-teal" : result.tone === "rose" ? "text-rose" : "text-amber")} />
-          <p className="text-ink-2">{result.text}</p>
-        </Card>
-      ) : null}
-      {d.access.locked ? (
-        <Card className="flex items-start gap-3 border-rose p-4 text-sm" role="alert">
-          <Fi name="lock" className="mt-0.5 text-rose" />
-          <p className="text-ink-2">
-            Your account is locked because the app fee for {d.academicYear} is unpaid. Pay below (or record an offline payment for the University to verify) and everything opens again.
-          </p>
-        </Card>
-      ) : null}
-
-      <Card className="grid gap-5 p-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-        <div className="space-y-1">
-          <p className="text-sm text-ink-3">App fee · academic year {d.academicYear}</p>
-          <p className="text-3xl font-semibold text-ink">{notOpen ? "—" : money(d.amount, d.currency)}</p>
-          {notOpen ? (
-            <p className="text-sm text-ink-3">The University has not opened fee payment yet. Nothing is due.</p>
-          ) : (
-            <p className="text-sm text-ink-3">
-              Due by <span className="font-medium text-ink-2">{day(d.dueDate)}</span>
-              {due ? <> · unpaid accounts lock after {day(d.lockDate)}</> : null}
-            </p>
-          )}
-        </div>
-        {!notOpen ? (
-          <Badge tone={d.status === "Due" ? (d.access.locked ? "rose" : "amber") : "teal"} className="h-fit justify-self-start px-3 py-1 text-sm md:justify-self-end">
-            {d.status === "Due" ? (d.pendingOffline ? "Awaiting verification" : "Due") : d.status}
-          </Badge>
+      <div className={cn("space-y-5", receipt && "print:hidden")}>
+        {result ? (
+          <Card className={cn("flex items-start gap-3 p-4 text-sm", result.tone === "teal" ? "border-teal" : result.tone === "rose" ? "border-rose" : "border-amber")} role="status">
+            <Fi name={result.tone === "teal" ? "check-circle" : "info"} className={cn("mt-0.5", result.tone === "teal" ? "text-teal" : result.tone === "rose" ? "text-rose" : "text-amber")} />
+            <p className="text-ink-2">{result.text}</p>
+          </Card>
         ) : null}
-      </Card>
+        {d.access.locked ? (
+          <Card className="flex items-start gap-3 border-rose p-4 text-sm" role="alert">
+            <Fi name="lock" className="mt-0.5 text-rose" />
+            <p className="text-ink-2">
+              Your account is locked because the app fee for {d.academicYear} is unpaid. Pay below (or record an offline payment for the University to verify) and everything opens again.
+            </p>
+          </Card>
+        ) : null}
 
-      {due && !d.pendingOffline ? (
-        <div className="grid gap-5 lg:grid-cols-2">
-          <PayOnline data={d} />
-          <PayOffline data={d} />
-        </div>
-      ) : null}
-      {due && d.pendingOffline ? (
-        <Card className="flex items-start gap-3 p-4 text-sm text-ink-2">
-          <Fi name="hourglass-end" className="mt-0.5 text-sky" />
-          <p>Your offline payment has been sent to the University for verification. Your account is cleared as soon as it is approved.</p>
-        </Card>
-      ) : null}
-
-      <Card>
-        <CardHeader title="Payment history" subtitle="Every payment you have made or started, with receipts for completed ones." />
-        {d.payments.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-ink-3">
-                <tr>
-                  <th className="px-5 py-2 font-medium">Date</th>
-                  <th className="px-5 py-2 font-medium">Year</th>
-                  <th className="px-5 py-2 font-medium">Method</th>
-                  <th className="px-5 py-2 font-medium">Amount</th>
-                  <th className="px-5 py-2 font-medium">Status</th>
-                  <th className="px-5 py-2 font-medium" />
-                </tr>
-              </thead>
-              <tbody>
-                {d.payments.map((p) => (
-                  <tr key={p.id} className="border-t border-line">
-                    <td className="px-5 py-3 text-ink-2">{day(p.createdAt)}</td>
-                    <td className="px-5 py-3 text-ink-2">{p.academicYear}</td>
-                    <td className="px-5 py-3 text-ink-2">{p.gateway === "offline" ? `Offline · ${p.offlineMode}` : GATEWAY_NAMES[p.gateway]}</td>
-                    <td className="px-5 py-3 font-medium text-ink">{money(p.amount, p.currency)}</td>
-                    <td className="px-5 py-3">
-                      <Badge tone={p.status === "Paid" ? "teal" : p.status === "Pending verification" ? "sky" : p.status === "Created" ? "neutral" : toneForStatus(p.status)}>{p.status === "Created" ? "Not completed" : p.status}</Badge>
-                      {p.status === "Rejected" && p.reviewNote ? <p className="mt-1 text-xs text-ink-3">{p.reviewNote}</p> : null}
-                    </td>
-                    <td className="px-5 py-3 text-right">
-                      {p.status === "Paid" ? (
-                        <Button size="sm" variant="secondary" onClick={() => setReceipt(p)}>
-                          <Fi name="receipt" /> Receipt
-                        </Button>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <Card className="grid gap-5 p-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+          <div className="space-y-1">
+            <p className="text-sm text-ink-3">App fee · academic year {d.academicYear}</p>
+            <p className="text-3xl font-semibold text-ink">{notOpen ? "—" : money(d.amount, d.currency)}</p>
+            {notOpen ? (
+              <p className="text-sm text-ink-3">The University has not opened fee payment yet. Nothing is due.</p>
+            ) : (
+              <p className="text-sm text-ink-3">
+                Due by <span className="font-medium text-ink-2">{day(d.dueDate)}</span>
+                {due ? <> · unpaid accounts lock after {day(d.lockDate)}</> : null}
+              </p>
+            )}
           </div>
-        ) : (
-          <p className="px-5 pb-5 text-sm text-ink-3">No payments yet.</p>
-        )}
-      </Card>
+          {!notOpen ? (
+            <Badge tone={d.status === "Due" ? (d.access.locked ? "rose" : "amber") : "teal"} className="h-fit justify-self-start px-3 py-1 text-sm md:justify-self-end">
+              {d.status === "Due" ? (d.pendingOffline ? "Awaiting verification" : "Due") : d.status}
+            </Badge>
+          ) : null}
+        </Card>
+
+        {due && !d.pendingOffline ? (
+          <div className="grid gap-5 lg:grid-cols-2">
+            <PayOnline data={d} />
+            <PayOffline data={d} />
+          </div>
+        ) : null}
+        {due && d.pendingOffline ? (
+          <Card className="flex items-start gap-3 p-4 text-sm text-ink-2">
+            <Fi name="hourglass-end" className="mt-0.5 text-sky" />
+            <p>Your offline payment has been sent to the University for verification. Your account is cleared as soon as it is approved.</p>
+          </Card>
+        ) : null}
+
+        <Card>
+          <CardHeader title="Payment history" subtitle="Every payment you have made or started, with receipts for completed ones." />
+          {d.payments.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs uppercase tracking-wide text-ink-3">
+                  <tr>
+                    <th className="px-5 py-2 font-medium">Date</th>
+                    <th className="px-5 py-2 font-medium">Year</th>
+                    <th className="px-5 py-2 font-medium">Method</th>
+                    <th className="px-5 py-2 font-medium">Amount</th>
+                    <th className="px-5 py-2 font-medium">Status</th>
+                    <th className="px-5 py-2 font-medium" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.payments.map((p) => (
+                    <tr key={p.id} className="border-t border-line">
+                      <td className="px-5 py-3 text-ink-2">{day(p.createdAt)}</td>
+                      <td className="px-5 py-3 text-ink-2">{p.academicYear}</td>
+                      <td className="px-5 py-3 text-ink-2">{p.gateway === "offline" ? `Offline · ${p.offlineMode}` : GATEWAY_NAMES[p.gateway]}</td>
+                      <td className="px-5 py-3 font-medium text-ink">{money(p.amount, p.currency)}</td>
+                      <td className="px-5 py-3">
+                        <Badge tone={p.status === "Paid" ? "teal" : p.status === "Pending verification" ? "sky" : p.status === "Created" ? "neutral" : toneForStatus(p.status)}>{p.status === "Created" ? "Not completed" : p.status}</Badge>
+                        {p.status === "Rejected" && p.reviewNote ? <p className="mt-1 text-xs text-ink-3">{p.reviewNote}</p> : null}
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        {p.status === "Paid" ? (
+                          <Button size="sm" variant="secondary" onClick={() => setReceipt(p)}>
+                            <Fi name="receipt" /> Receipt
+                          </Button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="px-5 pb-5 text-sm text-ink-3">No payments yet.</p>
+          )}
+        </Card>
+      </div>
       {receipt ? <Receipt payment={receipt} onClose={() => setReceipt(null)} /> : null}
     </div>
   );
@@ -272,8 +274,8 @@ function Receipt({ payment: p, onClose }: { payment: FeePayment; onClose: () => 
     ["Date", day(p.updatedAt)],
   ];
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4 print:static print:bg-white" role="dialog" aria-modal="true" aria-label="Payment receipt">
-      <Card className="w-full max-w-md space-y-4 p-6 print:border-0 print:shadow-none">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4 print:static print:bg-transparent print:p-0" role="dialog" aria-modal="true" aria-label="Payment receipt">
+      <Card className="print-area w-full max-w-md space-y-4 p-6 print:border-0 print:shadow-none">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs uppercase tracking-wide text-ink-3">Payment receipt</p>

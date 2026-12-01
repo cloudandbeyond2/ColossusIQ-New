@@ -129,11 +129,11 @@ export function TalentSearchModule({ role: _role }: { role?: Role }) {
       const cand = shortlistingCandidate;
       setShortlistingCandidate(null);
       showToast(
-        `Shortlisted ${cand?.name || "candidate"} for role "${vars.roleRequisition}"!`
+        `Shortlisted ${cand?.name || "candidate"} for role "${vars.roleRequisition}"`
       );
     },
     onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Failed to shortlist candidate.");
+      showToast(err instanceof ApiError ? err.message : "Failed to shortlist candidate");
     },
   });
 
@@ -145,7 +145,7 @@ export function TalentSearchModule({ role: _role }: { role?: Role }) {
       {/* Toast Notification */}
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl bg-ink px-4 py-3 text-sm text-surface shadow-2xl animate-in fade-in slide-in-from-bottom-2">
-          <Sparkles className="size-4 text-brand shrink-0" />
+          <Sparkles className="size-4 text-gold shrink-0" />
           <span>{toast}</span>
         </div>
       )}

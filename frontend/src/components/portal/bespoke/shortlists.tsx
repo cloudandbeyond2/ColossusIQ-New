@@ -104,7 +104,7 @@ export function ShortlistsModule({ role: _role }: { role?: Role }) {
       showToast(`Updated stage for ${updated.candidateName} to "${updated.stage}"`);
     },
     onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Failed to update stage.");
+      showToast(err instanceof ApiError ? err.message : "Failed to update stage");
     },
   });
 
@@ -118,10 +118,10 @@ export function ShortlistsModule({ role: _role }: { role?: Role }) {
       qc.invalidateQueries({ queryKey: ["recruiter-shortlists"] });
       qc.invalidateQueries({ queryKey: ["recruiter-candidates"] });
       qc.invalidateQueries({ queryKey: ["home"] });
-      showToast("Removed candidate from shortlist requisition.");
+      showToast("Removed candidate from shortlist requisition");
     },
     onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Failed to remove candidate.");
+      showToast(err instanceof ApiError ? err.message : "Failed to remove candidate");
     },
   });
 
@@ -137,10 +137,10 @@ export function ShortlistsModule({ role: _role }: { role?: Role }) {
       qc.invalidateQueries({ queryKey: ["recruiter-interviews"] });
       qc.invalidateQueries({ queryKey: ["home"] });
       setSchedulingFor(null);
-      showToast(`Interview scheduled for ${created.candidateName} (${created.dateTime})!`);
+      showToast(`Interview scheduled for ${created.candidateName} (${created.dateTime})`);
     },
     onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Failed to schedule interview.");
+      showToast(err instanceof ApiError ? err.message : "Failed to schedule interview");
     },
   });
 
@@ -200,7 +200,7 @@ export function ShortlistsModule({ role: _role }: { role?: Role }) {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    showToast("Downloaded candidate shortlists CSV.");
+    showToast("Downloaded candidate shortlists CSV");
   };
 
   if (isLoading) return <TemplateSkeleton />;
@@ -211,7 +211,7 @@ export function ShortlistsModule({ role: _role }: { role?: Role }) {
       {/* Toast Notification */}
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl bg-ink px-4 py-3 text-sm text-surface shadow-2xl animate-in fade-in slide-in-from-bottom-2">
-          <Sparkles className="size-4 text-brand shrink-0" />
+          <Sparkles className="size-4 text-gold shrink-0" />
           <span>{toast}</span>
         </div>
       )}

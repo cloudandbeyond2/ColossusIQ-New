@@ -41,6 +41,7 @@ const DOMAINS: Record<string, string> = {
 
 function devCredentialsFor(r: Role, cId: string) {
   if (r === "admin") return { email: "admin@tntu.edu.in", password: "Dev-6WQsYmZ2" };
+  if (r === "recruiter") return { email: "talent@techcorp.example", password: "Dev-6WQsYmZ2" };
   const domain = DOMAINS[cId] ?? "ait.edu.in";
   const userPrefix =
     r === "student"
@@ -73,7 +74,7 @@ export function LoginForm({ fixedCollege }: { fixedCollege?: { id: string; name:
   const [colleges, setColleges] = useState<PublicColleges | null>(null);
   const [demo, setDemo] = useState(false);
   const [college, setCollege] = useState(fixedCollege?.id ?? "");
-  const isSuperAdmin = role === "admin";
+  const isUniversityWide = role === "admin" || role === "recruiter";
 
   useEffect(() => {
     let alive = true;
@@ -110,14 +111,14 @@ export function LoginForm({ fixedCollege }: { fixedCollege?: { id: string; name:
       setErrors(Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message])));
       return;
     }
-    if (!isSuperAdmin && !college) {
+    if (!isUniversityWide && !college) {
       setErrors({ college: "Choose your college" });
       return;
     }
     setErrors({});
     setBusy(true);
     try {
-      const r = await apiFetch("/api/v1/auth/login", z.object({ mfaRequired: z.boolean(), mfaHint: z.enum(["demo", "authenticator"]).optional() }), { method: "POST", body: { ...parsed.data, role, ...(isSuperAdmin ? {} : { college }) } });
+      const r = await apiFetch("/api/v1/auth/login", z.object({ mfaRequired: z.boolean(), mfaHint: z.enum(["demo", "authenticator"]).optional() }), { method: "POST", body: { ...parsed.data, role, ...(isUniversityWide ? {} : { college }) } });
       sessionStorage.setItem("ciq_mfa_hint", r.mfaHint ?? "demo");
       // Carry a validated same-origin `next` path through MFA.
       const next = safeNextPath(params.get("next"), "");
@@ -191,11 +192,14 @@ export function LoginForm({ fixedCollege }: { fixedCollege?: { id: string; name:
               Signing in to <strong>{fixedCollege.name}</strong>
             </span>
           </p>
-        ) : isSuperAdmin ? (
+        ) : isUniversityWide ? (
           <p className="flex items-start gap-2 rounded-xl border border-violet/30 bg-violet-soft px-3.5 py-3 text-sm text-ink">
             <span className="mt-0.5 text-violet">★</span>
             <span>
-              Signing in at <strong>university level</strong> ({colleges?.university ?? "the university"}). You can manage every college and switch into any one after sign-in.
+              Signing in at <strong>university level</strong> ({colleges?.university ?? "the university"}).{" "}
+              {role === "admin"
+                ? "You can manage every college and switch into any one after sign-in."
+                : "You can manage drives, candidates, and interviews across participating colleges."}
             </span>
           </p>
         ) : (
