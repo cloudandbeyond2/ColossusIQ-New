@@ -6,50 +6,63 @@ import { z } from "zod";
 import { apiFetch } from "@/lib/api/client";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { LoadError } from "@/components/ui/load-error";
-import { Badge, Button, Card, Spinner, inputClass } from "@/components/ui/primitives";
+import { Button, Card, Spinner, inputClass } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
-// Schema
-const AuditEntrySchema = z.object({
-  id: z.string(),
-  timestamp: z.string(),
+// Live API entry schema from GET /api/v1/audit/recent
+const RawAuditEntrySchema = z.object({
+  at: z.string(),
   actor: z.string(),
-  actorRole: z.string().optional().default(""),
-  actorEmail: z.string().optional().default(""),
-  tenant: z.string().optional().default(""),
   action: z.string(),
-  category: z.enum(["auth", "config", "data", "ai", "user", "billing", "security", "content"]),
-  severity: z.enum(["info", "warning", "critical"]),
-  resource: z.string().optional().default(""),
-  resourceId: z.string().optional().default(""),
-  ip: z.string().optional().default(""),
-  detail: z.string().optional().default(""),
-  outcome: z.enum(["success", "failure"]).optional().default("success"),
+  target: z.string(),
+  collegeId: z.string().nullable().optional(),
 });
-type AuditEntry = z.infer<typeof AuditEntrySchema>;
 
-const ResponseSchema = z.union([
-  z.object({ entries: z.array(AuditEntrySchema) }).transform((v) => v.entries),
-  z.object({ data: z.array(AuditEntrySchema) }).transform((v) => v.data),
-  z.array(AuditEntrySchema),
-  z.unknown().transform(() => [] as AuditEntry[]),
-]);
+interface AuditEntry {
+  id: string;
+  timestamp: string;
+  actor: string;
+  tenant: string;
+  action: string;
+  category: "auth" | "config" | "data" | "ai" | "user" | "billing" | "security" | "content";
+  severity: "info" | "warning" | "critical";
+  resource: string;
+  outcome: "success" | "failure";
+}
 
-// Demo entries
-const DEMO: AuditEntry[] = [
-  { id: "a001", timestamp: "2026-10-29T07:44:12Z", actor: "Rajesh Kumar", actorRole: "admin", actorEmail: "rajesh@colossusiq.com", tenant: "Platform", action: "ai-provider.update", category: "config", severity: "warning", resource: "ai-providers", resourceId: "gemini-1.5-pro", ip: "103.24.11.5", detail: "Default model changed from gemini-1.5-flash to gemini-1.5-pro", outcome: "success" },
-  { id: "a002", timestamp: "2026-10-29T07:38:55Z", actor: "Priya Anand", actorRole: "institution", actorEmail: "principal@psg.edu.in", tenant: "PSG College", action: "user.role.change", category: "user", severity: "warning", resource: "users", resourceId: "usr-441", ip: "202.88.12.34", detail: "Role changed from faculty to hod for Dr. Suresh Babu", outcome: "success" },
-  { id: "a003", timestamp: "2026-10-29T07:31:04Z", actor: "System", actorRole: "system", actorEmail: "", tenant: "SNS College", action: "ai.request.failed", category: "ai", severity: "critical", resource: "research-agent", resourceId: "req-8821", ip: "", detail: "Research agent exceeded token quota (4096 limit). Request aborted.", outcome: "failure" },
-  { id: "a004", timestamp: "2026-10-29T07:22:40Z", actor: "Meena Krishnan", actorRole: "admin", actorEmail: "meena@colossusiq.com", tenant: "Platform", action: "module.toggle", category: "config", severity: "info", resource: "module-control", resourceId: "viva", ip: "103.24.11.5", detail: "Module 'Viva Simulator' disabled for role: student across 3 colleges", outcome: "success" },
-  { id: "a005", timestamp: "2026-10-29T07:15:19Z", actor: "Arjun Selvam", actorRole: "institution", actorEmail: "admin@kpr.edu.in", tenant: "KPR Institute", action: "score.override", category: "data", severity: "critical", resource: "evaluation", resourceId: "eval-2291", ip: "49.207.88.100", detail: "AI score overridden: Q3 changed from 6/10 to 9/10 for student ID STU-882", outcome: "success" },
-  { id: "a006", timestamp: "2026-10-29T07:08:02Z", actor: "Rajesh Kumar", actorRole: "admin", actorEmail: "rajesh@colossusiq.com", tenant: "Platform", action: "billing.waiver.grant", category: "billing", severity: "warning", resource: "billing", resourceId: "college-017", ip: "103.24.11.5", detail: "Fee waiver granted for Bannari Amman Institute (annual fee Rs. 12,000)", outcome: "success" },
-  { id: "a007", timestamp: "2026-10-29T06:59:33Z", actor: "Divya Lakshmi", actorRole: "institution", actorEmail: "it@rvsgroup.edu.in", tenant: "RVS College", action: "integration.secret.update", category: "security", severity: "warning", resource: "integrations", resourceId: "whatsapp-gateway", ip: "122.167.44.21", detail: "WhatsApp gateway API key rotated", outcome: "success" },
-  { id: "a008", timestamp: "2026-10-29T06:52:11Z", actor: "Unknown", actorRole: "", actorEmail: "unknown", tenant: "Amrita Vishwa", action: "auth.login.failed", category: "auth", severity: "critical", resource: "auth", resourceId: "", ip: "91.108.4.10", detail: "5 consecutive failed login attempts for admin@amrita.edu — account locked", outcome: "failure" },
-  { id: "a009", timestamp: "2026-10-29T06:44:28Z", actor: "Meena Krishnan", actorRole: "admin", actorEmail: "meena@colossusiq.com", tenant: "Platform", action: "content.publish", category: "content", severity: "info", resource: "content-desk", resourceId: "ca-2026-10-29", ip: "103.24.11.5", detail: "Current affairs batch (28 items) published to 14 colleges", outcome: "success" },
-  { id: "a010", timestamp: "2026-10-29T06:38:55Z", actor: "Suresh Babu", actorRole: "hod", actorEmail: "hod.cse@psg.edu.in", tenant: "PSG College", action: "certificate.issue", category: "data", severity: "info", resource: "certificate-authority", resourceId: "cert-9901", ip: "202.88.12.34", detail: "Certificate of Merit issued to student STU-441 (A+ grade, AI Fundamentals)", outcome: "success" },
-  { id: "a011", timestamp: "2026-10-29T06:30:07Z", actor: "System", actorRole: "system", actorEmail: "", tenant: "Platform", action: "security.mfa.enforce", category: "security", severity: "info", resource: "security-settings", resourceId: "", ip: "", detail: "MFA enforcement activated for all institution-role users (3 colleges affected)", outcome: "success" },
-  { id: "a012", timestamp: "2026-10-29T06:22:44Z", actor: "Rajesh Kumar", actorRole: "admin", actorEmail: "rajesh@colossusiq.com", tenant: "Platform", action: "college.suspend", category: "config", severity: "critical", resource: "colleges", resourceId: "college-004", ip: "103.24.11.5", detail: "College account suspended: Pending fee clearance (Rs. 48,000 overdue)", outcome: "success" },
-];
+function classifyAudit(action: string, target: string): Pick<AuditEntry, "category" | "severity" | "outcome"> {
+  const hay = `${action} ${target}`.toLowerCase();
+  const outcome: AuditEntry["outcome"] = /fail|blocked|denied|reject|error|revoke/.test(hay) ? "failure" : "success";
+  const category: AuditEntry["category"] =
+    /sign-in|login|mfa|session|password/.test(hay) ? "auth"
+    : /billing|fee|waive|payment|clear/.test(hay) ? "billing"
+    : /ai|provider|agent/.test(hay) ? "ai"
+    : /security|lock|suspend|revok/.test(hay) ? "security"
+    : /user|role|staff|permission/.test(hay) ? "user"
+    : /content|curriculum|notice|publish/.test(hay) ? "content"
+    : /module|integration|setting|brand|college|scope/.test(hay) ? "config"
+    : "data";
+  const severity: AuditEntry["severity"] =
+    outcome === "failure" || /suspend|override|revok|delete|lock/.test(hay) ? "critical"
+    : /role|provider|module|waive|security|publish|config|integration/.test(hay) ? "warning"
+    : "info";
+  return { category, severity, outcome };
+}
+
+const ResponseSchema = z.array(RawAuditEntrySchema).transform((rows) =>
+  rows.map((r, i): AuditEntry => {
+    const meta = classifyAudit(r.action, r.target);
+    return {
+      id: `${r.at}-${i}`,
+      timestamp: r.at,
+      actor: r.actor,
+      tenant: r.collegeId || "University",
+      action: r.action,
+      resource: r.target,
+      ...meta,
+    };
+  }),
+);
 
 function fmtTs(ts: string) {
   try {
@@ -87,7 +100,7 @@ const SEVERITIES = ["all", "info", "warning", "critical"] as const;
 
 interface Props { role: string }
 
-export function AuditLogModule({ role }: Props) {
+export function AuditLogModule({}: Props) {
   const [search, setSearch] = useState("");
   const [filterCategory, setFilterCategory] = useState("all");
   const [filterSeverity, setFilterSeverity] = useState("all");
@@ -96,16 +109,13 @@ export function AuditLogModule({ role }: Props) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const { data: raw, isLoading, error, refetch } = useQuery({
+  const { data: raw, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["audit-log"],
-    queryFn: async () => {
-      const res = await apiFetch("/api/admin/audit-log", ResponseSchema);
-      return res ?? DEMO;
-    },
-    staleTime: 60_000,
+    queryFn: () => apiFetch("/api/v1/audit/recent", ResponseSchema),
+    staleTime: 15_000,
   });
 
-  const entries: AuditEntry[] = raw ?? DEMO;
+  const entries: AuditEntry[] = useMemo(() => raw ?? [], [raw]);
 
   const tenants = useMemo(() => ["all", ...Array.from(new Set(entries.map((e) => e.tenant).filter(Boolean))).sort()], [entries]);
 
@@ -116,7 +126,7 @@ export function AuditLogModule({ role }: Props) {
       if (filterSeverity !== "all" && e.severity !== filterSeverity) return false;
       if (filterOutcome !== "all" && e.outcome !== filterOutcome) return false;
       if (filterTenant !== "all" && e.tenant !== filterTenant) return false;
-      if (q && !(`${e.actor} ${e.action} ${e.resource} ${e.detail} ${e.actorEmail} ${e.ip}`.toLowerCase().includes(q))) return false;
+      if (q && !(`${e.actor} ${e.action} ${e.resource} ${e.tenant}`.toLowerCase().includes(q))) return false;
       return true;
     });
   }, [entries, search, filterCategory, filterSeverity, filterOutcome, filterTenant]);
@@ -136,9 +146,9 @@ export function AuditLogModule({ role }: Props) {
   }
 
   function exportCsv() {
-    const header = "id,timestamp,actor,actorRole,actorEmail,tenant,action,category,severity,resource,resourceId,ip,detail,outcome";
+    const header = "id,timestamp,actor,tenant,action,category,severity,resource,outcome";
     const rows = filtered.map((e) =>
-      `${e.id},${e.timestamp},${JSON.stringify(e.actor)},${e.actorRole},${JSON.stringify(e.actorEmail)},${JSON.stringify(e.tenant)},${e.action},${e.category},${e.severity},${e.resource},${e.resourceId},${e.ip},${JSON.stringify(e.detail)},${e.outcome}`
+      `${e.id},${e.timestamp},${JSON.stringify(e.actor)},${JSON.stringify(e.tenant)},${JSON.stringify(e.action)},${e.category},${e.severity},${JSON.stringify(e.resource)},${e.outcome}`
     );
     const csv = [header, ...rows].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
@@ -159,7 +169,7 @@ export function AuditLogModule({ role }: Props) {
   }
 
   if (isLoading) return <TemplateSkeleton />;
-  if (error && !entries.length) return <LoadError error={error} onRetry={() => refetch()} />;
+  if (error) return <LoadError error={error} onRetry={() => void refetch()} />;
 
   return (
     <div className="space-y-6">
@@ -172,8 +182,11 @@ export function AuditLogModule({ role }: Props) {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" size="sm" onClick={copyJson}>{copied ? "Copied!" : "Copy JSON"}</Button>
-          <Button variant="secondary" size="sm" onClick={exportCsv}>Export CSV</Button>
+          <Button variant="secondary" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+            {isFetching ? <Spinner className="size-3.5" /> : "Refresh"}
+          </Button>
+          <Button variant="secondary" size="sm" onClick={copyJson} disabled={filtered.length === 0}>{copied ? "Copied!" : "Copy JSON"}</Button>
+          <Button variant="secondary" size="sm" onClick={exportCsv} disabled={filtered.length === 0}>Export CSV</Button>
         </div>
       </div>
 
@@ -260,9 +273,6 @@ export function AuditLogModule({ role }: Props) {
                   </td>
                   <td className="px-4 py-3">
                     <p className="font-medium text-gray-800 dark:text-gray-200 text-sm">{entry.actor}</p>
-                    {entry.actorRole && (
-                      <p className="text-xs text-gray-400 dark:text-gray-500 capitalize">{entry.actorRole}</p>
-                    )}
                   </td>
                   <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{entry.tenant || "—"}</td>
                   <td className="px-4 py-3 font-mono text-xs text-gray-700 dark:text-gray-300">{entry.action}</td>
@@ -278,34 +288,30 @@ export function AuditLogModule({ role }: Props) {
                   </td>
                   <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 font-mono">{entry.resource || "—"}</td>
                   <td className="px-4 py-3">
-                    <span className={cn("px-2 py-0.5 rounded text-xs font-medium capitalize", OUTCOME_CLASS[entry.outcome ?? "success"])}>
-                      {entry.outcome ?? "success"}
+                    <span className={cn("px-2 py-0.5 rounded text-xs font-medium capitalize", OUTCOME_CLASS[entry.outcome])}>
+                      {entry.outcome}
                     </span>
                   </td>
                 </tr>
                 {expanded === entry.id && (
                   <tr className="bg-indigo-50/30 dark:bg-indigo-900/5">
                     <td colSpan={8} className="px-6 py-4">
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs text-gray-600 dark:text-gray-400">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs text-gray-600 dark:text-gray-400">
                         <div>
-                          <p className="font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide text-[10px] mb-0.5">Log ID</p>
-                          <p className="font-mono">{entry.id}</p>
+                          <p className="font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide text-[10px] mb-0.5">Timestamp</p>
+                          <p className="font-mono">{entry.timestamp}</p>
                         </div>
                         <div>
-                          <p className="font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide text-[10px] mb-0.5">Actor Email</p>
-                          <p>{entry.actorEmail || "—"}</p>
+                          <p className="font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide text-[10px] mb-0.5">Scope / College</p>
+                          <p>{entry.tenant}</p>
                         </div>
                         <div>
-                          <p className="font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide text-[10px] mb-0.5">IP Address</p>
-                          <p className="font-mono">{entry.ip || "—"}</p>
+                          <p className="font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide text-[10px] mb-0.5">Target</p>
+                          <p className="font-mono">{entry.resource || "—"}</p>
                         </div>
                         <div>
-                          <p className="font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide text-[10px] mb-0.5">Resource ID</p>
-                          <p className="font-mono">{entry.resourceId || "—"}</p>
-                        </div>
-                        <div className="col-span-2">
-                          <p className="font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide text-[10px] mb-0.5">Detail</p>
-                          <p className="leading-relaxed">{entry.detail || "No additional detail."}</p>
+                          <p className="font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wide text-[10px] mb-0.5">Action</p>
+                          <p>{entry.action}</p>
                         </div>
                       </div>
                     </td>
@@ -319,7 +325,6 @@ export function AuditLogModule({ role }: Props) {
 
       <p className="text-xs text-gray-400 dark:text-gray-500">
         Showing {filtered.length} of {entries.length} entries. Click a row to expand detail.
-        {entries === DEMO && " (Demo data — connect the audit API to see live logs.)"}
         {" "}Audit entries are immutable and cannot be edited or deleted.
       </p>
     </div>

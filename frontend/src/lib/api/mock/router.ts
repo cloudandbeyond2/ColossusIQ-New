@@ -243,7 +243,8 @@ import { dispatchBilling } from "./billing";
 import { feeNotifications } from "@/lib/billing/reminders";
 import { getAssessmentById, loadDynamicAssessments, submitAssessmentTest } from "./assessments";
 import { platformHealth } from "./platform-pages";
-import { API_AREAS, apiAreaOpen, disabledPairs, pairKey } from "@/lib/module-access";
+import { apiAreaOpen, apiAreaSlugs, disabledPairs, pairKey } from "@/lib/module-access";
+import { saveNaacReadiness } from "./naac-readiness";
 import { dispatchExperience, experienceNotifications } from "./experience";
 import { dispatchViva } from "./viva";
 import { dispatchResume } from "./resume";
@@ -471,6 +472,7 @@ export const PATTERNS = [
   "DELETE modules/events/:id",
   "GET modules/:id",
   "PUT modules/:id",
+  "PATCH modules/:id",
   "GET clubs",
   "POST clubs",
   "PUT clubs/:id",
@@ -597,7 +599,9 @@ const LEARNING_AREAS = new Set(["learning", "quizzes", "certificates", "placemen
 
 export async function dispatch(method: string, segs: string[], rawBody: unknown, session: SessionPayload, query: URLSearchParams): Promise<MockResult> {
   // Module Control: an API area switched off (for every module it serves) for this role is closed.
-  if (API_AREAS[segs[0] ?? ""] && !apiAreaOpen(segs[0]!, session.role, await disabledPairs())) return { status: 403, body: { error: { code: "module_disabled", message: "This module has been switched off for your role." } } };
+  if (apiAreaSlugs(segs) && !apiAreaOpen(segs, session.role, await disabledPairs())) {
+    return { status: 403, body: { error: { code: "module_disabled", message: "This module has been switched off for your role." } } };
+  }
   if (segs[0] === "module-control") return dispatchModuleControl(method, segs, rawBody, session);
   if (segs[0] === "notifications") return dispatchNotifications(method, segs, rawBody, session);
   if (segs[0] === "notice-board") return dispatchNotices(method, segs, rawBody, session);
@@ -1240,6 +1244,49 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
 
       return ok({ ok: true, values });
     }
+    case "PATCH modules/:id": {
+      const mod = b ? findModule(b) : undefined;
+      if (!mod) return notFound();
+      if (mod.slug !== "naac-readiness") return err(400, "invalid_module", "Module does not support PATCH updates.");
+      if (!mod.roles.includes(session.role) || (session.role !== "institution" && session.role !== "admin")) return forbidden();
+      if (!(await moduleEnabled(mod, session))) return err(403, "module_disabled", "This module is not enabled for your college.");
+      if (session.college === ALL_COLLEGES) return err(409, "choose_college", "Pick a college before saving NAAC readiness metrics.");
+
+      let parsedBody: unknown = rawBody;
+      if (typeof rawBody === "string" && rawBody) {
+        try {
+          parsedBody = JSON.parse(rawBody);
+        } catch {
+          return err(400, "invalid_body", "Invalid JSON payload.");
+        }
+      }
+      const NaacPatchBody = z.object({
+        dimensions: z
+          .array(
+            z.object({
+              name: z.string().min(1).max(200),
+              score: z.coerce.number().min(0).max(100),
+              target: z.coerce.number().min(0).max(100),
+            }),
+          )
+          .optional(),
+        strengths: z.array(z.string()).optional(),
+        gaps: z.array(z.string()).optional(),
+        plan: z.array(z.string()).optional(),
+      });
+      const parsed = NaacPatchBody.safeParse(parsedBody);
+      if (!parsed.success) return err(422, "validation", "Invalid NAAC readiness payload.");
+
+      const updated = await saveNaacReadiness(session.college, parsed.data, session);
+      await getStore().audit.add({
+        actor: session.name,
+        action: "Updated NAAC readiness scorecard",
+        target: mod.slug,
+        collegeId: session.college,
+        actorSub: session.sub,
+      });
+      return ok({ ok: true, ...updated });
+    }
 
     case "GET modules/staff": {
       return ok(listStaff());
@@ -1260,20 +1307,58 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
     }
 
     case "GET modules/events": {
-      return ok(listEvents());
+      const eventsMod = findModule("events");
+      if (!eventsMod || !eventsMod.roles.includes(session.role)) return forbidden();
+      if (!(await moduleEnabled(eventsMod, session))) return err(403, "module_disabled", "This module is not enabled for your college.");
+      return ok(listEvents(session.college));
     }
     case "POST modules/events": {
-      const parsed = typeof rawBody === "string" ? JSON.parse(rawBody) : rawBody;
-      const created = createEvent(parsed ?? {}, session.college === ALL_COLLEGES ? undefined : session.college);
+      const eventsMod = findModule("events");
+      if (!eventsMod || !eventsMod.roles.includes(session.role)) return forbidden();
+      if (!(await moduleEnabled(eventsMod, session))) return err(403, "module_disabled", "This module is not enabled for your college.");
+      if (!can(session.role, "events:manage")) return err(403, "forbidden", "You don't have permission to manage campus events.");
+      let parsed: Record<string, unknown> = {};
+      try {
+        parsed = (typeof rawBody === "string" ? JSON.parse(rawBody) : rawBody) ?? {};
+      } catch {
+        return err(400, "invalid_body", "Invalid event payload.");
+      }
+      const targetCollege =
+        session.college === ALL_COLLEGES
+          ? typeof parsed.collegeId === "string" && parsed.collegeId.trim()
+            ? parsed.collegeId.trim()
+            : undefined
+          : session.college;
+      const created = createEvent(parsed, targetCollege);
+      await getStore().audit.add({
+        actor: session.name,
+        action: `Created event: ${created.title}`,
+        target: created.id,
+        collegeId: targetCollege ?? null,
+        actorSub: session.sub,
+      });
       return { status: 201, body: created };
     }
     case "PUT modules/events/:id": {
-      const parsed = typeof rawBody === "string" ? JSON.parse(rawBody) : rawBody;
-      const updated = updateEvent(String(b ?? ""), parsed ?? {});
+      const eventsMod = findModule("events");
+      if (!eventsMod || !eventsMod.roles.includes(session.role)) return forbidden();
+      if (!(await moduleEnabled(eventsMod, session))) return err(403, "module_disabled", "This module is not enabled for your college.");
+      if (!can(session.role, "events:manage")) return err(403, "forbidden", "You don't have permission to manage campus events.");
+      let parsed: Record<string, unknown> = {};
+      try {
+        parsed = (typeof rawBody === "string" ? JSON.parse(rawBody) : rawBody) ?? {};
+      } catch {
+        return err(400, "invalid_body", "Invalid event payload.");
+      }
+      const updated = updateEvent(String(b ?? ""), parsed, session.college);
       return updated ? ok(updated) : notFound();
     }
     case "DELETE modules/events/:id": {
-      const okDelete = deleteEvent(String(b ?? ""));
+      const eventsMod = findModule("events");
+      if (!eventsMod || !eventsMod.roles.includes(session.role)) return forbidden();
+      if (!(await moduleEnabled(eventsMod, session))) return err(403, "module_disabled", "This module is not enabled for your college.");
+      if (!can(session.role, "events:manage")) return err(403, "forbidden", "You don't have permission to manage campus events.");
+      const okDelete = deleteEvent(String(b ?? ""), session.college);
       return okDelete ? ok({ ok: true }) : notFound();
     }
 
@@ -2754,6 +2839,12 @@ async function dispatchStaff(
   rawBody: unknown,
   session: SessionPayload
 ): Promise<MockResult> {
+  const staffMod = findModule("staff");
+  if (!staffMod || !staffMod.roles.includes(session.role)) return forbidden();
+  if (!(await moduleEnabled(staffMod, session))) {
+    return err(403, "module_disabled", "This module is not enabled for your college.");
+  }
+
   const targetCollege = session.college !== ALL_COLLEGES ? session.college : undefined;
   const store = getStore().records;
   const res = RESOURCES.staff!;
@@ -2762,11 +2853,14 @@ async function dispatchStaff(
   if (typeof rawBody === "string" && rawBody) {
     try {
       body = JSON.parse(rawBody);
-    } catch {}
+    } catch {
+      return err(400, "invalid_body", "Invalid JSON payload.");
+    }
   }
 
   // GET /modules/staff
   if (method === "GET" && segs.length === 2) {
+    if (!can(session.role, "staff:manage") && session.role !== "hod") return forbidden();
     const list = await store.list(res, {
       scope: session.college,
       college: targetCollege,
@@ -2790,9 +2884,17 @@ async function dispatchStaff(
 
   // POST /modules/staff
   if (method === "POST" && segs.length === 2) {
+    if (!can(session.role, "staff:manage")) return err(403, "forbidden", "You don't have permission to add staff members.");
     if (!body || typeof body !== "object") return err(400, "invalid_body", "Invalid staff data.");
     const name = String(body.name || "").trim();
     if (!name) return err(422, "validation", "Full name is required.");
+
+    let postCollege: string | null = targetCollege ?? null;
+    if (session.college === ALL_COLLEGES) {
+      const reqCollege = typeof body.collegeId === "string" ? body.collegeId.trim() : "";
+      if (!reqCollege) return err(422, "validation", "Choose a college before adding a staff member.");
+      postCollege = reqCollege;
+    }
 
     const staffId = String(body.staffId || "").trim();
     const department = String(body.department || "Anatomy").trim();
@@ -2821,7 +2923,7 @@ async function dispatchStaff(
         status,
         staffId: staffId || "MED001",
       },
-      targetCollege ?? null
+      postCollege
     );
 
     const recordId = String((rec as any)?.id || staffId || "MED001");
@@ -2845,9 +2947,10 @@ async function dispatchStaff(
 
   // PUT /modules/staff/:id
   if (method === "PUT" && segs.length === 3) {
+    if (!can(session.role, "staff:manage")) return err(403, "forbidden", "You don't have permission to update staff members.");
     const id = segs[2]!;
     const existing = await store.get(res, id);
-    if (!existing) return notFound();
+    if (!existing || (session.college !== ALL_COLLEGES && existing.collegeId !== session.college)) return notFound();
     const existingData: any = (existing as any).data || existing;
     const name = String(body?.name || existingData.fullName || existingData.name || "").trim();
     await store.update(
@@ -2869,7 +2972,10 @@ async function dispatchStaff(
 
   // DELETE /modules/staff/:id
   if (method === "DELETE" && segs.length === 3) {
+    if (!can(session.role, "staff:manage")) return err(403, "forbidden", "You don't have permission to remove staff members.");
     const id = segs[2]!;
+    const existing = await store.get(res, id);
+    if (!existing || (session.college !== ALL_COLLEGES && existing.collegeId !== session.college)) return notFound();
     await store.delete(res, id);
     return ok({ ok: true });
   }

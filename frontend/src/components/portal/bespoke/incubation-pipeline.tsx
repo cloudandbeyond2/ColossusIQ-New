@@ -105,6 +105,9 @@ export function IncubationPipelineModule({ role: _role }: { role?: Role }) {
     setTimeout(() => setToast(null), 3500);
   };
 
+  const errorMessage = (err: unknown, fallback: string) =>
+    err instanceof ApiError || err instanceof Error ? err.message || fallback : fallback;
+
   // Mutation: Create Venture
   const createMutation = useMutation({
     mutationFn: (body: CreateVentureInput) =>
@@ -117,6 +120,7 @@ export function IncubationPipelineModule({ role: _role }: { role?: Role }) {
       setIsAddOpen(false);
       showToast(`Venture "${newV.name}" added to pipeline!`);
     },
+    onError: (err) => showToast(errorMessage(err, "Failed to add venture.")),
   });
 
   // Mutation: Advance Stage
@@ -130,6 +134,7 @@ export function IncubationPipelineModule({ role: _role }: { role?: Role }) {
       qc.invalidateQueries({ queryKey: ["incubation-pipeline"] });
       showToast(`Moved "${updated.name}" to ${updated.stage}`);
     },
+    onError: (err) => showToast(errorMessage(err, "Failed to update stage.")),
   });
 
   // Mutation: Review Venture
@@ -144,6 +149,7 @@ export function IncubationPipelineModule({ role: _role }: { role?: Role }) {
       setReviewingVenture(null);
       showToast(`Review saved for "${updated.name}" (${updated.reviewVerdict})`);
     },
+    onError: (err) => showToast(errorMessage(err, "Failed to submit review.")),
   });
 
   // Mutation: Delete Venture
@@ -156,6 +162,7 @@ export function IncubationPipelineModule({ role: _role }: { role?: Role }) {
       qc.invalidateQueries({ queryKey: ["incubation-pipeline"] });
       showToast("Venture removed from pipeline.");
     },
+    onError: (err) => showToast(errorMessage(err, "Failed to delete venture.")),
   });
 
   const filteredVentures = useMemo(() => {
@@ -744,6 +751,12 @@ export function IncubationPipelineModule({ role: _role }: { role?: Role }) {
               }}
               className="space-y-3.5 text-xs overflow-y-auto pr-1"
             >
+              {createMutation.error && (
+                <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                  <AlertCircle className="size-4 shrink-0" />
+                  <span>{errorMessage(createMutation.error, "Failed to add venture.")}</span>
+                </div>
+              )}
               <div>
                 <label className="block font-semibold text-ink">Venture Name *</label>
                 <input
@@ -907,6 +920,12 @@ export function IncubationPipelineModule({ role: _role }: { role?: Role }) {
               }}
               className="space-y-3.5 text-xs overflow-y-auto pr-1"
             >
+              {reviewMutation.error && (
+                <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                  <AlertCircle className="size-4 shrink-0" />
+                  <span>{errorMessage(reviewMutation.error, "Failed to submit review.")}</span>
+                </div>
+              )}
               <div className="rounded-lg bg-surface-2 p-3">
                 <p className="font-semibold text-ink">{reviewingVenture.tagline}</p>
                 <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-ink-3">
@@ -958,7 +977,7 @@ export function IncubationPipelineModule({ role: _role }: { role?: Role }) {
                   <label className="block font-semibold text-ink">Grant Allocation (if approved)</label>
                   <input
                     name="grantAmount"
-                    defaultValue={reviewingVenture.grantAmount}
+                    defaultValue={reviewingVenture.grantAmount === "\u2014" ? "" : reviewingVenture.grantAmount}
                     placeholder="e.g. ₹2,00,000 (Seed Grant)"
                     className={cn(inputClass, "mt-1")}
                   />

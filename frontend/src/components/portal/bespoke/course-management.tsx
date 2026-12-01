@@ -18,6 +18,7 @@ import {
   Layers,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api/client";
+import { CollegeOptions } from "@/lib/api/schemas";
 import type { Role } from "@/lib/auth/roles";
 import { Button, Card, Field, Spinner, inputClass } from "@/components/ui/primitives";
 import { TemplateSkeleton } from "@/components/modules/shared";
@@ -53,6 +54,7 @@ interface Course {
   enrolled?: number;
   description?: string;
   department?: string;
+  collegeId?: string;
   version?: number;
 }
 
@@ -176,6 +178,7 @@ function CourseModal({
   saving,
   error,
   stream,
+  colleges,
 }: {
   initial: CourseForm;
   onClose: () => void;
@@ -183,12 +186,16 @@ function CourseModal({
   saving: boolean;
   error?: string | null;
   stream?: Stream | string | null;
+  colleges?: Array<{ id: string; name: string }>;
 }) {
   const currentStream: Stream = (stream && stream in STREAM_DEFS) ? (stream as Stream) : "engineering";
   const def = STREAM_DEFS[currentStream];
   const isMedical = currentStream === "medical";
 
-  const [form, setForm] = useState<CourseForm>(initial);
+  const [form, setForm] = useState<CourseForm>(() => ({
+    ...initial,
+    collegeId: initial.collegeId ?? colleges?.[0]?.id ?? "",
+  }));
   const set = <K extends keyof CourseForm>(k: K, v: CourseForm[K]) =>
     setForm((p) => ({ ...p, [k]: v }));
 
@@ -225,6 +232,24 @@ function CourseModal({
             <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
             <span>{error}</span>
           </div>
+        )}
+
+        {colleges && colleges.length > 0 && !initial.name && (
+          <Field label="College *" htmlFor="course-college">
+            <select
+              id="course-college"
+              className={inputClass}
+              value={form.collegeId ?? ""}
+              onChange={(e) => set("collegeId", e.target.value)}
+            >
+              <option value="">Choose college...</option>
+              {colleges.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.id})
+                </option>
+              ))}
+            </select>
+          </Field>
         )}
 
         <div className="grid sm:grid-cols-2 gap-4">
@@ -369,9 +394,17 @@ export function CourseManagementModule({ role }: { role: Role }) {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const { data: sessionData } = useQuery<{ department?: string; name?: string; stream?: string }>({
+  const { data: sessionData } = useQuery<{ college?: string; department?: string; name?: string; stream?: string }>({
     queryKey: ["auth-session"],
     queryFn: () => apiFetch("/api/v1/auth/session", z.any()),
+    staleTime: 60_000,
+  });
+
+  const isPlatformScope = sessionData?.college === "all";
+  const { data: collegeOptions } = useQuery({
+    queryKey: ["colleges", "options", "course-management"],
+    queryFn: () => apiFetch("/api/v1/colleges/options", CollegeOptions),
+    enabled: isPlatformScope,
     staleTime: 60_000,
   });
 
@@ -409,6 +442,7 @@ export function CourseManagementModule({ role }: { role: Role }) {
         createdBy: sessionData?.name || facultyName || "Faculty",
         status: statusValue,
         description: payload.description?.trim() || "",
+        ...(!payload.id && isPlatformScope && payload.collegeId ? { collegeId: payload.collegeId } : {}),
       };
 
       const body = payload.id
@@ -741,6 +775,7 @@ export function CourseManagementModule({ role }: { role: Role }) {
           initial={modal.editing ? { ...modal.editing } : (isMedical ? { ...EMPTY_FORM, semester: "Phase I" } : EMPTY_FORM)}
           error={modal.error}
           stream={sessionData?.stream}
+          colleges={isPlatformScope ? collegeOptions?.colleges : undefined}
           onClose={() => setModal({ open: false, editing: null, error: null })}
           onSave={(form) => {
             const fresh = courses.find((item) => item.id === modal.editing?.id);

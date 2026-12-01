@@ -339,16 +339,11 @@ export function StaffModule({ role }: { role: Role }) {
   const nextStaffId = useMemo(() => generateNextStaffId(staff), [staff]);
 
   const saveMutation = useMutation({
-    mutationFn: async (payload: StaffForm & { id?: string }) => {
-      try {
-        return await apiFetch(payload.id ? `/api/v1/modules/staff/${payload.id}` : "/api/v1/modules/staff", z.any(), {
-          method: payload.id ? "PUT" : "POST",
-          body: payload,
-        });
-      } catch {
-        return payload;
-      }
-    },
+    mutationFn: (payload: StaffForm & { id?: string }) =>
+      apiFetch(payload.id ? `/api/v1/modules/staff/${payload.id}` : "/api/v1/modules/staff", z.any(), {
+        method: payload.id ? "PUT" : "POST",
+        body: payload,
+      }),
     onSuccess: (res: any, payload) => {
       setLocalStaff((prev) => {
         if (payload.id) {
@@ -356,8 +351,8 @@ export function StaffModule({ role }: { role: Role }) {
         }
         const created: StaffMember = {
           ...payload,
-          id: res?.id ? String(res.id) : String(Date.now()),
-          staffId: payload.staffId || generateNextStaffId(prev),
+          id: res?.staff?.id ? String(res.staff.id) : res?.id ? String(res.id) : String(Date.now()),
+          staffId: res?.staff?.staffId ? String(res.staff.staffId) : payload.staffId || generateNextStaffId(prev),
         };
         return [...prev, created];
       });
@@ -365,23 +360,18 @@ export function StaffModule({ role }: { role: Role }) {
       setModal({ open: false, editing: null });
       showToast(modal.editing ? "Staff member updated." : "Staff member added.");
     },
-    onError: () => showToast("Could not save. Please try again.", false),
+    onError: (err) => showToast(err instanceof Error ? err.message : "Could not save. Please try again.", false),
   });
 
   const deleteMutation = useMutation({
-    mutationFn: async (id: string) => {
-      try {
-        return await apiFetch(`/api/v1/modules/staff/${id}`, z.any(), { method: "DELETE" });
-      } catch {
-        return { ok: true };
-      }
-    },
+    mutationFn: (id: string) =>
+      apiFetch(`/api/v1/modules/staff/${id}`, z.any(), { method: "DELETE" }),
     onSuccess: (_, id) => {
       setLocalStaff((prev) => prev.filter((s) => s.id !== id));
       void qc.invalidateQueries({ queryKey: ["staff"] });
       showToast("Staff member removed.");
     },
-    onError: () => showToast("Delete failed.", false),
+    onError: (err) => showToast(err instanceof Error ? err.message : "Delete failed.", false),
   });
 
   const filtered = useMemo(() => {

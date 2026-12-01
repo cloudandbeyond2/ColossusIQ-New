@@ -165,6 +165,12 @@ export async function dispatchAlumni(
 
   // 4. PATCH /api/v1/alumni/requests/:id - Update mentorship request
   if (method === "PATCH" && segs[1] === "requests" && segs[2]) {
+    if (!isStaff) {
+      return err(403, "forbidden", "Only placement coordinators and staff can update mentorship requests.");
+    }
+    const existing = (await store.listRequests(s.college)).find((r) => r.id === segs[2]);
+    if (!existing) return err(404, "not_found", "Request not found.");
+
     const parse = UpdateMentorshipRequestBody.safeParse(rawBody);
     if (!parse.success) return err(422, "validation", "Invalid update payload.");
 
@@ -176,6 +182,12 @@ export async function dispatchAlumni(
 
   // 5. DELETE /api/v1/alumni/requests/:id - Cancel/withdraw request
   if (method === "DELETE" && segs[1] === "requests" && segs[2]) {
+    const existing = (await store.listRequests(s.college)).find((r) => r.id === segs[2]);
+    if (!existing) return err(404, "not_found", "Request not found.");
+    if (!isStaff && !(s.role === "student" && existing.studentId === s.sub)) {
+      return err(403, "forbidden", "You can only cancel your own mentorship requests.");
+    }
+
     const deleted = await store.deleteRequest(segs[2]);
     if (!deleted) return err(404, "not_found", "Request not found.");
 

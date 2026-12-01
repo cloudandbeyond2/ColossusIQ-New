@@ -69,7 +69,7 @@ const TIER_TONES: Record<ReadinessTier, "neutral" | "amber" | "sky" | "teal"> = 
 
 export function FundingReadinessModule({ role: _role }: { role?: Role }) {
   const qc = useQueryClient();
-  const [selectedVentureId, setSelectedVentureId] = useState<string>("stu-agrisoil");
+  const [selectedVentureId, setSelectedVentureId] = useState<string>("");
   const [toast, setToast] = useState<string | null>(null);
 
   // Local editable state for current evaluation
@@ -96,10 +96,14 @@ export function FundingReadinessModule({ role: _role }: { role?: Role }) {
     queryKey: ["funding-readiness", selectedVentureId],
     queryFn: () =>
       apiFetch(
-        `/api/v1/incubation/funding-readiness?ventureId=${encodeURIComponent(selectedVentureId)}`,
+        selectedVentureId
+          ? `/api/v1/incubation/funding-readiness?ventureId=${encodeURIComponent(selectedVentureId)}`
+          : "/api/v1/incubation/funding-readiness",
         FundingReadinessOverview
       ),
   });
+
+  const activeVentureId = data?.currentEvaluation?.ventureId ?? data?.selectedVentureId ?? selectedVentureId;
 
   // Sync server data to local editable state when loaded or when venture changes
   useEffect(() => {
@@ -136,7 +140,7 @@ export function FundingReadinessModule({ role: _role }: { role?: Role }) {
   // Save Evaluation Mutation
   const saveMutation = useMutation({
     mutationFn: (input: UpdateReadinessInput) =>
-      apiFetch(`/api/v1/incubation/funding-readiness/${selectedVentureId}`, z.any(), {
+      apiFetch(`/api/v1/incubation/funding-readiness/${encodeURIComponent(activeVentureId)}`, z.any(), {
         method: "PATCH",
         body: input,
       }),
@@ -340,7 +344,7 @@ export function FundingReadinessModule({ role: _role }: { role?: Role }) {
         {/* Horizontal scrollable venture pills */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
           {data.allVentures.map((v) => {
-            const isSelected = v.ventureId === selectedVentureId;
+            const isSelected = v.ventureId === activeVentureId;
             return (
               <button
                 key={v.ventureId}

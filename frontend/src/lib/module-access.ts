@@ -108,11 +108,25 @@ export const API_AREAS: Record<string, string[]> = {
   integrations: ["integrations"],
   sports: ["sports"],
   hackathons: ["hackathons"],
+  "incubation-pipeline": ["incubation-pipeline"],
+  "incubation/mentors": ["mentors"],
+  "incubation/startups": ["startups"],
+  "incubation/funding-readiness": ["funding-readiness"],
+  alumni: ["alumni"],
 };
 
+/** Resolve matching module slugs for a request path (checks `seg0/seg1` before `seg0`). */
+export function apiAreaSlugs(segs: string[]): string[] | undefined {
+  if (segs.length >= 2) {
+    const two = `${segs[0]}/${segs[1]}`;
+    if (API_AREAS[two]) return API_AREAS[two];
+  }
+  return API_AREAS[segs[0] ?? ""];
+}
+
 /** Whether the role may use an API area, given the switched-off pairs. */
-export function apiAreaOpen(segment: string, role: Role, pairs: Set<string>): boolean {
-  const slugs = API_AREAS[segment];
+export function apiAreaOpen(segment: string | string[], role: Role, pairs: Set<string>): boolean {
+  const slugs = Array.isArray(segment) ? apiAreaSlugs(segment) : API_AREAS[segment];
   if (!slugs) return true;
   const granted = slugs.filter((s) => findModule(s)?.roles.includes(role));
   if (!granted.length) return true;

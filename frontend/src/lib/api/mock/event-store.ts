@@ -30,6 +30,7 @@ export interface CalEvent {
   capacity?: number;
   registered?: number;
   description?: string;
+  collegeId?: string;
 }
 
 const INITIAL_EVENTS: CalEvent[] = [
@@ -43,8 +44,14 @@ const INITIAL_EVENTS: CalEvent[] = [
 
 let eventsList: CalEvent[] = [...INITIAL_EVENTS];
 
-export function listEvents(): { events: CalEvent[]; total: number } {
-  return { events: [...eventsList], total: eventsList.length };
+function visibleInScope(event: CalEvent, scope?: string): boolean {
+  if (!scope || scope === "all") return true;
+  return !event.collegeId || event.collegeId === scope;
+}
+
+export function listEvents(scope?: string): { events: CalEvent[]; total: number } {
+  const filtered = eventsList.filter((e) => visibleInScope(e, scope));
+  return { events: [...filtered], total: filtered.length };
 }
 
 export function createEvent(item: Partial<CalEvent>, collegeId?: string): CalEvent {
@@ -61,6 +68,7 @@ export function createEvent(item: Partial<CalEvent>, collegeId?: string): CalEve
     capacity: item.capacity !== undefined ? Number(item.capacity) : 100,
     registered: item.registered !== undefined ? Number(item.registered) : 0,
     description: item.description || undefined,
+    ...(collegeId ? { collegeId } : {}),
   };
   eventsList.unshift(newEvent);
 
@@ -86,14 +94,17 @@ export function createEvent(item: Partial<CalEvent>, collegeId?: string): CalEve
   return newEvent;
 }
 
-export function updateEvent(id: string, item: Partial<CalEvent>): CalEvent | null {
+export function updateEvent(id: string, item: Partial<CalEvent>, scope?: string): CalEvent | null {
   const idx = eventsList.findIndex((e) => e.id === id);
   if (idx === -1) return null;
+  if (!visibleInScope(eventsList[idx]!, scope)) return null;
   eventsList[idx] = { ...eventsList[idx]!, ...item };
   return eventsList[idx]!;
 }
 
-export function deleteEvent(id: string): boolean {
+export function deleteEvent(id: string, scope?: string): boolean {
+  const target = eventsList.find((e) => e.id === id);
+  if (!target || !visibleInScope(target, scope)) return false;
   const before = eventsList.length;
   eventsList = eventsList.filter((e) => e.id !== id);
   return eventsList.length < before;

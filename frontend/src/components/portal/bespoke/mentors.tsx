@@ -92,6 +92,7 @@ export function MentorNetworkModule({ role: _role }: { role?: Role }) {
 
   // Modals
   const [isInviteOpen, setIsInviteOpen] = useState(false);
+  const [expertiseInput, setExpertiseInput] = useState("");
   const [assigningMentor, setAssigningMentor] = useState<MentorItem | null>(null);
   const [loggingSessionMentor, setLoggingSessionMentor] = useState<MentorItem | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -100,6 +101,9 @@ export function MentorNetworkModule({ role: _role }: { role?: Role }) {
     setToast(msg);
     setTimeout(() => setToast(null), 3500);
   };
+
+  const errorMessage = (err: unknown, fallback: string) =>
+    err instanceof ApiError || err instanceof Error ? err.message || fallback : fallback;
 
   // Queries
   const query = useQuery({
@@ -122,8 +126,10 @@ export function MentorNetworkModule({ role: _role }: { role?: Role }) {
     onSuccess: (m) => {
       qc.invalidateQueries({ queryKey: ["incubation-mentors"] });
       setIsInviteOpen(false);
+      setExpertiseInput("");
       showToast(`Invited ${m.name} to the Mentor Network!`);
     },
+    onError: (err) => showToast(errorMessage(err, "Failed to invite mentor.")),
   });
 
   // Mutation: Assign Mentor to Venture
@@ -139,6 +145,7 @@ export function MentorNetworkModule({ role: _role }: { role?: Role }) {
       setAssigningMentor(null);
       showToast(`Assigned ${m.name} to venture!`);
     },
+    onError: (err) => showToast(errorMessage(err, "Failed to assign mentor.")),
   });
 
   // Mutation: Unassign Mentor from Venture
@@ -153,6 +160,7 @@ export function MentorNetworkModule({ role: _role }: { role?: Role }) {
       qc.invalidateQueries({ queryKey: ["incubation-pipeline"] });
       showToast("Mentor unassigned from venture.");
     },
+    onError: (err) => showToast(errorMessage(err, "Failed to unassign mentor.")),
   });
 
   // Mutation: Log Session
@@ -167,6 +175,7 @@ export function MentorNetworkModule({ role: _role }: { role?: Role }) {
       setLoggingSessionMentor(null);
       showToast(`Logged session for ${m.name}! Total: ${m.sessionsCompleted}`);
     },
+    onError: (err) => showToast(errorMessage(err, "Failed to log session.")),
   });
 
   // Mutation: Toggle Availability
@@ -180,6 +189,7 @@ export function MentorNetworkModule({ role: _role }: { role?: Role }) {
       qc.invalidateQueries({ queryKey: ["incubation-mentors"] });
       showToast(`${m.name} status updated to ${m.availability}.`);
     },
+    onError: (err) => showToast(errorMessage(err, "Failed to update availability.")),
   });
 
   // Mutation: Delete Mentor
@@ -192,6 +202,7 @@ export function MentorNetworkModule({ role: _role }: { role?: Role }) {
       qc.invalidateQueries({ queryKey: ["incubation-mentors"] });
       showToast("Mentor removed from network.");
     },
+    onError: (err) => showToast(errorMessage(err, "Failed to remove mentor.")),
   });
 
   const filteredMentors = useMemo(() => {
@@ -762,6 +773,12 @@ export function MentorNetworkModule({ role: _role }: { role?: Role }) {
               }}
               className="space-y-3.5 text-xs overflow-y-auto pr-1"
             >
+              {inviteMutation.error && (
+                <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                  <AlertCircle className="size-4 shrink-0" />
+                  <span>{errorMessage(inviteMutation.error, "Failed to invite mentor.")}</span>
+                </div>
+              )}
               <div>
                 <label className="block font-semibold text-ink">Mentor Full Name *</label>
                 <input
@@ -821,15 +838,30 @@ export function MentorNetworkModule({ role: _role }: { role?: Role }) {
                 <input
                   name="expertise"
                   required
+                  value={expertiseInput}
+                  onChange={(e) => setExpertiseInput(e.target.value)}
                   placeholder="AI/ML, HealthTech, Patent Filing, Scale"
                   className={cn(inputClass, "mt-1")}
                 />
-                <div className="mt-1 flex flex-wrap gap-1">
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   <span className="text-[10px] text-ink-3">Quick suggestions:</span>
                   {COMMON_EXPERTISE_TAGS.slice(0, 5).map((tag) => (
-                    <span key={tag} className="text-[10px] text-brand hover:underline cursor-pointer">
-                      {tag},
-                    </span>
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => {
+                        const existing = expertiseInput
+                          .split(",")
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        if (!existing.some((t) => t.toLowerCase() === tag.toLowerCase())) {
+                          setExpertiseInput([...existing, tag].join(", "));
+                        }
+                      }}
+                      className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-brand hover:bg-brand-soft cursor-pointer transition-colors"
+                    >
+                      + {tag}
+                    </button>
                   ))}
                 </div>
               </div>
@@ -912,6 +944,12 @@ export function MentorNetworkModule({ role: _role }: { role?: Role }) {
               }}
               className="space-y-4 text-xs"
             >
+              {assignMutation.error && (
+                <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                  <AlertCircle className="size-4 shrink-0" />
+                  <span>{errorMessage(assignMutation.error, "Failed to assign mentor.")}</span>
+                </div>
+              )}
               <div>
                 <label className="block font-semibold text-ink">Select Incubation Venture *</label>
                 {availableVentures.length === 0 ? (
@@ -993,6 +1031,12 @@ export function MentorNetworkModule({ role: _role }: { role?: Role }) {
               }}
               className="space-y-3.5 text-xs"
             >
+              {sessionMutation.error && (
+                <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                  <AlertCircle className="size-4 shrink-0" />
+                  <span>{errorMessage(sessionMutation.error, "Failed to log session.")}</span>
+                </div>
+              )}
               <div>
                 <label className="block font-semibold text-ink">Venture Advised *</label>
                 <select name="ventureName" required className={cn(inputClass, "mt-1")}>

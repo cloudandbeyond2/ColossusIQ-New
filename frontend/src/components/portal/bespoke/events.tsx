@@ -236,21 +236,15 @@ export function EventsModule({ role }: { role: Role }) {
   }, [data, localEvents]);
 
   const saveMutation = useMutation({
-    mutationFn: async (payload: EventForm & { id?: string }) => {
-      try {
-        return await apiFetch(
-          payload.id ? `/api/v1/modules/events/${payload.id}` : "/api/v1/modules/events",
-          z.any(),
-          {
-            method: payload.id ? "PUT" : "POST",
-            body: payload,
-          }
-        );
-      } catch (err) {
-        console.error("Save event API error, updating locally:", err);
-        return payload;
-      }
-    },
+    mutationFn: (payload: EventForm & { id?: string }) =>
+      apiFetch(
+        payload.id ? `/api/v1/modules/events/${payload.id}` : "/api/v1/modules/events",
+        z.any(),
+        {
+          method: payload.id ? "PUT" : "POST",
+          body: payload,
+        }
+      ),
     onSuccess: (res: any, payload) => {
       setLocalEvents((prev) => {
         if (payload.id) {
@@ -267,24 +261,18 @@ export function EventsModule({ role }: { role: Role }) {
       setModal({ open: false, editing: null });
       showToast(modal.editing ? "Event updated." : "Event created.");
     },
-    onError: () => showToast("Could not save.", false),
+    onError: (err) => showToast(err instanceof Error ? err.message : "Could not save.", false),
   });
 
   const deleteMutation = useMutation({
-    mutationFn: async (id: string) => {
-      try {
-        return await apiFetch(`/api/v1/modules/events/${id}`, z.any(), { method: "DELETE" });
-      } catch (err) {
-        console.error("Delete event API error, removing locally:", err);
-        return { ok: true };
-      }
-    },
+    mutationFn: (id: string) =>
+      apiFetch(`/api/v1/modules/events/${id}`, z.any(), { method: "DELETE" }),
     onSuccess: (_, id) => {
       setLocalEvents((prev) => prev.filter((e) => e.id !== id));
       void qc.invalidateQueries({ queryKey: ["events"] });
       showToast("Event removed.");
     },
-    onError: () => showToast("Delete failed.", false),
+    onError: (err) => showToast(err instanceof Error ? err.message : "Delete failed.", false),
   });
 
   const filtered = useMemo(() => {

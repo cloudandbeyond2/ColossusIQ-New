@@ -150,22 +150,114 @@ export async function naacCriteria(scope: string, session?: SessionPayload): Pro
   ];
 }
 
+export interface NaacReadinessPatch {
+  dimensions?: Array<{ name: string; score: number; target: number }>;
+  strengths?: string[];
+  gaps?: string[];
+  plan?: string[];
+}
+
+function normalizeDimValue(val: number): number {
+  if (!Number.isFinite(val)) return 0;
+  return Math.max(0, Math.min(100, Math.round(val)));
+}
+
+function normalizeStringList(items: unknown): string[] | null {
+  if (!Array.isArray(items)) return null;
+  return items
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, 50);
+}
+
 export async function dynamicNaacReadiness(scope: string, session?: SessionPayload): Promise<ScorecardData> {
   const criteria = await naacCriteria(scope, session);
-  const overall = Math.round(criteria.reduce((a, c) => a + c.score, 0) / criteria.length);
-  const meets = criteria.filter((c) => c.score >= c.target);
-  const below = criteria.filter((c) => c.score < c.target).sort((a, b) => a.score - a.target - (b.score - b.target));
+  const saved = scope && scope !== ALL_COLLEGES ? await getStore().settings.get(scope, "naac-readiness") : undefined;
+
+  let dimensions = criteria.map((c) => ({ name: c.name, score: c.score, target: c.target }));
+  if (saved && Array.isArray(saved.dimensions)) {
+    const savedMap = new Map<string, { score: number; target: number }>();
+    for (const item of saved.dimensions) {
+      if (item && typeof item === "object" && "name" in item) {
+        const rec = item as { name?: unknown; score?: unknown; target?: unknown };
+        if (typeof rec.name === "string" && typeof rec.score === "number" && typeof rec.target === "number") {
+          savedMap.set(rec.name, {
+            score: normalizeDimValue(rec.score),
+            target: normalizeDimValue(rec.target),
+          });
+        }
+      }
+    }
+    if (savedMap.size > 0) {
+      dimensions = dimensions.map((d) => {
+        const override = savedMap.get(d.name);
+        return override ? { name: d.name, score: override.score, target: override.target } : d;
+      });
+    }
+  }
+
+  const overall = Math.round(dimensions.reduce((a, c) => a + c.score, 0) / dimensions.length);
+  const meets = criteria.filter((_, idx) => dimensions[idx]!.score >= dimensions[idx]!.target);
+  const below = criteria
+    .map((c, idx) => ({ criterion: c, dim: dimensions[idx]! }))
+    .filter(({ dim }) => dim.score < dim.target)
+    .sort((a, b) => a.dim.score - a.dim.target - (b.dim.score - b.dim.target));
+
+  const savedStrengths = saved ? normalizeStringList(saved.strengths) : null;
+  const savedGaps = saved ? normalizeStringList(saved.gaps) : null;
+  const savedPlan = saved ? normalizeStringList(saved.plan) : null;
 
   return {
     template: "scorecard",
-    headline: `NAAC readiness — seven criteria, ${meets.length} of ${criteria.length} at target`,
+    headline: `NAAC readiness — seven criteria, ${meets.length} of ${dimensions.length} at target`,
     overall,
-    dimensions: criteria.map((c) => ({ name: c.name, score: c.score, target: c.target })),
-    strengths: meets.length > 0 ? meets.map((c) => `${c.name}: ${c.evidence}`) : ["No criterion has reached its target yet; the gaps below show where the evidence is thinnest."],
-    gaps: [
-      ...below.map((c) => `${c.name} (${c.score} of ${c.target}): ${c.evidence}`),
+    dimensions,
+    strengths:
+      savedStrengths ??
+      (meets.length > 0
+        ? meets.map((c) => `${c.name}: ${c.evidence}`)
+        : ["No criterion has reached its target yet; the gaps below show where the evidence is thinnest."]),
+    gaps: savedGaps ?? [
+      ...below.map(({ criterion, dim }) => `${criterion.name} (${dim.score} of ${dim.target}): ${criterion.evidence}`),
       "Publications, MoUs, extension reports and the SSR itself are collected outside ColossusIQ and are not part of this score.",
     ],
-    plan: below.length > 0 ? below.slice(0, 4).map((c) => c.action) : ["Keep records current and run a mock peer-team visit before the assessment window."],
+    plan:
+      savedPlan ??
+      (below.length > 0
+        ? below.slice(0, 4).map(({ criterion }) => criterion.action)
+        : ["Keep records current and run a mock peer-team visit before the assessment window."]),
   };
+}
+
+export async function saveNaacReadiness(
+  scope: string,
+  patch: NaacReadinessPatch,
+  session?: SessionPayload,
+): Promise<ScorecardData> {
+  const current = await dynamicNaacReadiness(scope, session);
+  const nextDimensions = Array.isArray(patch.dimensions)
+    ? patch.dimensions
+        .filter((d) => d && typeof d.name === "string" && d.name.trim().length > 0)
+        .map((d) => ({
+          name: d.name.trim().slice(0, 200),
+          score: normalizeDimValue(Number(d.score)),
+          target: normalizeDimValue(Number(d.target)),
+        }))
+    : current.dimensions;
+
+  const dimensions = nextDimensions.length > 0 ? nextDimensions : current.dimensions;
+  const strengths = patch.strengths !== undefined ? (normalizeStringList(patch.strengths) ?? current.strengths) : current.strengths;
+  const gaps = patch.gaps !== undefined ? (normalizeStringList(patch.gaps) ?? current.gaps) : current.gaps;
+  const plan = patch.plan !== undefined ? (normalizeStringList(patch.plan) ?? current.plan) : current.plan;
+
+  await getStore().settings.save(scope, "naac-readiness", {
+    dimensions,
+    strengths,
+    gaps,
+    plan,
+    updatedAt: new Date().toISOString(),
+  });
+
+  return dynamicNaacReadiness(scope, session);
 }
