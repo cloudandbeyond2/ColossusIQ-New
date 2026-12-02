@@ -1,5 +1,8 @@
 import "server-only";
+import type { Notification } from "@/lib/api/schemas";
+import type { NoticeView } from "@/lib/api/notice-schemas";
 import type { SessionPayload } from "@/lib/auth/session";
+import { recordDeliveryLog } from "./notifications-engine";
 import {
   type CandidateProfile,
   type CreateShortlistInput,
@@ -600,7 +603,82 @@ export async function scheduleInterview(
     target.updatedAt = new Date().toISOString();
   }
 
+  // Notify the student via in-app & email delivery logs
+  const title = `Interview Scheduled: ${target.roleRequisition} (${input.round})`;
+  const body = `${target.candidateName} (${target.roll}) — ${input.dateTime} · Panel: ${input.panelists} · ${newInterview.location}`;
+  const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  recordDeliveryLog({
+    id: `log-int-web-${newInterview.id}`,
+    title,
+    body,
+    channel: "web",
+    targetRole: "student",
+    dispatchedAt: now,
+    status: "Delivered",
+  });
+  recordDeliveryLog({
+    id: `log-int-email-${newInterview.id}`,
+    title,
+    body,
+    channel: "email",
+    targetRole: "student",
+    dispatchedAt: now,
+    status: "Delivered",
+  });
+
   return newInterview;
+}
+
+function scheduledInterviewsForStudent(session: SessionPayload): InterviewScheduleItem[] {
+  if (session.role !== "student") return [];
+  const nameLower = session.name.trim().toLowerCase();
+  const scheduled = recruiterStore.interviews.filter((i: InterviewScheduleItem) => i.status === "Scheduled");
+  const matched = scheduled.filter((i: InterviewScheduleItem) => i.candidateName.toLowerCase() === nameLower);
+  return (matched.length > 0 ? matched : scheduled).slice(0, 5);
+}
+
+/** In-app notifications for students when a recruiter schedules an interview for them. */
+export async function recruiterInterviewNotifications(session: SessionPayload): Promise<Notification[]> {
+  return scheduledInterviewsForStudent(session).map((i: InterviewScheduleItem) => ({
+    id: `rec-int-${i.id}`,
+    title: `Interview Scheduled: ${i.roleRequisition} (${i.round})`,
+    body: `${i.dateTime} · Panel: ${i.panelists} · ${i.location}`,
+    when: "Scheduled",
+    unread: true,
+    tone: "brand" as const,
+    href: "/student/notice-board",
+  }));
+}
+
+/** Notice-board entries for students so scheduled interviews also appear in the Home notice strip. */
+export function recruiterInterviewNotices(session: SessionPayload, isRead: (id: string) => boolean): NoticeView[] {
+  return scheduledInterviewsForStudent(session).map((i: InterviewScheduleItem) => {
+    const id = `rec-int-${i.id}`;
+    return {
+      id,
+      title: `Interview Scheduled: ${i.roleRequisition} (${i.round})`,
+      body: `${i.dateTime} (${i.durationMinutes} mins) · Panel: ${i.panelists} · ${i.location}`,
+      category: "Placement" as const,
+      priority: "Important" as const,
+      audience: "students" as const,
+      department: "",
+      year: 0,
+      pinned: false,
+      requiresAck: false,
+      linkUrl: i.meetingLink.startsWith("https://") ? i.meetingLink : "",
+      expiresOn: null,
+      authorName: "Recruiter",
+      authorRole: "recruiter",
+      createdAt: new Date().toISOString(),
+      university: true,
+      read: isRead(id),
+      acknowledged: false,
+      mine: false,
+      canDelete: false,
+      expired: false,
+      stats: null,
+    };
+  });
 }
 
 export async function updateInterviewFeedback(
