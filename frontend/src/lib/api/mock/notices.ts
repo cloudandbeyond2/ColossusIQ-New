@@ -10,7 +10,9 @@ import { AckBody, NoticeBoard, NoticeBody, type NoticeView } from "@/lib/api/not
 import { cleanText } from "@/lib/security/sanitize";
 import { audit } from "./audit";
 import { noticeStore, type NoticeRow } from "./notice-store";
+import { getReadNotificationIds } from "./notifications";
 import { rateLimit } from "./rate-limit";
+import { recruiterInterviewNotices } from "./recruiter-store";
 import type { MockResult } from "./router";
 import { getStudentAcademicProfile } from "./student-profile";
 
@@ -110,11 +112,14 @@ async function departments(college: string): Promise<string[]> {
 
 async function board(s: SessionPayload): Promise<NoticeBoard> {
   const { views } = await visible(s);
+  const readIds = getReadNotificationIds(s.sub);
+  const interviewViews = recruiterInterviewNotices(s, (id) => readIds.has(id));
+  const combined = [...interviewViews, ...views];
   const audiences = POSTERS[s.role];
   return NoticeBoard.parse({
-    notices: views.slice(0, 300),
-    unread: views.filter((n) => !n.read && !n.expired).length,
-    pendingAck: views.filter((n) => n.requiresAck && !n.acknowledged && !n.mine && !n.expired).length,
+    notices: combined.slice(0, 300),
+    unread: combined.filter((n) => !n.read && !n.expired).length,
+    pendingAck: combined.filter((n) => n.requiresAck && !n.acknowledged && !n.mine && !n.expired).length,
     compose: audiences
       ? {
           audiences,
@@ -159,6 +164,10 @@ export async function dispatchNotices(method: string, segs: string[], rawBody: u
   if (method === "POST" && id && action === "read" && segs.length === 3) {
     const b = AckBody.safeParse(rawBody ?? {});
     if (!b.success) return invalid(b.error);
+    if (id.startsWith("rec-int-")) {
+      getReadNotificationIds(s.sub).add(id);
+      return ok({ ok: true });
+    }
     const { rows } = await visible(s);
     const n = rows.find((x) => x.id === id);
     if (!n) return err(404, "not_found", "That notice is no longer available.");

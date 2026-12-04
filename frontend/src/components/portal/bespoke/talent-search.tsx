@@ -75,6 +75,8 @@ const SKILL_OPTIONS = [
   "MATLAB",
 ];
 
+const PAGE_SIZE = 6;
+
 export function TalentSearchModule({ role: _role }: { role?: Role }) {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
@@ -83,6 +85,7 @@ export function TalentSearchModule({ role: _role }: { role?: Role }) {
   const [readinessFilter, setReadinessFilter] = useState("0");
   const [cgpaFilter, setCgpaFilter] = useState("0");
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
+  const [page, setPage] = useState(1);
 
   // Modals
   const [shortlistingCandidate, setShortlistingCandidate] = useState<CandidateProfile | null>(null);
@@ -136,6 +139,15 @@ export function TalentSearchModule({ role: _role }: { role?: Role }) {
       showToast(err instanceof ApiError ? err.message : "Failed to shortlist candidate");
     },
   });
+
+  const totalCandidates = data?.candidates.length ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalCandidates / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedCandidates = useMemo(() => {
+    const list = data?.candidates ?? [];
+    const start = (safePage - 1) * PAGE_SIZE;
+    return list.slice(start, start + PAGE_SIZE);
+  }, [data?.candidates, safePage]);
 
   if (isLoading) return <TemplateSkeleton />;
   if (isError || !data) return <LoadError error={error} onRetry={() => { refetch(); }} />;
@@ -421,7 +433,7 @@ export function TalentSearchModule({ role: _role }: { role?: Role }) {
       ) : viewMode === "grid" ? (
         /* GRID VIEW */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {data.candidates.map((c) => (
+          {pagedCandidates.map((c) => (
             <Card
               key={c.id}
               className="flex flex-col justify-between overflow-hidden border border-line bg-surface hover:shadow-lg transition-all duration-200"
@@ -548,7 +560,7 @@ export function TalentSearchModule({ role: _role }: { role?: Role }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {data.candidates.map((c) => (
+                {pagedCandidates.map((c) => (
                   <tr key={c.id} className="hover:bg-surface-2/40 transition">
                     <td className="py-3 px-4 whitespace-nowrap">
                       <p className="font-bold text-ink cursor-pointer hover:text-brand" onClick={() => setViewingProfile(c)}>
@@ -599,6 +611,45 @@ export function TalentSearchModule({ role: _role }: { role?: Role }) {
             </table>
           </div>
         </Card>
+      )}
+
+      {totalCandidates > PAGE_SIZE && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-xs">
+          <p className="text-ink-3">
+            Showing <span className="font-semibold text-ink">{(safePage - 1) * PAGE_SIZE + 1}</span>–
+            <span className="font-semibold text-ink">{Math.min(safePage * PAGE_SIZE, totalCandidates)}</span> of{" "}
+            <span className="font-semibold text-ink">{totalCandidates}</span> candidates
+          </p>
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              Previous
+            </Button>
+            {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((p) => (
+              <Button
+                key={p}
+                variant={p === safePage ? "primary" : "ghost"}
+                size="sm"
+                onClick={() => setPage(p)}
+                className="min-w-8 px-2"
+              >
+                {p}
+              </Button>
+            ))}
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
       )}
 
       {/* MODAL 1: SHORTLIST CANDIDATE */}

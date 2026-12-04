@@ -14,6 +14,7 @@ import { noticeNotifications } from "./notices";
 import { noticeStore } from "./notice-store";
 import { addLiveNotification } from "./fixtures";
 import { getDeliveryLogs, recordDeliveryLog } from "./notifications-engine";
+import { recruiterInterviewNotifications } from "./recruiter-store";
 import type { MockResult } from "./router";
 
 /*
@@ -143,6 +144,7 @@ export async function markAllNotificationsRead(session: SessionPayload): Promise
 
 export async function getNotificationsList(session: SessionPayload): Promise<Notification[]> {
   const rawList = [
+    ...(await recruiterInterviewNotifications(session)),
     ...(await feeNotifications(session)),
     ...(await noticeNotifications(session)),
     ...(await calendarNotifications(session)),
