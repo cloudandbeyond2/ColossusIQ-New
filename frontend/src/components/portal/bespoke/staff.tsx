@@ -18,6 +18,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api/client";
+import { CollegeOptions } from "@/lib/api/schemas";
 import type { Role } from "@/lib/auth/roles";
 import { Button, Card, Field, Spinner, inputClass } from "@/components/ui/primitives";
 import { TemplateSkeleton } from "@/components/modules/shared";
@@ -46,6 +47,7 @@ interface StaffMember {
   status: StaffStatus;
   joinedDate?: string;
   qualifications?: string;
+  collegeId?: string;
 }
 
 const StaffMemberSchema = z.object({
@@ -63,6 +65,7 @@ const StaffMemberSchema = z.object({
   ),
   joinedDate: z.string().optional(),
   qualifications: z.string().optional(),
+  collegeId: z.string().optional(),
 });
 
 const StaffListSchema = z.union([
@@ -76,7 +79,7 @@ type StaffForm = Omit<StaffMember, "id">;
 
 const EMPTY_FORM: StaffForm = {
   name: "", staffId: "", role: "Faculty", department: "",
-  email: "", phone: "", status: "Active", joinedDate: "", qualifications: "",
+  email: "", phone: "", status: "Active", joinedDate: "", qualifications: "", collegeId: "",
 };
 
 /* ── Demo data ───────────────────────────────────────── */
@@ -125,12 +128,14 @@ function roleBadge(role: StaffRole) {
 function StaffModal({
   initial,
   nextStaffId,
+  colleges,
   onClose,
   onSave,
   saving,
 }: {
   initial: StaffForm;
   nextStaffId?: string;
+  colleges?: Array<{ id: string; name: string }>;
   onClose: () => void;
   onSave: (f: StaffForm) => void;
   saving: boolean;
@@ -139,6 +144,7 @@ function StaffModal({
   const [form, setForm] = useState<StaffForm>(() => ({
     ...initial,
     staffId: isEditing ? initial.staffId : (initial.staffId || nextStaffId || "STF001"),
+    collegeId: initial.collegeId || colleges?.[0]?.id || "",
   }));
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -148,6 +154,9 @@ function StaffModal({
 
   const validate = () => {
     const errs: Record<string, string> = {};
+    if (!isEditing && colleges && colleges.length > 0 && !form.collegeId?.trim()) {
+      errs.collegeId = "Choose a college before adding a staff member";
+    }
     const trimmedName = form.name.trim();
     if (!trimmedName) {
       errs.name = "Full name is required";
@@ -200,6 +209,28 @@ function StaffModal({
           <h3 className="font-semibold text-base">{initial.name ? "Edit Staff Member" : "Add Staff Member"}</h3>
           <button onClick={onClose}><X className="h-5 w-5 text-[var(--fg-muted)]" /></button>
         </div>
+
+        {!isEditing && colleges && colleges.length > 0 && (
+          <Field label="College *" htmlFor="staff-college" error={errors.collegeId}>
+            <select
+              id="staff-college"
+              className={inputClass}
+              aria-invalid={Boolean(errors.collegeId)}
+              value={form.collegeId ?? ""}
+              onChange={(e) => {
+                set("collegeId", e.target.value);
+                if (errors.collegeId) setErrors((p) => ({ ...p, collegeId: "" }));
+              }}
+            >
+              <option value="">Choose college...</option>
+              {colleges.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.id})
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
 
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label="Full Name *" htmlFor="staff-name" error={errors.name}>
@@ -328,6 +359,20 @@ export function StaffModule({ role }: { role: Role }) {
     setTimeout(() => setToast(null), 3000);
   };
 
+  const { data: sessionData } = useQuery<{ college?: string }>({
+    queryKey: ["auth-session"],
+    queryFn: () => apiFetch("/api/v1/auth/session", z.any()),
+    staleTime: 60_000,
+  });
+
+  const isPlatformScope = sessionData?.college === "all";
+  const { data: collegeOptions } = useQuery({
+    queryKey: ["colleges", "options", "staff"],
+    queryFn: () => apiFetch("/api/v1/colleges/options", CollegeOptions),
+    enabled: isPlatformScope,
+    staleTime: 60_000,
+  });
+
   const { data, isPending, isError } = useQuery({
     queryKey: ["staff", role],
     queryFn: () => apiFetch("/api/v1/modules/staff", StaffListSchema as any),
@@ -335,7 +380,7 @@ export function StaffModule({ role }: { role: Role }) {
   });
 
   const [localStaff, setLocalStaff] = useState<StaffMember[]>(DEMO_STAFF);
-  const staff: StaffMember[] = (data as any)?.staff ?? localStaff;
+  const staff: StaffMember[] = data ? ((data as any).staff ?? []) : (isError ? localStaff : []);
   const nextStaffId = useMemo(() => generateNextStaffId(staff), [staff]);
 
   const saveMutation = useMutation({
@@ -521,6 +566,7 @@ export function StaffModule({ role }: { role: Role }) {
         <StaffModal
           initial={modal.editing ? { ...modal.editing } : EMPTY_FORM}
           nextStaffId={nextStaffId}
+          colleges={isPlatformScope ? collegeOptions?.colleges : undefined}
           onClose={() => setModal({ open: false, editing: null })}
           onSave={(form) => saveMutation.mutate(modal.editing ? { ...form, id: modal.editing.id } : form)}
           saving={saveMutation.isPending}

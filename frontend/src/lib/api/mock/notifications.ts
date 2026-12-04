@@ -250,7 +250,16 @@ export async function dispatchNotifications(
     const cfg = (await getStore().settings.get(session.college, "notifications-config"))
       ?? (session.college !== "all" ? await getStore().settings.get("all", "notifications-config") : undefined);
 
-    if (cfg && cfg[channel] === false) {
+    const CHANNEL_DEFAULTS: Record<"web" | "email" | "push" | "sms" | "whatsapp", boolean> = {
+      web: true,
+      email: true,
+      push: true,
+      sms: false,
+      whatsapp: false,
+    };
+    const channelEnabled = cfg && typeof cfg[channel] === "boolean" ? cfg[channel] : CHANNEL_DEFAULTS[channel];
+
+    if (!channelEnabled) {
       recordDeliveryLog({
         id: `log-${Date.now()}`,
         title,
@@ -280,7 +289,7 @@ export async function dispatchNotifications(
       when: "Just now",
       unread: true,
       tone,
-      href: targetRole === "student" ? "/student" : targetRole === "faculty" ? "/faculty" : "/institution",
+      href: targetRole === "student" ? "/student" : targetRole === "faculty" ? "/faculty" : targetRole === "institution" ? "/institution" : undefined,
     };
 
     addLiveNotification(notif, targetRole);

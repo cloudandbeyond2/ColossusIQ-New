@@ -231,11 +231,11 @@ export function EventsModule({ role }: { role: Role }) {
   const [localEvents, setLocalEvents] = useState<CalEvent[]>(DEMO);
   const events: CalEvent[] = useMemo(() => {
     const remote = (data as any)?.events;
-    if (Array.isArray(remote) && remote.length > 0) {
+    if (Array.isArray(remote)) {
       return remote;
     }
-    return localEvents;
-  }, [data, localEvents]);
+    return isError ? localEvents : [];
+  }, [data, isError, localEvents]);
 
   const saveMutation = useMutation({
     mutationFn: (payload: EventForm & { id?: string }) =>

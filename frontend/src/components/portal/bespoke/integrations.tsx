@@ -93,7 +93,7 @@ export function IntegrationsModule() {
             ))}
           </nav>
         </Card>
-        <Detail key={`${def.id}:${viewOf(def.id).source}`} def={def} view={viewOf(def.id)} canEdit={d.canEdit} canStoreSecrets={d.canStoreSecrets} />
+        <Detail key={def.id} def={def} view={viewOf(def.id)} canEdit={d.canEdit} canStoreSecrets={d.canStoreSecrets} />
       </div>
     </div>
   );
@@ -134,7 +134,20 @@ function Detail({ def, view, canEdit, canStoreSecrets }: { def: IntegrationDef; 
   });
   const reset = useMutation({
     mutationFn: () => apiFetch(`/api/v1/integrations/${def.id}`, IntegrationsOverview, { method: "DELETE" }),
-    onSuccess: (r) => qc.setQueryData(KEY, r),
+    onSuccess: (r) => {
+      qc.setQueryData(KEY, r);
+      void qc.invalidateQueries({ queryKey: ["platform-health"] });
+      const next = r.integrations.find((i) => i.id === def.id);
+      setProvider(next?.provider ?? def.providers[0]!.id);
+      setEnabled(next?.provider ? next.enabled : true);
+      setValues(next?.values ?? {});
+      setSecrets({});
+      setClear([]);
+      setErrors({});
+      setTest(next?.lastTest ?? null);
+      setMessage({ tone: "ok", text: "Reset." });
+    },
+    onError: (e) => setMessage({ tone: "error", text: e instanceof ApiError ? e.message : "Could not reset." }),
   });
   const busy = save.isPending || runTest.isPending || reset.isPending;
 

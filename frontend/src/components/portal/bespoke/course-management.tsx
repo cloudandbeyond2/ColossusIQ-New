@@ -23,7 +23,7 @@ import type { Role } from "@/lib/auth/roles";
 import { Button, Card, Field, Spinner, inputClass } from "@/components/ui/primitives";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { cn } from "@/lib/utils";
-import { STREAM_DEFS, type Stream } from "@/config/streams";
+import { STREAM_DEFS, streamOfType, type Stream } from "@/config/streams";
 
 /* ── Types ──────────────────────────────────────────── */
 
@@ -186,16 +186,21 @@ function CourseModal({
   saving: boolean;
   error?: string | null;
   stream?: Stream | string | null;
-  colleges?: Array<{ id: string; name: string }>;
+  colleges?: Array<{ id: string; name: string; type?: string }>;
 }) {
-  const currentStream: Stream = (stream && stream in STREAM_DEFS) ? (stream as Stream) : "engineering";
-  const def = STREAM_DEFS[currentStream];
-  const isMedical = currentStream === "medical";
-
   const [form, setForm] = useState<CourseForm>(() => ({
     ...initial,
     collegeId: initial.collegeId ?? colleges?.[0]?.id ?? "",
   }));
+  const selectedCollege = colleges?.find((c) => c.id === form.collegeId);
+  const currentStream: Stream = selectedCollege?.type
+    ? streamOfType(selectedCollege.type)
+    : (stream && stream in STREAM_DEFS)
+      ? (stream as Stream)
+      : "engineering";
+  const def = STREAM_DEFS[currentStream];
+  const isMedical = currentStream === "medical";
+
   const set = <K extends keyof CourseForm>(k: K, v: CourseForm[K]) =>
     setForm((p) => ({ ...p, [k]: v }));
 
@@ -240,7 +245,18 @@ function CourseModal({
               id="course-college"
               className={inputClass}
               value={form.collegeId ?? ""}
-              onChange={(e) => set("collegeId", e.target.value)}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                const nextCol = colleges.find((c) => c.id === nextId);
+                const nextStream = nextCol?.type ? streamOfType(nextCol.type) : currentStream;
+                const nextMedical = nextStream === "medical";
+                setForm((p) => ({
+                  ...p,
+                  collegeId: nextId,
+                  department: STREAM_DEFS[nextStream].departments[0] ?? p.department,
+                  semester: nextMedical ? "Phase I" : 1,
+                }));
+              }}
             >
               <option value="">Choose college...</option>
               {colleges.map((c) => (
@@ -424,11 +440,15 @@ export function CourseManagementModule({ role }: { role: Role }) {
 
   const saveMutation = useMutation({
     mutationFn: async (payload: CourseForm & { id?: string; version?: number }) => {
-      const semStr = isMedical
+      const selectedCol = collegeOptions?.colleges.find((c) => c.id === payload.collegeId);
+      const effectiveStream: Stream = selectedCol?.type ? streamOfType(selectedCol.type) : currentStream;
+      const effectiveDef = STREAM_DEFS[effectiveStream];
+      const effectiveIsMedical = effectiveStream === "medical";
+      const semStr = effectiveIsMedical
         ? (String(payload.semester).startsWith("Phase") || String(payload.semester).startsWith("Internship") ? String(payload.semester) : "Phase I")
         : (String(payload.semester || 1).replace(/[^0-9]/g, "") || "1");
       const statusValue = payload.status === "Inactive" ? "Archived" : payload.status;
-      const dept = payload.department || sessionData?.department || def.departments[0] || "General";
+      const dept = payload.department || sessionData?.department || effectiveDef.departments[0] || "General";
       const facultyName = payload.facultyAssigned?.trim() || sessionData?.name || "Dr. Faculty";
 
       const recordData = {
@@ -442,12 +462,14 @@ export function CourseManagementModule({ role }: { role: Role }) {
         createdBy: sessionData?.name || facultyName || "Faculty",
         status: statusValue,
         description: payload.description?.trim() || "",
-        ...(!payload.id && isPlatformScope && payload.collegeId ? { collegeId: payload.collegeId } : {}),
       };
 
       const body = payload.id
         ? { data: recordData, version: payload.version ?? 1 }
-        : { data: recordData };
+        : {
+            data: recordData,
+            ...(isPlatformScope && payload.collegeId ? { collegeId: payload.collegeId } : {}),
+          };
 
       return apiFetch(
         payload.id ? `/api/v1/records/courses/${encodeURIComponent(payload.id)}` : "/api/v1/records/courses",

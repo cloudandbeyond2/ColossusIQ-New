@@ -324,7 +324,16 @@ export function SecuritySettingsModule() {
     },
     onSuccess: (res) => {
       setScanFindings(res.findings);
-      setToast({ message: "Security diagnostic completed: 100% compliant with zero vulnerabilities.", tone: "teal" });
+      const hasNotice = res.findings.some((f) => f.startsWith("Notice:"));
+      setToast({
+        message: hasNotice
+          ? `Security scan completed (${res.findings.length} checks) — review advisory notice below.`
+          : `Security diagnostic completed (${res.findings.length} checks passed).`,
+        tone: hasNotice ? "brand" : "teal",
+      });
+    },
+    onError: (err) => {
+      setToast({ message: err instanceof ApiError ? err.message : "Failed to run security scan.", tone: "rose" });
     },
   });
 

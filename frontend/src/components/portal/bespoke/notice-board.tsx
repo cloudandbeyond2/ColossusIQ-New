@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { ConfirmDelete } from "@/components/crud/confirm-delete";
 import { Fi } from "@/components/ui/icon";
@@ -142,21 +142,25 @@ function Inbox({ notices }: { notices: NoticeView[] }) {
       (!needle || `${n.title} ${n.body}`.toLowerCase().includes(needle)),
   );
 
+  const jumpedTarget = useRef<string | null>(null);
+
   useEffect(() => {
     setPage(1);
   }, [filter, category, search]);
 
   useEffect(() => {
-    if (targetId) {
+    if (targetId && jumpedTarget.current !== targetId) {
       const idx = list.findIndex((n) => n.id === targetId);
       if (idx !== -1) {
+        jumpedTarget.current = targetId;
         setPage(Math.floor(idx / perPage) + 1);
       }
     }
   }, [targetId, list]);
 
   const totalPages = Math.max(1, Math.ceil(list.length / perPage));
-  const paginated = list.slice((page - 1) * perPage, page * perPage);
+  const safePage = Math.min(page, totalPages);
+  const paginated = list.slice((safePage - 1) * perPage, safePage * perPage);
 
   return (
     <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
@@ -199,14 +203,14 @@ function Inbox({ notices }: { notices: NoticeView[] }) {
             {list.length > perPage && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-3.5 text-xs text-ink-3 shadow-xs">
                 <span>
-                  Showing {(page - 1) * perPage + 1} to {Math.min(page * perPage, list.length)} of {list.length} notices
+                  Showing {(safePage - 1) * perPage + 1} to {Math.min(safePage * perPage, list.length)} of {list.length} notices
                 </span>
                 <div className="flex items-center gap-1.5">
                   <Button
                     variant="secondary"
                     size="sm"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={safePage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
                     className="gap-1 px-2.5 py-1 text-xs"
                   >
                     <Fi name="angle-left" /> Prev
@@ -218,7 +222,7 @@ function Inbox({ notices }: { notices: NoticeView[] }) {
                       onClick={() => setPage(pg)}
                       className={cn(
                         "size-7 rounded-lg text-xs font-semibold transition-colors",
-                        page === pg ? "bg-brand text-white shadow-xs" : "text-ink-2 hover:bg-surface-2",
+                        safePage === pg ? "bg-brand text-white shadow-xs" : "text-ink-2 hover:bg-surface-2",
                       )}
                     >
                       {pg}
@@ -227,7 +231,7 @@ function Inbox({ notices }: { notices: NoticeView[] }) {
                   <Button
                     variant="secondary"
                     size="sm"
-                    disabled={page >= totalPages}
+                    disabled={safePage >= totalPages}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                     className="gap-1 px-2.5 py-1 text-xs"
                   >

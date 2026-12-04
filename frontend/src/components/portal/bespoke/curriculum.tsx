@@ -627,17 +627,21 @@ function EditorBody({ doc, role, onBack }: { doc: CurriculumDoc; role: Role; onB
 function CourseDrawer({ course, programme, curriculumId, edit, aiReady, semesters, onChange, onDelete, onClose }: { course: Course; programme: string; curriculumId: string; edit: boolean; aiReady: boolean; semesters: number; onChange: (c: Course) => void; onDelete: () => void; onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [outcomesText, setOutcomesText] = useState(() => course.outcomes.join("\n"));
+  const [textbooksText, setTextbooksText] = useState(() => course.textbooks.join("\n"));
+  const lines = (v: string) => v.split("\n").map((x) => x.trim()).filter(Boolean);
   const set = <K extends keyof Course>(k: K, v: Course[K]) => onChange({ ...course, [k]: v });
   const draft = useMutation({
     mutationFn: () => apiFetch(`/api/v1/curriculum/${curriculumId}/syllabus`, Syllabus, { method: "POST", body: { code: course.code, title: course.title, programme, hours: Math.max(15, Math.min(90, (course.l + course.t) * 15 || 45)), notes: "" }, timeoutMs: 60_000 }),
     onSuccess: (s) => {
       setError(null);
+      setOutcomesText(s.outcomes.join("\n"));
+      setTextbooksText(s.textbooks.join("\n"));
       onChange({ ...course, units: s.units, outcomes: s.outcomes, textbooks: s.textbooks });
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : "Could not draft the syllabus."),
   });
   const hours = course.units.reduce((a, u) => a + u.hours, 0);
-  const lines = (v: string) => v.split("\n").map((x) => x.trim()).filter(Boolean);
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/30" role="dialog" aria-modal="true" aria-label={`${course.code} ${course.title}`} onClick={onClose}>
       <div className="h-full w-full max-w-2xl overflow-y-auto bg-surface p-5 shadow-2xl sm:p-6" onClick={(e) => e.stopPropagation()}>
@@ -721,10 +725,28 @@ function CourseDrawer({ course, programme, curriculumId, edit, aiReady, semester
             </Button>
           ) : null}
           <Field label="Course outcomes (one per line)" htmlFor="cd-co">
-            <textarea id="cd-co" className={cn(inputClass, "min-h-24 text-xs")} value={course.outcomes.join("\n")} onChange={(e) => set("outcomes", lines(e.target.value).slice(0, 8))} />
+            <textarea
+              id="cd-co"
+              className={cn(inputClass, "min-h-24 text-xs")}
+              value={outcomesText}
+              onChange={(e) => {
+                setOutcomesText(e.target.value);
+                set("outcomes", lines(e.target.value).slice(0, 8));
+              }}
+              onBlur={() => setOutcomesText(lines(outcomesText).slice(0, 8).join("\n"))}
+            />
           </Field>
           <Field label="Textbooks and references (one per line)" htmlFor="cd-tb">
-            <textarea id="cd-tb" className={cn(inputClass, "min-h-20 text-xs")} value={course.textbooks.join("\n")} onChange={(e) => set("textbooks", lines(e.target.value).slice(0, 6))} />
+            <textarea
+              id="cd-tb"
+              className={cn(inputClass, "min-h-20 text-xs")}
+              value={textbooksText}
+              onChange={(e) => {
+                setTextbooksText(e.target.value);
+                set("textbooks", lines(e.target.value).slice(0, 6));
+              }}
+              onBlur={() => setTextbooksText(lines(textbooksText).slice(0, 6).join("\n"))}
+            />
           </Field>
         </fieldset>
         <div className="mt-6 flex justify-between gap-2">

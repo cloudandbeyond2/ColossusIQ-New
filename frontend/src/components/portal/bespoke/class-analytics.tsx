@@ -116,7 +116,7 @@ export function ClassAnalyticsModule({ role: _role }: { role?: Role }) {
     mutationFn: (body: any) =>
       apiFetch("/api/v1/faculty/remedial/interventions", z.any(), {
         method: "POST",
-        body: JSON.stringify(body),
+        body,
       }),
     onSuccess: () => {
       showToast("Remedial intervention scheduled successfully!");
@@ -133,7 +133,7 @@ export function ClassAnalyticsModule({ role: _role }: { role?: Role }) {
     mutationFn: ({ id, status }: { id: string; status: RemedialInterventionRecord["status"] }) =>
       apiFetch(`/api/v1/faculty/remedial/interventions/${id}`, z.any(), {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: { status },
       }),
     onSuccess: () => {
       showToast("Intervention status updated!");
@@ -149,7 +149,7 @@ export function ClassAnalyticsModule({ role: _role }: { role?: Role }) {
     mutationFn: (payload: { topic: string; unit: string }) =>
       apiFetch("/api/v1/faculty/remedial/generate-plan", z.any(), {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: payload,
       }),
     onSuccess: (res: any) => {
       if (res?.worksheet) {

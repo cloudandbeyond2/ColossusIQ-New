@@ -1603,7 +1603,8 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
     }
     case "POST security/scan": {
       if (session.role !== "institution" && session.role !== "admin") return forbidden();
-      const cfg = (await getStore().settings.get(session.college, "security-settings")) ?? {};
+      const cfg = (await getStore().settings.get(session.college, "security-settings"))
+        ?? (session.college !== "all" ? await getStore().settings.get("all", "security-settings") : undefined) ?? {};
       const findings: string[] = [];
       if (cfg["mfa"] !== false) findings.push("Staff MFA is strictly enforced across all tenant accounts.");
       if (cfg["mfa-students"] === true) findings.push("Student MFA is enabled for high security compliance.");
@@ -2381,15 +2382,12 @@ async function dispatchStudents(
   query: URLSearchParams
 ): Promise<MockResult> {
   const isSuperAdmin = session.role === "admin" || session.college === ALL_COLLEGES;
-  let collegeId: string | null = null;
-  if (!isSuperAdmin) {
-    collegeId = session.college;
-  } else {
+  const sessionDefault = session.college === ALL_COLLEGES ? null : session.college;
+  let collegeId: string | null = sessionDefault;
+  if (isSuperAdmin) {
     const requestedCollege = query.get("college");
     if (requestedCollege !== null && requestedCollege !== undefined) {
       collegeId = requestedCollege === "all" ? null : requestedCollege;
-    } else {
-      collegeId = null;
     }
   }
 
@@ -2862,6 +2860,47 @@ async function dispatchStaff(
     }
   }
 
+  const mapRoleFields = async (roleValue: string, collegeId: string | null | undefined) => {
+    const role = roleValue.trim() || "Faculty";
+    const stream = await collegeStream(collegeId ?? null);
+    const isPoly = stream === "polytechnic";
+    if (role === "HOD") {
+      return { staffRole: "HOD", designation: isPoly ? "Head of Section" : "Professor", staffType: "Administrative" };
+    }
+    if (role === "Librarian") {
+      return { staffRole: "Librarian", designation: "Librarian", staffType: "Non-teaching" };
+    }
+    if (role === "Lab Assistant") {
+      return { staffRole: "Lab Assistant", designation: "Technician", staffType: "Non-teaching" };
+    }
+    if (role === "Admin Staff") {
+      return { staffRole: "Admin Staff", designation: "Administrative Officer", staffType: "Non-teaching" };
+    }
+    if (role === "Counselor" || role === "Placement Officer" || role === "Other") {
+      return { staffRole: role, designation: "Administrative Officer", staffType: "Administrative" };
+    }
+    return { staffRole: "Faculty", designation: isPoly ? "Lecturer" : "Professor", staffType: "Teaching" };
+  };
+  const deriveStaffRole = (r: Record<string, unknown>) => {
+    if (r.staffRole) return String(r.staffRole);
+    const des = String(r.designation || "");
+    const st = String(r.staffType || "");
+    if (des === "HOD" || des === "Head of Section" || des.toLowerCase().includes("head")) return "HOD";
+    if (des === "Librarian") return "Librarian";
+    if (des === "Technician" || des === "Lab Instructor") return "Lab Assistant";
+    if (st === "Administrative") {
+      return des === "Administrative Officer" ? "Admin Staff" : "HOD";
+    }
+    if (st === "Non-teaching") return "Admin Staff";
+    return "Faculty";
+  };
+  const toStoreStatus = (statusValue: unknown, fallback = "Active") => {
+    if (statusValue === "On Leave" || statusValue === "On leave") return "On leave";
+    if (statusValue === "Inactive" || statusValue === "Resigned" || statusValue === "Retired") return "Resigned";
+    if (statusValue === "Active") return "Active";
+    return fallback;
+  };
+
   // GET /modules/staff
   if (method === "GET" && segs.length === 2) {
     if (!can(session.role, "staff:manage") && session.role !== "hod") return forbidden();
@@ -2875,13 +2914,14 @@ async function dispatchStaff(
       id: r.id,
       name: String(r.fullName || r.name || "").trim(),
       staffId: String(r.staffId || r.id || "").trim(),
-      role: r.designation === "HOD" ? "HOD" : (r.staffType === "Non-teaching" ? "Admin Staff" : "Faculty"),
+      role: deriveStaffRole(r),
       department: String(r.department || "").trim(),
       email: r.email ? String(r.email) : undefined,
       phone: r.phone ? String(r.phone) : undefined,
-      status: r.status === "On leave" ? "On Leave" : (r.status === "Resigned" || r.status === "Retired" ? "Inactive" : "Active"),
+      status: r.status === "On leave" ? "On Leave" : (r.status === "Resigned" || r.status === "Retired" || r.status === "Inactive" ? "Inactive" : "Active"),
       joinedDate: r.joiningDate ? String(r.joiningDate) : undefined,
       qualifications: r.qualification ? String(r.qualification) : undefined,
+      collegeId: r.collegeId ? String(r.collegeId) : undefined,
     }));
     return ok({ staff, total: staff.length });
   }
@@ -2905,10 +2945,9 @@ async function dispatchStaff(
     const role = String(body.role || "Faculty").trim();
     const email = body.email ? String(body.email).trim() : `${name.toLowerCase().replace(/[^a-z]/g, "")}@college.edu`;
     const phone = body.phone ? String(body.phone).trim() : "9842101234";
-    const status = body.status === "On Leave" ? "On leave" : "Active";
+    const status = toStoreStatus(body.status, "Active");
     const qualifications = String(body.qualifications || "").trim();
-    const designation = role === "HOD" ? "HOD" : "Professor";
-    const staffType = role === "Admin Staff" || role === "Lab Assistant" ? "Non-teaching" : "Teaching";
+    const { staffRole, designation, staffType } = await mapRoleFields(role, postCollege);
 
     const joinedDate = String(body.joinedDate || new Date().toISOString().slice(0, 10));
 
@@ -2922,6 +2961,7 @@ async function dispatchStaff(
         department,
         designation,
         staffType,
+        staffRole,
         employment: "Permanent",
         joiningDate: joinedDate,
         status,
@@ -2942,7 +2982,7 @@ async function dispatchStaff(
         department,
         email,
         phone,
-        status,
+        status: status === "On leave" ? "On Leave" : status === "Resigned" ? "Inactive" : "Active",
         joinedDate: joinedDate,
         qualifications,
       },
@@ -2957,6 +2997,11 @@ async function dispatchStaff(
     if (!existing || (session.college !== ALL_COLLEGES && existing.collegeId !== session.college)) return notFound();
     const existingData: any = (existing as any).data || existing;
     const name = String(body?.name || existingData.fullName || existingData.name || "").trim();
+    const nextRole = typeof body?.role === "string" && body.role.trim()
+      ? body.role.trim()
+      : deriveStaffRole(existingData);
+    const roleFields = await mapRoleFields(nextRole, existing.collegeId);
+    const nextStatus = body?.status !== undefined ? toStoreStatus(body.status, existingData.status || "Active") : (existingData.status || "Active");
     await store.update(
       res,
       id,
@@ -2964,10 +3009,11 @@ async function dispatchStaff(
         ...existingData,
         fullName: name,
         department: String(body?.department || existingData.department || ""),
-        phone: String(body?.phone || existingData.phone || ""),
-        email: String(body?.email || existingData.email || ""),
-        qualification: String(body?.qualifications || existingData.qualification || ""),
-        status: body?.status === "On Leave" ? "On leave" : "Active",
+        phone: body?.phone !== undefined ? String(body.phone || "") : String(existingData.phone || ""),
+        email: body?.email !== undefined ? String(body.email || "") : String(existingData.email || ""),
+        qualification: body?.qualifications !== undefined ? String(body.qualifications || "") : String(existingData.qualification || ""),
+        ...roleFields,
+        status: nextStatus,
       },
       (existing as any).version ?? 1
     );

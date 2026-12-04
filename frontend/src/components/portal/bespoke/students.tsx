@@ -116,21 +116,26 @@ export function StudentsModule({ role }: { role: Role }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [unmasked, setUnmasked] = useState<Record<string, boolean>>({});
+  const lastSessionCollege = useRef<string | undefined>(undefined);
 
-  // Sync collegeFilter with session college for non-superadmins
+  // Sync collegeFilter when session college loads or changes (including Super Admin college switching)
   useEffect(() => {
+    if (!session?.college) return;
     if (!isSuperAdmin && sessionCollegeId && collegeFilter !== sessionCollegeId) {
       setCollegeFilter(sessionCollegeId);
+    } else if (lastSessionCollege.current !== session.college) {
+      lastSessionCollege.current = session.college;
+      setCollegeFilter(sessionCollegeId || "all");
     }
-  }, [isSuperAdmin, sessionCollegeId, collegeFilter]);
+  }, [isSuperAdmin, session?.college, sessionCollegeId, collegeFilter]);
 
   // Query Colleges for Dropdown Filter & Creation
   const { data: colleges = [] } = useQuery({
-    queryKey: ["public-colleges-list"],
+    queryKey: ["public-colleges-list", isSuperAdmin],
     queryFn: async () => {
       try {
         const res = await apiFetch(
-          "/api/v1/public/colleges",
+          isSuperAdmin ? "/api/v1/colleges/options" : "/api/v1/public/colleges",
           z.object({
             colleges: z.array(
               z.object({
@@ -147,7 +152,7 @@ export function StudentsModule({ role }: { role: Role }) {
         return [];
       }
     },
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60_000,
   });
 
   // Modals state

@@ -68,7 +68,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
     }) =>
       apiFetch("/api/v1/placement-analytics/targets", InstitutionalPlacementTargets, {
         method: "PATCH",
-        body: JSON.stringify(newTargets),
+        body: newTargets,
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["placement-analytics"] });
