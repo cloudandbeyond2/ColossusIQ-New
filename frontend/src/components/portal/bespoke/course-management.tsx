@@ -653,7 +653,7 @@ export function CourseManagementModule({ role }: { role: Role }) {
               <th className="py-3 px-4 text-left hidden sm:table-cell">Faculty</th>
               <th className="py-3 px-4 text-center hidden md:table-cell">Enrolled</th>
               <th className="py-3 px-4 text-center">Status</th>
-              <th className="py-3 px-4"></th>
+              {role !== "faculty" && <th className="py-3 px-4"></th>}
             </tr>
           </thead>
           <tbody>
@@ -672,43 +672,45 @@ export function CourseManagementModule({ role }: { role: Role }) {
                 <td className="py-3 px-4 hidden sm:table-cell text-xs text-(--fg-muted)">{c.facultyAssigned ?? "—"}</td>
                 <td className="py-3 px-4 hidden md:table-cell text-center">{c.enrolled ?? 0}</td>
                 <td className="py-3 px-4 text-center">{statusDot(c.status)}</td>
-                <td className="py-3 px-4">
-                  <div className="flex justify-center gap-1">
-                    <button
-                      onClick={async () => {
-                        setModal({ open: true, editing: c, error: null });
-                        try {
-                          const res = await apiFetch(`/api/v1/records/courses/${encodeURIComponent(c.id)}`, z.any());
-                          if (res?.record?.version !== undefined) {
-                            setModal((prev) => {
-                              if (!prev.open || prev.editing?.id !== c.id) return prev;
-                              return {
-                                ...prev,
-                                editing: {
-                                  ...prev.editing,
-                                  version: res.record.version,
-                                },
-                              };
-                            });
+                {role !== "faculty" && (
+                  <td className="py-3 px-4">
+                    <div className="flex justify-center gap-1">
+                      <button
+                        onClick={async () => {
+                          setModal({ open: true, editing: c, error: null });
+                          try {
+                            const res = await apiFetch(`/api/v1/records/courses/${encodeURIComponent(c.id)}`, z.any());
+                            if (res?.record?.version !== undefined) {
+                              setModal((prev) => {
+                                if (!prev.open || prev.editing?.id !== c.id) return prev;
+                                return {
+                                  ...prev,
+                                  editing: {
+                                    ...prev.editing,
+                                    version: res.record.version,
+                                  },
+                                };
+                              });
+                            }
+                          } catch {
+                            // ignore
                           }
-                        } catch {
-                          // ignore
-                        }
-                      }}
-                      className="p-1.5 rounded hover:bg-(--bg-subtle) text-(--fg-muted) hover:text-(--fg)"
-                      title="Edit Course"
-                    >
-                      <Edit3 className="h-4 w-4" />
-                    </button>
-                    <button
-                      onClick={() => setDeleteConfirm(c)}
-                      className="p-1.5 rounded hover:bg-rose-50 dark:hover:bg-rose-900/20 text-(--fg-muted) hover:text-rose-600"
-                      title="Delete Course"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </td>
+                        }}
+                        className="p-1.5 rounded hover:bg-(--bg-subtle) text-(--fg-muted) hover:text-(--fg)"
+                        title="Edit Course"
+                      >
+                        <Edit3 className="h-4 w-4" />
+                      </button>
+                      <button
+                        onClick={() => setDeleteConfirm(c)}
+                        className="p-1.5 rounded hover:bg-rose-50 dark:hover:bg-rose-900/20 text-(--fg-muted) hover:text-rose-600"
+                        title="Delete Course"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
