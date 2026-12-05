@@ -139,7 +139,7 @@ export const MODULES: ModuleDef[] = [
   { slug: "certifications", title: "Certification Roadmap", description: "Recommended certifications sequenced against your career target.", group: "Communication & Skills", roles: ["student"], template: "workflow", icon: "award", phase: "Phase 2" },
 
   // ───────────── Project & Innovation ─────────────
-  { slug: "projects", title: "Project Hub", description: "Idea -> team -> architecture -> milestones -> AI review -> faculty review -> demo -> portfolio.", group: "Project & Innovation", roles: ["student", "faculty"], template: "bespoke", icon: "lightbulb", phase: "MVP" },
+  { slug: "projects", title: "Project Hub", description: "Idea -> team -> architecture -> milestones -> AI review -> faculty review -> demo -> portfolio.", group: "Project & Innovation", roles: ["student", "faculty", "hod"], template: "bespoke", icon: "lightbulb", phase: "MVP" },
   { slug: "project-ideas", title: "Project Idea Generator", description: "Enter department, skills, interests, budget and team size — get feasible project concepts.", group: "Project & Innovation", roles: ["student"], template: "generator", icon: "wand", phase: "MVP", agent: "project" },
   { slug: "team-finder", title: "Team Finder", description: "Discover teammates by skills, department, interests and competition goals.", group: "Project & Innovation", roles: ["student", "faculty"], template: "list", icon: "users", phase: "Phase 3" },
   { slug: "startup-hub", title: "Startup Idea Hub", description: "Problem discovery, business model, market analysis, pitch and MVP planning.", group: "Project & Innovation", roles: ["student"], template: "workflow", icon: "rocket", phase: "Phase 2" },

@@ -111,7 +111,7 @@ const BESPOKE: Record<string, (props: { role: Role }) => React.ReactNode> = {
   "competency-logbook": () => <CompetencyLogbookModule />,
   "hospital-dashboard": ({ role }) => <HospitalDashboardModule role={role} />,
   "notifications-config": () => <NotificationsConfigModule />,
-  "project-review": () => <ProjectReviewModule />,
+  "project-review": ({ role }) => <ProjectReviewModule role={role} />,
   "team-finder": () => <TeamFinderModule />,
   "project-ideas": () => <ProjectIdeasModule />,
   branding: () => <BrandingModule />,
