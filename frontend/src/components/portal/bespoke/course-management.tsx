@@ -580,106 +580,136 @@ export function CourseManagementModule({ role }: { role: Role }) {
 
   return (
     <div className="space-y-5 pb-10">
-      {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {[
-          { label: "Total Courses", value: stats.total, icon: <BookOpen className="h-5 w-5 text-blue-500" /> },
-          { label: "Active", value: stats.active, icon: <CheckCircle2 className="h-5 w-5 text-emerald-500" /> },
-          { label: "Total Credits", value: stats.totalCredits, icon: <Layers className="h-5 w-5 text-purple-500" /> },
-          { label: "Total Enrolled", value: stats.totalEnrolled, icon: <Users className="h-5 w-5 text-amber-500" /> },
-        ].map((s) => (
-          <Card key={s.label} className="p-4 flex items-center gap-3">
-            {s.icon}
-            <div>
-              <p className="text-xs text-(--fg-muted)">{s.label}</p>
-              <p className="text-xl font-bold">{s.value}</p>
-            </div>
-          </Card>
-        ))}
-      </div>
+      {/* Stats Strip */}
+      <Card className="overflow-hidden border-line/70 bg-gradient-to-br from-surface via-surface to-brand/[0.02] shadow-sm">
+        <div className="grid grid-cols-2 divide-y divide-line/60 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+          {[
+            { label: "Total Courses", value: stats.total, icon: BookOpen, bg: "bg-blue-500/10 text-blue-600 dark:text-blue-400" },
+            { label: "Active", value: stats.active, icon: CheckCircle2, bg: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" },
+            { label: "Total Credits", value: stats.totalCredits, icon: Layers, bg: "bg-purple-500/10 text-purple-600 dark:text-purple-400" },
+            { label: "Total Enrolled", value: stats.totalEnrolled, icon: Users, bg: "bg-amber-500/10 text-amber-600 dark:text-amber-400" },
+          ].map((s) => {
+            const Icon = s.icon;
+            return (
+              <div key={s.label} className="flex items-center gap-3.5 px-5 py-4">
+                <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", s.bg)}>
+                  <Icon className="size-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-ink-3">{s.label}</p>
+                  <p className="mt-0.5 text-xl font-bold tracking-tight text-ink tabular-nums">{s.value}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
 
       {/* Toolbar */}
-      <div className="flex flex-wrap gap-2 items-center">
-        <div className="relative flex-1 min-w-48">
-          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-(--fg-muted)" />
-          <input
-            className={cn(
-              inputClass,
-              "pl-9 pr-8 outline-none focus:outline-none focus-visible:outline-none focus:ring-4 focus:ring-brand/10 focus:border-brand"
-            )}
-            placeholder="Search course name or code..."
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearch("");
+      <div className="flex flex-col gap-3 rounded-2xl border border-line/70 bg-surface p-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-1 flex-wrap items-center gap-2.5">
+          <div className="relative min-w-[220px] flex-1 max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-ink-3" />
+            <input
+              className="h-9 w-full rounded-xl border border-line/80 bg-surface-2/40 pl-9 pr-8 text-sm text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+              placeholder="Search course name or code..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
                 setPage(1);
               }}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-3 hover:bg-surface-2 hover:text-ink focus-visible:outline-none transition-colors"
-              aria-label="Clear search"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setPage(1);
+                }}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-3 hover:bg-surface-2 hover:text-ink focus-visible:outline-none transition-colors"
+                aria-label="Clear search"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
+
+          <select
+            className="h-9 rounded-xl border border-line/80 bg-surface-2/40 px-3 text-xs font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+            value={typeFilter}
+            aria-label="Filter by course type"
+            onChange={(e) => {
+              setTypeFilter(e.target.value as CourseType | "All");
+              setPage(1);
+            }}
+          >
+            <option value="All">All Types</option>
+            {COURSE_TYPES.map((t) => <option key={t}>{t}</option>)}
+          </select>
+
+          <select
+            className="h-9 rounded-xl border border-line/80 bg-surface-2/40 px-3 text-xs font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+            value={semFilter}
+            aria-label={`Filter by ${def.termLabel}`}
+            onChange={(e) => {
+              setSemFilter(e.target.value === "All" ? "All" : e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="All">{`All ${def.termLabel}s`}</option>
+            {semesters.map((s) => (
+              <option key={String(s)} value={s}>
+                {isMedical ? s : `${def.termLabel} ${s}`}
+              </option>
+            ))}
+          </select>
+
+          {(search || typeFilter !== "All" || semFilter !== "All") && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setSearch("");
+                setTypeFilter("All");
+                setSemFilter("All");
+                setPage(1);
+              }}
+              className="text-xs text-ink-3 hover:text-ink"
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
+              Reset
+            </Button>
           )}
         </div>
-        <select
-          className={cn(inputClass, "w-auto")}
-          value={typeFilter}
-          onChange={(e) => {
-            setTypeFilter(e.target.value as CourseType | "All");
-            setPage(1);
-          }}
-        >
-          <option value="All">All Types</option>
-          {COURSE_TYPES.map((t) => <option key={t}>{t}</option>)}
-        </select>
-        <select
-          className={cn(inputClass, "w-auto")}
-          value={semFilter}
-          onChange={(e) => {
-            setSemFilter(e.target.value === "All" ? "All" : e.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="All">{`All ${def.termLabel}s`}</option>
-          {semesters.map((s) => (
-            <option key={String(s)} value={s}>
-              {isMedical ? s : `${def.termLabel} ${s}`}
-            </option>
-          ))}
-        </select>
-        <Button
-          variant="secondary"
-          disabled={filtered.length === 0}
-          onClick={() =>
-            downloadCsv(`courses-${new Date().toISOString().slice(0, 10)}.csv`, [
-              ["Code", "Course Name", "Type", def.termLabel, "Credits", "Hours", "Department", "Faculty", "Enrolled", "Status"],
-              ...filtered.map((c) => [
-                c.code,
-                c.name,
-                c.type,
-                c.semester,
-                c.credits,
-                c.hours,
-                c.department ?? "",
-                c.facultyAssigned ?? "",
-                c.enrolled ?? 0,
-                c.status,
-              ]),
-            ])
-          }
-        >
-          <Download className="h-4 w-4 mr-1.5" /> Export CSV
-        </Button>
-        <Button onClick={() => setModal({ open: true, editing: null, error: null })}>
-          <Plus className="h-4 w-4 mr-1.5" /> Add Course
-        </Button>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={filtered.length === 0}
+            onClick={() =>
+              downloadCsv(`courses-${new Date().toISOString().slice(0, 10)}.csv`, [
+                ["Code", "Course Name", "Type", def.termLabel, "Credits", "Hours", "Department", "Faculty", "Enrolled", "Status"],
+                ...filtered.map((c) => [
+                  c.code,
+                  c.name,
+                  c.type,
+                  c.semester,
+                  c.credits,
+                  c.hours,
+                  c.department ?? "",
+                  c.facultyAssigned ?? "",
+                  c.enrolled ?? 0,
+                  c.status,
+                ]),
+              ])
+            }
+          >
+            <Download className="size-3.5" /> Export CSV
+          </Button>
+          <Button size="sm" onClick={() => setModal({ open: true, editing: null, error: null })}>
+            <Plus className="size-3.5" /> Add Course
+          </Button>
+        </div>
       </div>
 
       {isError && (
@@ -689,10 +719,11 @@ export function CourseManagementModule({ role }: { role: Role }) {
       )}
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-lg border border-(--border)">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-(--border) bg-(--bg-subtle) text-(--fg-muted) text-xs uppercase tracking-wide">
+      <Card className="overflow-hidden border-line/70 bg-surface">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-line/70 bg-surface-2/40 text-ink-3 text-xs uppercase tracking-wide">
               <th className="py-3 px-4 text-left">Course</th>
               <th className="py-3 px-4 text-center">Type</th>
               <th className="py-3 px-4 text-center">{def.termLabel}</th>
@@ -762,10 +793,11 @@ export function CourseManagementModule({ role }: { role: Role }) {
             ))}
           </tbody>
         </table>
-        {filtered.length === 0 && (
-          <p className="text-center text-sm text-(--fg-muted) py-10">No courses match the current filters.</p>
-        )}
-      </div>
+          {filtered.length === 0 && (
+            <p className="text-center text-sm text-ink-3 py-10">No courses match the current filters.</p>
+          )}
+        </div>
+      </Card>
 
       {/* Pagination Controls */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 text-xs text-(--fg-muted)">
