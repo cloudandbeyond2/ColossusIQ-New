@@ -4,9 +4,8 @@ import { findModule } from "@/config/modules";
 import { findResource } from "@/config/resources";
 import { can, isRole } from "@/lib/auth/roles";
 import { collegeContext, isModuleEnabled, requireRole } from "@/lib/auth/server";
-import { ModuleView } from "@/components/modules/module-view";
 import { BespokeModule, hasBespoke } from "@/components/portal/bespoke";
-import { CrudList } from "@/components/crud/crud-list";
+import { LazyCrudList, LazyModuleView } from "@/components/portal/module-renderers";
 
 export async function generateMetadata({ params }: { params: Promise<{ role: string; module: string }> }): Promise<Metadata> {
   const { role, module } = await params;
@@ -37,8 +36,8 @@ export default async function ModulePage({ params }: { params: Promise<{ role: s
   if (mod.template === "crud") {
     const resource = findResource(mod.resource);
     if (!resource) notFound();
-    return <CrudList mod={def} role={role} resource={resource} canManage={can(role, resource.managePermission)} allColleges={ctx.isAllColleges} />;
+    return <LazyCrudList mod={def} role={role} resource={resource} canManage={can(role, resource.managePermission)} allColleges={ctx.isAllColleges} />;
   }
 
-  return <ModuleView mod={def} role={role} />;
+  return <LazyModuleView mod={def} role={role} />;
 }
