@@ -308,7 +308,7 @@ const LEVELS = [
   { name: "Explorer", min: 0 },
   { name: "Practitioner", min: 60 },
   { name: "Mentor", min: 140 },
-  { name: "Champion", min: 220 },
+  { name: "Champion", min: 185 },
 ];
 
 export async function getBoosterData(sub: string) {

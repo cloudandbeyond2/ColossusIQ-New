@@ -47,7 +47,7 @@ export function CurriculumModule({ role }: { role: Role }) {
         <p className="max-w-2xl text-sm text-ink-2">
           {d.canEdit
             ? "Prepare each programme's curriculum: courses by semester with credits and L-T-P, then each course's units and outcomes. Publish when it is ready; every college sees it at once."
-            : "Your university's published curricula. Open a programme to see each course's syllabus, and plan your teaching from it."}
+            : "Your university's published curriculum. Open a programme to see each course's syllabus, and plan your teaching from it."}
         </p>
         {d.canEdit ? (
           <Button onClick={() => setCreating((c) => !c)}>

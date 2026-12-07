@@ -82,31 +82,31 @@ export function SkillBoosterModule({ role }: { role: Role }) {
 
       {/* level header */}
       <Card className="overflow-hidden">
-        <div className="bg-brand-gradient relative p-6 text-white sm:p-8">
-          <div className="flex flex-wrap items-end justify-between gap-6">
+        <div className="bg-brand-gradient relative px-5 py-3 text-white sm:px-6 sm:py-3.5">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="eyebrow !text-white/70">Your level</p>
-              <p className="display mt-1 text-5xl">{b.level}</p>
-              <p className="mt-2 text-sm text-white/80">{b.nextLevel ? `${b.nextLevel.needs} points to ${b.nextLevel.name}` : "Top level reached — thank you for leading the way."}</p>
+              <p className="display mt-0.5 text-2xl sm:text-3xl">{b.level}</p>
+              <p className="mt-0.5 text-xs text-white/80 sm:text-sm">{b.nextLevel ? `${b.nextLevel.needs} points to ${b.nextLevel.name}` : "Top level reached — thank you for leading the way."}</p>
             </div>
             <div className="text-right">
-              <p className="display text-6xl">{b.points}</p>
-              <p className="font-sans tabular-nums text-xs uppercase tracking-wider text-white/70">points</p>
+              <p className="display text-3xl sm:text-4xl">{b.points}</p>
+              <p className="font-sans tabular-nums text-[11px] uppercase tracking-wider text-white/70">points</p>
             </div>
           </div>
-          <div className="mt-6 h-2 overflow-hidden rounded-full bg-white/20" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label="Progress to next level">
+          <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white/20" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label="Progress to next level">
             <div className="h-full rounded-full bg-[#e0b453] transition-[width] duration-700" style={{ width: `${pct}%` }} />
           </div>
         </div>
         {/* level roadmap */}
         <ol className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4" aria-label="Level roadmap">
           {b.levels.map((l, i) => (
-            <li key={l.name} className={cn("flex items-center gap-3 bg-surface p-4", i === current && "bg-brand-soft/60")}>
-              <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-full font-sans tabular-nums text-sm", l.reached ? "bg-teal text-white" : "border-2 border-dashed border-line text-ink-3")}>
+            <li key={l.name} className={cn("flex items-center gap-2.5 bg-surface px-3.5 py-2.5", i === current && "bg-brand-soft/60")}>
+              <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-full font-sans tabular-nums text-xs", l.reached ? "bg-teal text-white" : "border-2 border-dashed border-line text-ink-3")}>
                 {l.reached ? <Fi name="check" /> : i + 1}
               </span>
               <span>
-                <span className={cn("block text-sm font-semibold", l.reached ? "text-ink" : "text-ink-3")}>{l.name}</span>
+                <span className={cn("block text-xs font-semibold sm:text-sm", l.reached ? "text-ink" : "text-ink-3")}>{l.name}</span>
                 <span className="font-sans tabular-nums text-[11px] text-ink-3">{l.min}+ pts</span>
               </span>
             </li>
