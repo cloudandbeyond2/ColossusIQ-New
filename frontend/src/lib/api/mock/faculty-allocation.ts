@@ -405,6 +405,7 @@ const STREAM_FACULTY_ALLOCATIONS: Record<
 
 // ── Weekly Timetable Data ──────────────────────────────────────
 const TIMETABLE_SLOTS_CACHE: Record<string, ClassTimetableSlot[]> = {};
+const EXTRA_TIMETABLE_SLOTS: Record<string, ClassTimetableSlot[]> = {};
 
 function getDefaultTimetableForStream(_stream: Stream, allocSections: AllocatedClassSection[]): ClassTimetableSlot[] {
   const s1 = allocSections[0];
@@ -813,6 +814,7 @@ export async function getAttendanceHistory(sectionId?: string, collegeScope?: st
         const fullSessions: AttendanceSessionRecord[] = rows.map((r) => {
           const recs = recordsBySession.get(r.id) || [];
           const absentRolls = recs.filter((sr) => sr.status === "Absent").map((sr) => sr.rollNo);
+
           return {
             ...r,
             absentRolls,
@@ -954,11 +956,20 @@ export async function saveAttendanceSession(
   return fullRecord;
 }
 
-export function scheduleExtraClass(slot: Omit<ClassTimetableSlot, "id">, stream: Stream = "engineering"): ClassTimetableSlot {
+export function scheduleExtraClass(
+  slot: Omit<ClassTimetableSlot, "id">,
+  stream: Stream = "engineering",
+  facultyKey?: string
+): ClassTimetableSlot {
   const newSlot: ClassTimetableSlot = {
     ...slot,
     id: `tt-extra-${Date.now()}`,
   };
+
+  if (facultyKey) {
+    if (!EXTRA_TIMETABLE_SLOTS[facultyKey]) EXTRA_TIMETABLE_SLOTS[facultyKey] = [];
+    EXTRA_TIMETABLE_SLOTS[facultyKey].push(newSlot);
+  }
 
   if (!TIMETABLE_SLOTS_CACHE[stream]) {
     const alloc = STREAM_FACULTY_ALLOCATIONS[stream] || STREAM_FACULTY_ALLOCATIONS.engineering;
@@ -1142,6 +1153,10 @@ export async function getFacultyAllocationProfile(
               });
             });
           });
+
+          const facultyKey = `${session.college}:${session.sub}`;
+          const extraSlots = EXTRA_TIMETABLE_SLOTS[facultyKey] ?? [];
+          timetable.push(...extraSlots);
 
           return {
             facultyId: session.sub,

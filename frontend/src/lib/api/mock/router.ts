@@ -2645,7 +2645,7 @@ async function dispatchFaculty(
   if (method === "POST" && segs.length === 3 && segs[1] === "classes" && segs[2] === "extra") {
     const slot = rawBody as any;
     const stream = (await collegeStream(session.college)) || "engineering";
-    const added = scheduleExtraClass(slot, stream);
+    const added = scheduleExtraClass(slot, stream, `${session.college}:${session.sub}`);
     return ok({ ok: true, slot: added });
   }
 

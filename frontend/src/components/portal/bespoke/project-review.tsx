@@ -17,6 +17,7 @@ import {
 import { z } from "zod";
 import { apiFetch } from "@/lib/api/client";
 import { Project } from "@/lib/api/schemas";
+import type { Role } from "@/lib/auth/roles";
 import { ChartView } from "@/components/charts/chart-card";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import {
@@ -32,7 +33,7 @@ import {
 } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
-export function ProjectReviewModule() {
+export function ProjectReviewModule({ role = "faculty" }: { role?: Role }) {
   const { data: projects, isLoading } = useQuery({
     queryKey: ["projects"],
     queryFn: () => apiFetch("/api/v1/projects", z.array(Project)),
@@ -171,7 +172,7 @@ export function ProjectReviewModule() {
             </Badge>
 
             <Link
-              href="/faculty/projects"
+              href={`/${role}/projects`}
               className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-teal hover:border-teal/40 transition-colors"
             >
               <span>Grade in Project Hub</span>
