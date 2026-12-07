@@ -27,6 +27,8 @@ export function CourseRoadmapModule({ role }: { role?: Role }) {
   const q = useQuery({ queryKey: KEY, queryFn: () => apiFetch("/api/v1/course-roadmap", RoadmapBoard) });
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(() => !isPrincipal && !!params.get("course"));
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "behind" | "completed">("all");
 
   const targetCourse = params.get("course");
 
@@ -37,12 +39,28 @@ export function CourseRoadmapModule({ role }: { role?: Role }) {
     }
   }, [targetCourse, q.data?.roadmaps, openId]);
 
+  const filteredRoadmaps = useMemo(() => {
+    const list = q.data?.roadmaps ?? [];
+    const term = search.trim().toLowerCase();
+    return list.filter((r) => {
+      if (statusFilter === "behind" && !r.overdue) return false;
+      if (statusFilter === "completed" && !(r.total > 0 && r.done >= r.total)) return false;
+      if (term) {
+        const hay = `${r.title} ${r.courseCode ?? ""} ${r.section ?? ""}`.toLowerCase();
+        if (!hay.includes(term)) return false;
+      }
+      return true;
+    });
+  }, [q.data?.roadmaps, search, statusFilter]);
+
   if (q.isPending) return <Skeleton className="h-96" />;
   if (q.isError || !q.data) return <LoadError error={q.error} onRetry={() => void q.refetch()} />;
   const d = q.data;
   if (openId) return <RoadmapView id={openId} onBack={() => setOpenId(null)} />;
+  const behindCount = d.roadmaps.filter((r) => r.overdue > 0).length;
+  const completedCount = d.roadmaps.filter((r) => r.total > 0 && r.done >= r.total).length;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-2xl text-sm text-ink-2">
           {isPrincipal
@@ -56,38 +74,93 @@ export function CourseRoadmapModule({ role }: { role?: Role }) {
         ) : null}
       </div>
       {creating && !isPrincipal ? <NewRoadmap board={d} preset={{ curriculumId: params.get("curriculum"), course: params.get("course") }} onCreated={(id) => setOpenId(id)} /> : null}
-      {d.roadmaps.length ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {d.roadmaps.map((r) => {
-            const pct = r.total ? Math.round((r.done / r.total) * 100) : 0;
-            return (
-              <button key={r.id} type="button" onClick={() => setOpenId(r.id)} className="card-hover rounded-2xl border border-line bg-surface p-5 text-left">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-mono text-xs text-ink-3">{r.courseCode || "Own course"}</p>
-                    <p className="truncate font-semibold text-ink">{r.title}</p>
-                    {r.section ? <p className="text-xs text-ink-3">{r.section}</p> : null}
-                  </div>
-                  <ProgressRing pct={pct} />
-                </div>
-                <p className="mt-3 text-xs text-ink-3">
-                  {fmt(r.startDate, { day: "numeric", month: "short" })} – {fmt(r.endDate, { day: "numeric", month: "short", year: "numeric" })} · {r.done}/{r.total} sessions
-                </p>
-                {r.overdue ? (
-                  <p className="mt-2 inline-flex items-center gap-1 rounded-lg bg-amber-soft px-2 py-1 text-xs font-medium text-amber">
-                    <Fi name="clock" /> {r.overdue} session{r.overdue === 1 ? "" : "s"} behind
-                  </p>
-                ) : r.next ? (
-                  <p className="mt-2 text-xs text-ink-2">
-                    Next: <b className="text-ink">{fmt(r.next.date)}</b> · {r.next.topic}
-                  </p>
-                ) : (
-                  <p className="mt-2 text-xs font-medium text-teal">Course completed</p>
+      {d.roadmaps.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-3">
+          <div className="relative min-w-56 flex-1 max-w-sm">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search course title, code or section..."
+              className={cn(inputClass, "h-10 py-2 pl-9 text-xs leading-normal")}
+              aria-label="Search course roadmaps"
+            />
+            <Fi name="search" className="absolute left-3 top-3 size-3.5 text-ink-3" />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {([
+              { id: "all", label: `All (${d.roadmaps.length})` },
+              { id: "behind", label: `Behind (${behindCount})` },
+              { id: "completed", label: `Completed (${completedCount})` },
+            ] as const).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={cn(
+                  "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                  statusFilter === tab.id
+                    ? "border-brand bg-brand text-white"
+                    : "border-line text-ink-2 hover:border-ink-3 hover:text-ink"
                 )}
+              >
+                {tab.label}
               </button>
-            );
-          })}
+            ))}
+          </div>
         </div>
+      )}
+      {d.roadmaps.length ? (
+        filteredRoadmaps.length ? (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {filteredRoadmaps.map((r) => {
+              const pct = r.total ? Math.round((r.done / r.total) * 100) : 0;
+              return (
+                <button key={r.id} type="button" onClick={() => setOpenId(r.id)} className="card-hover rounded-2xl border border-line bg-surface p-5 text-left">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-mono text-xs text-ink-3">{r.courseCode || "Own course"}</p>
+                      <p className="truncate font-semibold text-ink">{r.title}</p>
+                      {r.section ? <p className="text-xs text-ink-3">{r.section}</p> : null}
+                    </div>
+                    <ProgressRing pct={pct} />
+                  </div>
+                  <p className="mt-3 text-xs text-ink-3">
+                    {fmt(r.startDate, { day: "numeric", month: "short" })} – {fmt(r.endDate, { day: "numeric", month: "short", year: "numeric" })} · {r.done}/{r.total} sessions
+                  </p>
+                  {r.overdue ? (
+                    <p className="mt-2 inline-flex items-center gap-1 rounded-lg bg-amber-soft px-2 py-1 text-xs font-medium text-amber">
+                      <Fi name="clock" /> {r.overdue} session{r.overdue === 1 ? "" : "s"} behind
+                    </p>
+                  ) : r.next ? (
+                    <p className="mt-2 text-xs text-ink-2">
+                      Next: <b className="text-ink">{fmt(r.next.date)}</b> · {r.next.topic}
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-xs font-medium text-teal">Course completed</p>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <EmptyState
+            title="No matching roadmaps"
+            body="Try clearing your search or switching the status filter."
+            action={
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setSearch("");
+                  setStatusFilter("all");
+                }}
+              >
+                Reset filters
+              </Button>
+            }
+          />
+        )
       ) : !creating ? (
         <EmptyState
           title={isPrincipal ? "No teaching plans yet" : "No roadmaps yet"}
