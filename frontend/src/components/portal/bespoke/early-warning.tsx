@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { z } from "zod";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import {
   CreateSupportActionInput,
@@ -99,6 +100,22 @@ export function EarlyWarningModule({ role }: { role: Role }) {
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: ["early-warning"] });
       setFlashMessage(`Case review status updated to "${vars.reviewStatus}"`);
+      setTimeout(() => setFlashMessage(null), 4000);
+    },
+  });
+
+  const deleteActionMut = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch(`/api/v1/early-warning/interventions/${encodeURIComponent(id)}`, z.object({ ok: z.boolean(), id: z.string() }), {
+        method: "DELETE",
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["early-warning"] });
+      setFlashMessage("Support plan deleted");
+      setTimeout(() => setFlashMessage(null), 4000);
+    },
+    onError: (err) => {
+      setFlashMessage(err instanceof ApiError ? err.message : "Failed to delete support plan");
       setTimeout(() => setFlashMessage(null), 4000);
     },
   });
@@ -222,7 +239,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
   });
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-4 pb-10">
       {/* Flash message */}
       {flashMessage && (
         <div className="rounded-xl border border-teal/30 bg-teal-soft/80 p-3.5 text-sm font-medium text-teal backdrop-blur animate-in fade-in slide-in-from-top-2">
@@ -233,18 +250,20 @@ export function EarlyWarningModule({ role }: { role: Role }) {
         </div>
       )}
 
-      {/* Ethical AI Advisory Banner */}
-      <div className="rounded-2xl border border-amber/25 bg-amber-soft/50 p-4 text-xs text-ink/80 backdrop-blur">
-        <div className="flex items-start gap-3">
-          <Fi name="shield-check" className="size-5 shrink-0 text-amber mt-0.5" />
-          <div className="space-y-1">
-            <span className="font-semibold text-ink">Ethical Advisory & Decision Principle:</span>
-            <p>
-              Signals shown here are algorithmic suggestions for proactive human review based on continuous assessments and learning outcomes.
-              Students are never automatically penalised or labelled. All advisory actions, tutoring, and support plans rest solely with faculty advisors and counsellors.
-            </p>
-          </div>
-        </div>
+      {/* KPI Cards Grid */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        {kpis.map((kpi, idx) => (
+          <Card key={idx} className="relative overflow-hidden transition-all hover:shadow-card">
+            <CardBody className="p-3.5">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-xs font-medium text-ink-2 leading-snug">{kpi.label}</span>
+                {kpi.tone && <Badge tone={kpi.tone as Tone} className="shrink-0">{kpi.delta || "Live"}</Badge>}
+              </div>
+              <div className="mt-1.5 text-2xl font-bold tracking-tight text-ink">{kpi.value}</div>
+              {kpi.hint && <div className="mt-1 text-[11px] leading-snug text-ink-3">{kpi.hint}</div>}
+            </CardBody>
+          </Card>
+        ))}
       </div>
 
       {/* Top Controls Bar */}
@@ -255,7 +274,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
             <select
               value={selectedDept}
               onChange={(e) => setSelectedDept(e.target.value)}
-              className={cn(inputClass, "h-9 py-1 text-xs pr-7 font-medium cursor-pointer")}
+              className={cn(inputClass, "h-10 py-2 leading-normal text-xs pr-8 font-medium cursor-pointer")}
               aria-label="Filter Department"
             >
               {availableDepartments.map((d) => (
@@ -271,7 +290,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
             <select
               value={selectedRiskLevel}
               onChange={(e) => setSelectedRiskLevel(e.target.value)}
-              className={cn(inputClass, "h-9 py-1 text-xs pr-7 font-medium cursor-pointer")}
+              className={cn(inputClass, "h-10 py-2 leading-normal text-xs pr-8 font-medium cursor-pointer")}
               aria-label="Filter Risk Level"
             >
               {availableRiskLevels.map((lvl) => (
@@ -287,7 +306,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
-              className={cn(inputClass, "h-9 py-1 text-xs pr-7 font-medium cursor-pointer")}
+              className={cn(inputClass, "h-10 py-2 leading-normal text-xs pr-8 font-medium cursor-pointer")}
               aria-label="Filter Review Status"
             >
               <option value="All Statuses">All Statuses</option>
@@ -304,9 +323,9 @@ export function EarlyWarningModule({ role }: { role: Role }) {
               placeholder="Search student or roll no..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className={cn(inputClass, "h-9 py-1 pl-8 text-xs")}
+              className={cn(inputClass, "h-10 py-2 pl-8 text-xs leading-normal")}
             />
-            <Fi name="search" className="absolute left-2.5 top-2.5 size-3.5 text-ink-3" />
+            <Fi name="search" className="absolute left-2.5 top-3 size-3.5 text-ink-3" />
           </div>
         </div>
 
@@ -317,13 +336,13 @@ export function EarlyWarningModule({ role }: { role: Role }) {
             variant="secondary"
             onClick={() => void handleRefresh()}
             disabled={isRefreshing}
-            className="h-9 gap-1.5 text-xs"
+            className="h-10 gap-1.5 text-xs"
           >
             <Fi name="refresh" className={cn("size-3.5", isRefreshing && "animate-spin")} />
             Refresh
           </Button>
 
-          <Button size="sm" variant="secondary" onClick={handleExportCsv} className="h-9 gap-1.5 text-xs">
+          <Button size="sm" variant="secondary" onClick={handleExportCsv} className="h-10 gap-1.5 text-xs">
             <Fi name="download" className="size-3.5" />
             Audit CSV
           </Button>
@@ -332,28 +351,12 @@ export function EarlyWarningModule({ role }: { role: Role }) {
             size="sm"
             variant="primary"
             onClick={() => handleOpenActionModal()}
-            className="h-9 gap-1.5 text-xs"
+            className="h-10 gap-1.5 text-xs"
           >
             <Fi name="plus" className="size-3.5" />
             Log Support Plan
           </Button>
         </div>
-      </div>
-
-      {/* KPI Cards Grid */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        {kpis.map((kpi, idx) => (
-          <Card key={idx} className="relative overflow-hidden transition-all hover:shadow-card">
-            <CardBody className="p-4">
-              <div className="flex items-start justify-between">
-                <span className="text-xs font-medium text-ink-2">{kpi.label}</span>
-                {kpi.tone && <Badge tone={kpi.tone as Tone}>{kpi.delta || "Live"}</Badge>}
-              </div>
-              <div className="mt-2 text-2xl font-bold tracking-tight text-ink">{kpi.value}</div>
-              {kpi.hint && <div className="mt-1 text-[11px] text-ink-3 truncate">{kpi.hint}</div>}
-            </CardBody>
-          </Card>
-        ))}
       </div>
 
       {/* Tab Navigation */}
@@ -716,6 +719,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
                       <th className="px-3 py-3">Target Date</th>
                       <th className="px-3 py-3">Status</th>
                       <th className="px-4 py-3">Case Notes</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-edge">
@@ -747,6 +751,19 @@ export function EarlyWarningModule({ role }: { role: Role }) {
                         </td>
                         <td className="px-4 py-3 text-ink-2 max-w-60 truncate" title={item.notes}>
                           {item.notes || "—"}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={deleteActionMut.isPending}
+                            onClick={() => deleteActionMut.mutate(item.id)}
+                            className="h-7 px-2 text-xs text-rose hover:bg-rose-soft/60 hover:text-rose"
+                            aria-label={`Delete support plan ${item.id}`}
+                          >
+                            <Fi name="trash" className="size-3.5" />
+                            Delete
+                          </Button>
                         </td>
                       </tr>
                     ))}

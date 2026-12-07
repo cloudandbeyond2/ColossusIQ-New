@@ -84,6 +84,23 @@ export async function createSupportAction(
   return item;
 }
 
+export async function deleteSupportAction(
+  session: SessionPayload,
+  actionId: string
+): Promise<{ ok: boolean; id: string }> {
+  const collegeId = await resolveCollegeId(session.college);
+  const deleted = await supportData().deleteAction(collegeId, actionId);
+  if (!deleted) throw new SupportError("Support plan not found.", 404);
+  await getStore().audit.add({
+    actor: session.name,
+    action: `Deleted support plan for ${deleted.studentName}: ${deleted.strategy}`,
+    target: "early-warning",
+    collegeId,
+    actorSub: session.sub,
+  });
+  return { ok: true, id: deleted.id };
+}
+
 export async function updateReviewStatus(
   session: SessionPayload,
   input: UpdateReviewStatusInput

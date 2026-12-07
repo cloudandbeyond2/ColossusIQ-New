@@ -100,6 +100,15 @@ export const postgresSupport: SupportData = {
     );
     return rows[0] ? toAction(rows[0]) : undefined;
   },
+  async deleteAction(college, id) {
+    const cid = await collegeUuid(college);
+    if (!cid || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return undefined;
+    const rows = await q<Raw>(
+      `DELETE FROM student_support_actions WHERE college_id = $1::uuid AND id = $2::uuid RETURNING ${ACTION};`,
+      cid, id,
+    );
+    return rows[0] ? toAction(rows[0]) : undefined;
+  },
   async skills(college) {
     const cid = await collegeUuid(college);
     if (!cid) return [];

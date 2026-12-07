@@ -56,6 +56,7 @@ export interface SupportData {
   saveCase(college: string, studentSub: string, update: CaseUpdate): Promise<void>;
   actions(college: string): Promise<EarlyWarningIntervention[]>;
   addAction(college: string, draft: ActionDraft): Promise<EarlyWarningIntervention | undefined>;
+  deleteAction(college: string, id: string): Promise<EarlyWarningIntervention | undefined>;
   skills(college: string): Promise<SkillIntervention[]>;
   addSkill(college: string, draft: SkillDraft): Promise<SkillIntervention | undefined>;
 }
@@ -108,6 +109,13 @@ const memorySupport: SupportData = {
     };
     actions.set(college, [item, ...(actions.get(college) ?? [])]);
     return structuredClone(item);
+  },
+  async deleteAction(college, id) {
+    const list = actions.get(college) ?? [];
+    const target = list.find((a) => a.id === id);
+    if (!target) return undefined;
+    actions.set(college, list.filter((a) => a.id !== id));
+    return structuredClone(target);
   },
   async skills(college) {
     return structuredClone(skills.get(college) ?? []);

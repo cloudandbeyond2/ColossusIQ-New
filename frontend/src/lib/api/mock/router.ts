@@ -128,7 +128,7 @@ import {
   toggleScheduledReport,
 } from "./reports";
 import { createIntervention, getDepartmentSkillsOverview } from "./department-skills";
-import { createSupportAction, getEarlyWarningOverview, updateReviewStatus, SupportError } from "./early-warning";
+import { createSupportAction, deleteSupportAction, getEarlyWarningOverview, updateReviewStatus, SupportError } from "./early-warning";
 import {
   canManageAicte,
   createAicteAction,
@@ -413,6 +413,7 @@ export const PATTERNS = [
   "POST department-skills/interventions",
   "GET early-warning",
   "POST early-warning/interventions",
+  "DELETE early-warning/interventions/:id",
   "PATCH early-warning/reviews/:id",
   "GET aicte-compliance",
   "POST aicte-compliance/actions",
@@ -782,6 +783,16 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
       if (!parsed.success) return err(400, "invalid_body", parsed.error.issues[0]?.message ?? "Invalid support action payload.");
       try {
         return ok(await createSupportAction(session, parsed.data));
+      } catch (e) {
+        if (e instanceof SupportError) return supportFail(e);
+        throw e;
+      }
+    }
+    case "DELETE early-warning/interventions/:id": {
+      if (session.role !== "institution" && session.role !== "hod" && session.role !== "faculty" && session.role !== "admin") return forbidden();
+      const actionId = found.id ?? segs[2] ?? "";
+      try {
+        return ok(await deleteSupportAction(session, actionId));
       } catch (e) {
         if (e instanceof SupportError) return supportFail(e);
         throw e;
