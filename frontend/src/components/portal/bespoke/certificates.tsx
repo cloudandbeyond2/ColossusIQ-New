@@ -13,6 +13,7 @@ import { TemplateSkeleton } from "@/components/modules/shared";
 import { LoadError } from "@/components/ui/load-error";
 import { Fi } from "@/components/ui/icon";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, inputClass } from "@/components/ui/primitives";
+import { toCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 import { GradeScale } from "./my-quizzes";
 
@@ -118,9 +119,50 @@ export function IssuedCertificatesModule() {
   const byGrade = ["O", "A+", "A", "B", "C"].map((g) => ({ g, n: certs.data.filter((c) => c.grade === g).length }));
   const showCollege = new Set(certs.data.map((c) => c.collegeId)).size > 1;
 
+  const exportCsv = () => {
+    if (!rows.length) return;
+    const csv = toCsv([
+      [
+        "Certificate ID",
+        "Student Name",
+        ...(showCollege ? ["College"] : []),
+        "Quiz / Course",
+        "Course",
+        "Department",
+        "Marks",
+        "Total",
+        "Percentage (%)",
+        "Grade",
+        "Grade Label",
+        "Issued Date",
+      ],
+      ...rows.map((c) => [
+        c.id,
+        c.studentName,
+        ...(showCollege ? [c.collegeName] : []),
+        c.title,
+        c.course,
+        c.department,
+        c.marks,
+        c.total,
+        c.percentage,
+        c.grade,
+        c.gradeLabel,
+        c.issuedAt.slice(0, 10),
+      ]),
+    ]);
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    const gradeSlug = grade === "All" ? "" : `-grade-${grade.replace(/\+/g, "plus")}`;
+    a.download = `issued-certificates${gradeSlug}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-6">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         <Card className="col-span-2 p-5 sm:col-span-1">
           <p className="text-sm text-ink-3">Issued</p>
           <p className="mt-1 text-2xl font-semibold text-ink">{certs.data.length}</p>
@@ -133,7 +175,15 @@ export function IssuedCertificatesModule() {
         ))}
       </div>
       <Card>
-        <CardHeader title="Course & quiz certificates" subtitle="Issued automatically when students pass · signed under the Principal's authority · verifiable by QR at /verify" />
+        <CardHeader
+          title="Course & quiz certificates"
+          subtitle="Issued automatically when students pass · signed under the Principal's authority · verifiable by QR at /verify"
+          action={
+            <Button size="sm" variant="secondary" onClick={exportCsv} disabled={!rows.length}>
+              <Fi name="download" /> Export CSV{rows.length ? ` (${rows.length})` : ""}
+            </Button>
+          }
+        />
         <CardBody>
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <label htmlFor="cert-search" className="sr-only">
