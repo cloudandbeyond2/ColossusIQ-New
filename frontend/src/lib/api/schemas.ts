@@ -435,6 +435,29 @@ export const RoleHome = z.object({
       }),
     )
     .optional(),
+  actions: z
+    .array(
+      z.object({
+        label: z.string(),
+        href: z.string(),
+        icon: z.string(),
+        variant: z.enum(["primary", "secondary", "gold"]).optional(),
+      }),
+    )
+    .optional(),
+  shortcuts: z
+    .array(
+      z.object({
+        slug: z.string(),
+        title: z.string(),
+        description: z.string(),
+        href: z.string(),
+        icon: z.string(),
+        badge: z.string().optional(),
+        tone: Tone.optional(),
+      }),
+    )
+    .optional(),
 });
 export type RoleHome = z.infer<typeof RoleHome>;
 

@@ -1,11 +1,14 @@
 import "server-only";
+import { findModule, type ModuleDef } from "@/config/modules";
 import { RESOURCES, type RecordValue } from "@/config/resources";
-import { ALL_COLLEGES } from "@/config/tenancy";
-import type { ChartSpec, Insight, Kpi, RoleHome } from "@/lib/api/schemas";
+import { ALL_COLLEGES, TOGGLEABLE_GROUPS } from "@/config/tenancy";
+import type { ChartSpec, Insight, Kpi, RoleHome, Tone } from "@/lib/api/schemas";
 import type { SessionPayload } from "@/lib/auth/session";
 import { getStore } from "@/lib/data";
+import { disabledPairs, pairKey } from "@/lib/module-access";
 import { formatNumber } from "@/lib/utils";
-import { collegeStream, getCollege, listColleges } from "./records";
+import { certificateDeskStore } from "./certificate-store";
+import { collegeStream, enabledGroups, getCollege, listColleges } from "./records";
 
 export async function dynamicInstitutionHome(session: SessionPayload): Promise<RoleHome> {
   // The caller's college; admin ("all") sees the first college.
@@ -40,11 +43,15 @@ export async function dynamicInstitutionHome(session: SessionPayload): Promise<R
     teachingStaff,
     activeCourses,
     draftCourses,
+    totalUsers,
     invitedUsers,
     totalEvents,
     publishedEvents,
     draftEvents,
     deptRecords,
+    awards,
+    disabled,
+    collegeGroups,
   ] = await Promise.all([
     count("admissions"),
     count("admissions", { status: "Enrolled" }),
@@ -58,12 +65,32 @@ export async function dynamicInstitutionHome(session: SessionPayload): Promise<R
     count("staff", { staffType: "Teaching", status: "Active" }),
     count("courses", { status: "Active" }),
     count("courses", { status: "Draft" }),
+    count("users"),
     count("users", { status: "Invited" }),
     count("events"),
     count("events", { status: "Published" }),
     count("events", { status: "Draft" }),
     getStore().records.all(RESOURCES.departments!, collegeId),
+    certificateDeskStore()
+      .listAwards({ ...session, college: collegeId })
+      .catch(() => []),
+    disabledPairs(),
+    collegeId ? enabledGroups(collegeId) : Promise.resolve<"all">("all"),
   ]);
+
+  const isModOpen = (slug: string): boolean => {
+    const mod: ModuleDef | undefined = findModule(slug);
+    if (!mod || !mod.roles.includes("institution")) return false;
+    if (disabled.has(pairKey(slug, "institution"))) return false;
+    if (mod.streams && stream && !mod.streams.includes(stream)) return false;
+    if ((TOGGLEABLE_GROUPS as readonly string[]).includes(mod.group)) {
+      return collegeGroups === "all" || collegeGroups.includes(mod.group);
+    }
+    return true;
+  };
+
+  const pendingCerts = awards.filter((a) => a.status === "Pending").length;
+  const issuedCerts = awards.filter((a) => a.status === "Issued").length;
 
   const deptStats = await getStore().records.stats(RESOURCES.departments!, deptRecords);
   const totalDeptStudents = deptRecords.reduce((sum, d) => sum + (deptStats.get(d.id)?.students ?? 0), 0);
@@ -74,12 +101,12 @@ export async function dynamicInstitutionHome(session: SessionPayload): Promise<R
       ? Math.round(
           deptRecords.reduce(
             (sum, d) => sum + (deptStats.get(d.id)?.readiness ?? 0) * (deptStats.get(d.id)?.students ?? 0),
-            0
-          ) / totalDeptStudents
+            0,
+          ) / totalDeptStudents,
         )
       : deptsWithStudents.length > 0
       ? Math.round(
-          deptsWithStudents.reduce((sum, d) => sum + (deptStats.get(d.id)?.readiness ?? 0), 0) / deptsWithStudents.length
+          deptsWithStudents.reduce((sum, d) => sum + (deptStats.get(d.id)?.readiness ?? 0), 0) / deptsWithStudents.length,
         )
       : null;
 
@@ -97,7 +124,7 @@ export async function dynamicInstitutionHome(session: SessionPayload): Promise<R
   const lowAttendance = withAttendance.filter((r) => Number(r.attendance) < 80).length;
   const certifiedCompetencies = rotations.reduce((a, r) => a + Number(r.competenciesSigned ?? 0), 0);
 
-  // KPIs
+  // KPIs (8 balanced cards for both medical and non-medical streams)
   const kpis: Kpi[] =
     stream === "medical"
       ? [
@@ -193,6 +220,12 @@ export async function dynamicInstitutionHome(session: SessionPayload): Promise<R
             delta: draftEvents ? `${draftEvents} draft` : `${totalEvents} total`,
             tone: "sky",
           },
+          {
+            label: "Platform users",
+            value: formatNumber(totalUsers),
+            delta: invitedUsers ? `${invitedUsers} pending invites` : "All active",
+            tone: invitedUsers ? "amber" : "teal",
+          },
         ];
 
   // Dynamic Charts
@@ -260,9 +293,17 @@ export async function dynamicInstitutionHome(session: SessionPayload): Promise<R
     };
   }
 
-  // Attention Queue
-  const queue: Array<{ title: string; meta: string; href: string; tone: "brand" | "gold" | "teal" | "rose" | "amber" | "sky" | "neutral" }> = [];
-  if (applied > 0 || enquiry > 0) {
+  // Attention Queue (module-gated, valid routes only)
+  const queue: Array<{ title: string; meta: string; href: string; tone: Tone }> = [];
+  if (pendingCerts > 0 && isModOpen("certificate-authority")) {
+    queue.push({
+      title: `Approve ${pendingCerts} certificate request${pendingCerts > 1 ? "s" : ""}`,
+      meta: "Faculty / HOD award requests awaiting Principal sign-off",
+      href: "/institution/certificate-authority",
+      tone: "gold",
+    });
+  }
+  if ((applied > 0 || enquiry > 0) && isModOpen("admissions")) {
     queue.push({
       title: `Review ${applied} admissions applications`,
       meta: `${verified} verified · ${enquiry} enquiries pending`,
@@ -270,7 +311,7 @@ export async function dynamicInstitutionHome(session: SessionPayload): Promise<R
       tone: "brand",
     });
   }
-  if (invitedUsers > 0) {
+  if (invitedUsers > 0 && isModOpen("users")) {
     queue.push({
       title: `${invitedUsers} staff / user invitations pending`,
       meta: "MFA onboarding and platform access required",
@@ -278,7 +319,7 @@ export async function dynamicInstitutionHome(session: SessionPayload): Promise<R
       tone: "amber",
     });
   }
-  if (draftCourses > 0) {
+  if (draftCourses > 0 && isModOpen("course-management")) {
     queue.push({
       title: `${draftCourses} draft course${draftCourses > 1 ? "s" : ""} to review`,
       meta: "Curriculum & syllabus approval",
@@ -286,7 +327,7 @@ export async function dynamicInstitutionHome(session: SessionPayload): Promise<R
       tone: "sky",
     });
   }
-  if (draftEvents > 0) {
+  if (draftEvents > 0 && isModOpen("events")) {
     queue.push({
       title: `Publish ${draftEvents} upcoming campus event${draftEvents > 1 ? "s" : ""}`,
       meta: "Campus calendar & registration",
@@ -294,15 +335,15 @@ export async function dynamicInstitutionHome(session: SessionPayload): Promise<R
       tone: "teal",
     });
   }
-  if (stream === "medical" && lowAttendance > 0) {
+  if (stream === "medical" && lowAttendance > 0 && isModOpen("clinical-rotations")) {
     queue.push({
       title: `${lowAttendance} clinical posting${lowAttendance > 1 ? "s" : ""} below 80% attendance`,
       meta: "Eligibility risk before university exams",
-      href: "/institution/rotations",
+      href: "/institution/clinical-rotations",
       tone: "rose",
     });
   }
-  if (queue.length < 3) {
+  if (queue.length < 3 && isModOpen("knowledge-base")) {
     queue.push({
       title: "Institutional Knowledge Base (RAG)",
       meta: "Regulations, handbooks and syllabus",
@@ -310,7 +351,7 @@ export async function dynamicInstitutionHome(session: SessionPayload): Promise<R
       tone: "brand",
     });
   }
-  if (queue.length < 3) {
+  if (queue.length < 3 && isModOpen("departments")) {
     queue.push({
       title: `Review ${deptRecords.length} departments`,
       meta: "Department intelligence and staffing allocation",
@@ -379,6 +420,71 @@ export async function dynamicInstitutionHome(session: SessionPayload): Promise<R
     };
   });
 
+  // Dynamic Hero Quick Actions (filtered by enabled modules for this college & stream)
+  const candidateActions: Array<{ slug: string; label: string; href: string; icon: string; variant: "gold" | "secondary" }> =
+    stream === "medical"
+      ? [
+          { slug: "admissions", label: "New Admission", href: "/institution/admissions/new", icon: "plus", variant: "gold" },
+          { slug: "clinical-rotations", label: "Clinical Postings", href: "/institution/clinical-rotations", icon: "stethoscope", variant: "secondary" },
+          { slug: "hospital-dashboard", label: "Teaching Hospital", href: "/institution/hospital-dashboard", icon: "hospital", variant: "secondary" },
+          { slug: "departments", label: "Departments", href: "/institution/departments", icon: "building", variant: "secondary" },
+        ]
+      : [
+          { slug: "admissions", label: "New Admission", href: "/institution/admissions/new", icon: "plus", variant: "gold" },
+          { slug: "certificate-authority", label: "Certificates", href: "/institution/certificate-authority", icon: "award", variant: "secondary" },
+          { slug: "departments", label: "Departments", href: "/institution/departments", icon: "building", variant: "secondary" },
+          { slug: "staff", label: "Staff Roster", href: "/institution/staff", icon: "id-card-clip-alt", variant: "secondary" },
+        ];
+  const actions = candidateActions
+    .filter((a) => isModOpen(a.slug))
+    .slice(0, 3)
+    .map(({ label, href, icon, variant }) => ({ label, href, icon, variant }));
+
+  // Dynamic Management Shortcuts (stream-aware, module-access-aware, with live status badges)
+  const shortcutPriority: Array<{ slug: string; badge?: string; tone?: Tone }> = [
+    { slug: "admissions", badge: `${formatNumber(totalApplications)} applicants`, tone: applied > 0 ? "brand" : "neutral" },
+    { slug: "staff", badge: `${formatNumber(activeStaff)} active`, tone: "teal" },
+    { slug: "departments", badge: `${deptRecords.length} depts`, tone: "sky" },
+    { slug: "certificate-authority", badge: pendingCerts > 0 ? `${pendingCerts} pending` : `${issuedCerts} issued`, tone: pendingCerts > 0 ? "amber" : "gold" },
+    { slug: "student-fees", badge: "Fee status", tone: "teal" },
+    ...(stream === "medical"
+      ? [
+          { slug: "hospital-dashboard", badge: "Live census", tone: "brand" as Tone },
+          { slug: "clinical-rotations", badge: `${ongoingRotations} ongoing`, tone: lowAttendance > 0 ? ("rose" as Tone) : ("teal" as Tone) },
+          { slug: "nmc-compliance", badge: "Council norms", tone: "sky" as Tone },
+        ]
+      : [
+          { slug: "aicte-compliance", badge: "Council norms", tone: "sky" as Tone },
+          { slug: "naac-readiness", badge: "7 criteria", tone: "gold" as Tone },
+          { slug: "cbcs-electives", badge: "Credit tracks", tone: "sky" as Tone },
+        ]),
+    { slug: "early-warning", badge: "Support board", tone: "amber" },
+    { slug: "course-management", badge: `${activeCourses} active`, tone: draftCourses > 0 ? "amber" : "teal" },
+    { slug: "users", badge: invitedUsers > 0 ? `${invitedUsers} invited` : `${formatNumber(totalUsers)} accounts`, tone: invitedUsers > 0 ? "amber" : "neutral" },
+    { slug: "knowledge-base", badge: "RAG grounding", tone: "brand" },
+    { slug: "reports", badge: "Audits & CSV", tone: "neutral" },
+    { slug: "college-website", badge: "Public site", tone: "sky" },
+  ];
+
+  const shortcuts: NonNullable<RoleHome["shortcuts"]> = [];
+  const seen = new Set<string>();
+  for (const item of shortcutPriority) {
+    if (seen.has(item.slug) || !isModOpen(item.slug)) continue;
+    const mod = findModule(item.slug);
+    if (!mod) continue;
+    seen.add(item.slug);
+    shortcuts.push({
+      slug: mod.slug,
+      title: mod.title,
+      description: mod.description,
+      href: `/institution/${mod.slug}`,
+      icon: mod.icon,
+      badge: item.badge,
+      tone: item.tone,
+    });
+    if (shortcuts.length >= 8) break;
+  }
+
   return {
     greeting: `${collegeName} — Command Center`,
     kpis,
@@ -395,5 +501,7 @@ export async function dynamicInstitutionHome(session: SessionPayload): Promise<R
       capacity,
     },
     departments,
+    actions,
+    shortcuts,
   };
 }

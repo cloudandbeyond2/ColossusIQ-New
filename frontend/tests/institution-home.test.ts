@@ -8,6 +8,8 @@ import type { RoleHome } from "@/lib/api/schemas";
 import { groupedModules, inNav } from "@/config/modules";
 import { can, ROLE_PERMISSIONS, ROLE_META } from "@/lib/auth/roles";
 
+import { resetModuleAccessMemory, saveDisabledPairs } from "@/lib/module-access";
+
 const principalSession: SessionPayload = {
   sub: "principal-1",
   role: "institution",
@@ -46,14 +48,27 @@ describe("Principal / Institution Portal", () => {
       expect(h.college?.id).toBe("COL-1001");
       expect(h.college?.principal).toBeDefined();
 
-      // KPIs
-      expect(h.kpis.length).toBeGreaterThanOrEqual(5);
+      // KPIs (balanced 8-card grid)
+      expect(h.kpis.length).toBe(8);
       const kpiLabels = h.kpis.map((k) => k.label);
       expect(kpiLabels).toContain("Students");
       expect(kpiLabels).toContain("Teaching faculty");
       expect(kpiLabels).toContain("Departments");
       expect(kpiLabels).toContain("Active courses");
       expect(kpiLabels).toContain("Admissions pipeline");
+      expect(kpiLabels).toContain("Platform users");
+
+      // Dynamic Hero Actions & Quick Access Shortcuts
+      expect(h.actions?.length).toBeGreaterThan(0);
+      expect(h.actions?.length).toBeLessThanOrEqual(3);
+      expect(h.shortcuts?.length).toBe(8);
+      const engSlugs = (h.shortcuts ?? []).map((s) => s.slug);
+      expect(engSlugs).toContain("aicte-compliance");
+      expect(engSlugs).not.toContain("hospital-dashboard");
+      for (const s of h.shortcuts ?? []) {
+        expect(s.href).toBe(`/institution/${s.slug}`);
+        expect(s.badge).toBeTruthy();
+      }
 
       // Dynamic Charts
       expect(h.charts.length).toBe(2);
@@ -93,6 +108,7 @@ describe("Principal / Institution Portal", () => {
 
       expect(h.greeting).toContain("Command Center");
       expect(h.college?.id).toBe("COL-1006");
+      expect(h.kpis.length).toBe(8);
 
       // Medical stream specific KPIs
       const kpiLabels = h.kpis.map((k) => k.label);
@@ -101,8 +117,30 @@ describe("Principal / Institution Portal", () => {
       expect(kpiLabels).toContain("Avg clinical attendance");
       expect(kpiLabels).toContain("Logbook competencies certified");
 
-      // Medical charts
+      // Medical charts & dynamic stream shortcuts (no broken /institution/rotations link)
       expect(h.charts[1]?.title).toContain("Clinical Postings by Department");
+      const medSlugs = (h.shortcuts ?? []).map((s) => s.slug);
+      expect(medSlugs).toContain("hospital-dashboard");
+      expect(medSlugs).toContain("clinical-rotations");
+      expect(medSlugs).not.toContain("aicte-compliance");
+      for (const q of h.queue) {
+        expect(q.href).not.toBe("/institution/rotations");
+      }
+    });
+
+    it("omits modules switched off in Module Control from dynamic actions, shortcuts, and queue", async () => {
+      try {
+        await saveDisabledPairs(["admissions|institution"], "Test Admin");
+        const res = await call(principalSession, "home/institution");
+        expect(res.status).toBe(200);
+        const h = res.body as RoleHome;
+
+        expect((h.actions ?? []).some((a) => a.href.includes("/admissions"))).toBe(false);
+        expect((h.shortcuts ?? []).some((s) => s.slug === "admissions")).toBe(false);
+        expect(h.queue.some((q) => q.href === "/institution/admissions")).toBe(false);
+      } finally {
+        resetModuleAccessMemory();
+      }
     });
 
     it("rejects unauthorized roles from accessing home/institution", async () => {

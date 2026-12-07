@@ -1,0 +1,26 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import type { Role } from "@/lib/auth/roles";
+import { TemplateSkeleton } from "@/components/modules/shared";
+
+const StudentHome = dynamic(() => import("./student-home").then((m) => m.StudentHome), {
+  loading: () => <TemplateSkeleton />,
+});
+const UniversityHome = dynamic(() => import("./university-home").then((m) => m.UniversityHome), {
+  loading: () => <TemplateSkeleton />,
+});
+const InstitutionHome = dynamic(() => import("./institution-home").then((m) => m.InstitutionHome), {
+  loading: () => <TemplateSkeleton />,
+});
+const RoleHomeView = dynamic(() => import("./role-home").then((m) => m.RoleHomeView), {
+  loading: () => <TemplateSkeleton />,
+});
+
+/** Code-splits each role's home dashboard so one role never downloads every other role's bundle. */
+export function RoleHomeSwitch({ role }: { role: Role }) {
+  if (role === "student") return <StudentHome />;
+  if (role === "admin") return <UniversityHome />;
+  if (role === "institution") return <InstitutionHome />;
+  return <RoleHomeView role={role} />;
+}
