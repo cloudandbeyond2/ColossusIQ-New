@@ -16,12 +16,14 @@ import {
   CheckCircle2,
   AlertCircle,
   Layers,
+  Download,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api/client";
 import { CollegeOptions } from "@/lib/api/schemas";
 import type { Role } from "@/lib/auth/roles";
 import { Button, Card, Field, Spinner, inputClass } from "@/components/ui/primitives";
 import { TemplateSkeleton } from "@/components/modules/shared";
+import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 import { STREAM_DEFS, streamOfType, type Stream } from "@/config/streams";
 
@@ -652,6 +654,29 @@ export function CourseManagementModule({ role }: { role: Role }) {
             </option>
           ))}
         </select>
+        <Button
+          variant="secondary"
+          disabled={filtered.length === 0}
+          onClick={() =>
+            downloadCsv(`courses-${new Date().toISOString().slice(0, 10)}.csv`, [
+              ["Code", "Course Name", "Type", def.termLabel, "Credits", "Hours", "Department", "Faculty", "Enrolled", "Status"],
+              ...filtered.map((c) => [
+                c.code,
+                c.name,
+                c.type,
+                c.semester,
+                c.credits,
+                c.hours,
+                c.department ?? "",
+                c.facultyAssigned ?? "",
+                c.enrolled ?? 0,
+                c.status,
+              ]),
+            ])
+          }
+        >
+          <Download className="h-4 w-4 mr-1.5" /> Export CSV
+        </Button>
         <Button onClick={() => setModal({ open: true, editing: null, error: null })}>
           <Plus className="h-4 w-4 mr-1.5" /> Add Course
         </Button>

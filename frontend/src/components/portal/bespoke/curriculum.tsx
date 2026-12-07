@@ -23,6 +23,7 @@ import {
 } from "@/lib/api/curriculum-schemas";
 import { RoadmapBoard } from "@/lib/api/roadmap-schemas";
 import type { Role } from "@/lib/auth/roles";
+import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 
 const LIST = ["curricula"] as const;
@@ -446,17 +447,40 @@ function EditorBody({ doc, role, onBack }: { doc: CurriculumDoc; role: Role; onB
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
         <Card className="min-w-0">
-          <div role="tablist" aria-label="Semesters" className="flex gap-1 overflow-x-auto border-b border-line p-2">
-            {Array.from({ length: data.semesters }, (_, k) => k + 1).map((s) => {
-              const cr = data.courses.filter((c) => c.semester === s).reduce((a, c) => a + c.credits, 0);
-              const off = cr && (cr < 16 || cr > 28);
-              return (
-                <button key={s} type="button" role="tab" aria-selected={sem === s} onClick={() => setSem(s)} className={cn("shrink-0 rounded-xl px-3 py-2 text-left text-sm transition", sem === s ? "bg-brand text-white" : "text-ink-2 hover:bg-surface-2")}>
-                  <span className="block font-medium">Sem {s}</span>
-                  <span className={cn("block text-[11px]", sem === s ? "text-white/75" : off ? "text-amber" : "text-ink-3")}>{cr} cr</span>
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-2">
+            <div role="tablist" aria-label="Semesters" className="flex flex-1 gap-1 overflow-x-auto">
+              {Array.from({ length: data.semesters }, (_, k) => k + 1).map((s) => {
+                const cr = data.courses.filter((c) => c.semester === s).reduce((a, c) => a + c.credits, 0);
+                const off = cr && (cr < 16 || cr > 28);
+                return (
+                  <button key={s} type="button" role="tab" aria-selected={sem === s} onClick={() => setSem(s)} className={cn("shrink-0 rounded-xl px-3 py-2 text-left text-sm transition", sem === s ? "bg-brand text-white" : "text-ink-2 hover:bg-surface-2")}>
+                    <span className="block font-medium">Sem {s}</span>
+                    <span className={cn("block text-[11px]", sem === s ? "text-white/75" : off ? "text-amber" : "text-ink-3")}>{cr} cr</span>
+                  </button>
+                );
+              })}
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!data.courses.length}
+              onClick={() =>
+                downloadCsv(`curriculum-${doc.id}-${new Date().toISOString().slice(0, 10)}.csv`, [
+                  ["Semester", "Code", "Course Title", "Category", "L-T-P", "Credits", "Syllabus Units"],
+                  ...data.courses.map((c) => [
+                    c.semester,
+                    c.code,
+                    c.title,
+                    c.category,
+                    `${c.l}-${c.t}-${c.p}`,
+                    c.credits,
+                    c.units.length,
+                  ]),
+                ])
+              }
+            >
+              <Fi name="download" /> Export CSV
+            </Button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-sm">

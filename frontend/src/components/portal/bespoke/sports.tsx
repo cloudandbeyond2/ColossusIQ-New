@@ -18,8 +18,10 @@ import {
   User,
   Users,
   X,
+  Download,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { downloadCsv } from "@/lib/csv";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import {
   CreateSportInput,
@@ -235,6 +237,27 @@ export function SportsModule() {
                 ))}
               </select>
             </div>
+
+            <Button
+              variant="secondary"
+              disabled={!filteredSports.length}
+              onClick={() =>
+                downloadCsv(`sports-${new Date().toISOString().slice(0, 10)}.csv`, [
+                  ["Sport", "Team", "Coach", "Upcoming Event", "Status", "Registered"],
+                  ...filteredSports.map((s) => [
+                    s.sport,
+                    s.team,
+                    s.coach,
+                    s.event || "TBD",
+                    s.status,
+                    s.isRegistered ? "Yes" : "No",
+                  ]),
+                ])
+              }
+              className="gap-2"
+            >
+              <Download className="size-4" /> Export CSV
+            </Button>
 
             <Button onClick={() => setIsRegisterOpen(true)} className="gap-2">
               <Plus className="size-4" /> Register

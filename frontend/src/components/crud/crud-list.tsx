@@ -12,7 +12,8 @@ import { CollegeOptions, RecordList } from "@/lib/api/schemas";
 import { cleanText, mask } from "@/lib/security/sanitize";
 import { ModuleHeader } from "@/components/modules/module-header";
 import { Fi } from "@/components/ui/icon";
-import { Badge, Button, Card, EmptyState, inputClass, LinkButton, Progress, RoleBadge, Skeleton, toneForStatus } from "@/components/ui/primitives";
+import { Badge, Button, Card, EmptyState, inputClass, LinkButton, Progress, RoleBadge, Skeleton, Spinner, toneForStatus } from "@/components/ui/primitives";
+import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 import { ConfirmDelete } from "./confirm-delete";
 import { formatDate, ValueView } from "./fields";
@@ -52,6 +53,7 @@ export function CrudList({
   const [toDelete, setToDelete] = useState<ResourceRecord | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
+  const [exporting, setExporting] = useState(false);
   const flash = useFlash();
 
   useEffect(() => {
@@ -156,28 +158,89 @@ export function CrudList({
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
   const base = `/${role}/${mod.slug}`;
 
+  const handleExport = async () => {
+    if (!data || data.total === 0 || exporting) return;
+    setExporting(true);
+    try {
+      const exportSize = 50;
+      const totalPagesToFetch = Math.min(20, Math.max(1, Math.ceil(data.total / exportSize)));
+      const allRows: ResourceRecord[] = [];
+      for (let p = 1; p <= totalPagesToFetch; p++) {
+        const ep = new URLSearchParams({ page: String(p), pageSize: String(exportSize) });
+        if (debounced) ep.set("q", debounced);
+        if (status) ep.set("status", status);
+        if (showCollege && college) ep.set("college", college);
+        for (const f of filterFields) if (filters[f.name]) ep.set(`filter.${f.name}`, filters[f.name]!);
+        const pageRes = await apiFetch(`/api/v1/records/${resource.key}?${ep.toString()}`, RecordList);
+        allRows.push(...pageRes.items);
+        if (allRows.length >= pageRes.total || pageRes.items.length === 0) break;
+      }
+
+      const formatExportCell = (c: (typeof columns)[number], val: unknown): string | number => {
+        if (val === null || val === undefined) return "";
+        if (c.column === "masked") {
+          const s = String(val);
+          return s ? (s.includes("•") ? s : mask(s)) : "";
+        }
+        if (Array.isArray(val)) return val.join(", ");
+        if (typeof val === "boolean") return val ? "Yes" : "No";
+        return typeof val === "number" ? val : String(val);
+      };
+
+      downloadCsv(`${resource.key}-${new Date().toISOString().slice(0, 10)}.csv`, [
+        [
+          "ID",
+          ...(showCollege ? ["College"] : []),
+          ...columns.map((c) => c.label.replace(/ \(.*\)$/, "")),
+          ...stats.map((st) => st.label),
+          "Updated",
+        ],
+        ...allRows.map((r) => [
+          r.id,
+          ...(showCollege ? [String(r.collegeName ?? "")] : []),
+          ...columns.map((c) => formatExportCell(c, r[c.name])),
+          ...stats.map((st) => (r[st.name] ?? "")),
+          formatDate(r.updatedAt),
+        ]),
+      ]);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div>
       <ModuleHeader
         mod={mod}
         role={role}
         actions={
-          canManage ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {resource.key === "questions" ? (
-                <Button variant="secondary" size="lg" onClick={() => setAiOpen(true)}>
-                  <Fi name="sparkles" /> Generate with AI
-                </Button>
-              ) : null}
-              <LinkButton href={`${base}/new`} variant="gold" size="lg">
-                <Fi name="plus" /> Add {resource.singular.toLowerCase()}
-              </LinkButton>
-            </div>
-          ) : (
-            <span className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-3 py-2 text-sm text-white/85">
-              <Fi name="lock" /> View only
-            </span>
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="lg"
+              onClick={() => void handleExport()}
+              disabled={exporting || !data || data.total === 0}
+              className="border-none bg-white/15 text-white hover:bg-white/25"
+            >
+              {exporting ? <Spinner /> : <Fi name="download" />} Export CSV
+            </Button>
+            {canManage ? (
+              <>
+                {resource.key === "questions" ? (
+                  <Button variant="secondary" size="lg" onClick={() => setAiOpen(true)}>
+                    <Fi name="sparkles" /> Generate with AI
+                  </Button>
+                ) : null}
+                <LinkButton href={`${base}/new`} variant="gold" size="lg">
+                  <Fi name="plus" /> Add {resource.singular.toLowerCase()}
+                </LinkButton>
+              </>
+            ) : (
+              <span className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-3 py-2 text-sm text-white/85">
+                <Fi name="lock" /> View only
+              </span>
+            )}
+          </div>
         }
       />
 

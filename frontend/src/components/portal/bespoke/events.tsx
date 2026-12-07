@@ -17,12 +17,14 @@ import {
   AlertCircle,
   Tag,
   CalendarDays,
+  Download,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api/client";
 import type { Role } from "@/lib/auth/roles";
 import { ConfirmDelete } from "@/components/crud/confirm-delete";
 import { Button, Card, Field, Spinner, inputClass } from "@/components/ui/primitives";
 import { TemplateSkeleton } from "@/components/modules/shared";
+import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 
 /* ── Types ──────────────────────────────────────────── */
@@ -343,6 +345,28 @@ export function EventsModule({ role }: { role: Role }) {
           <option value="All">All Status</option>
           {EVENT_STATUSES.map((s) => <option key={s}>{s}</option>)}
         </select>
+        <Button
+          variant="secondary"
+          disabled={!filtered.length}
+          onClick={() =>
+            downloadCsv(`campus-events-${new Date().toISOString().slice(0, 10)}.csv`, [
+              ["Title", "Type", "Date", "Time", "Venue", "Organizer", "Capacity", "Registered", "Status"],
+              ...filtered.map((e) => [
+                e.title,
+                e.type,
+                e.date,
+                e.time ?? "",
+                e.venue ?? "",
+                e.organizer ?? "",
+                e.capacity ?? "",
+                e.registered ?? 0,
+                e.status,
+              ]),
+            ])
+          }
+        >
+          <Download className="h-4 w-4 mr-1.5" /> Export CSV
+        </Button>
         <Button onClick={() => setModal({ open: true, editing: null })}>
           <Plus className="h-4 w-4 mr-1.5" /> Create Event
         </Button>

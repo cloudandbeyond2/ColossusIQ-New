@@ -9,5 +9,16 @@ export function csvCell(value: unknown): string {
 }
 
 export function toCsv(rows: unknown[][]): string {
-  return "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+  return "\ufeff" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+}
+
+/** Triggers a browser download of a UTF-8 CSV file with formula-injection protection. */
+export function downloadCsv(filename: string, rows: unknown[][]): void {
+  const csv = toCsv(rows);
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

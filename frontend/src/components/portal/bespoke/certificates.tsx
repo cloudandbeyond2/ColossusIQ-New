@@ -13,7 +13,7 @@ import { TemplateSkeleton } from "@/components/modules/shared";
 import { LoadError } from "@/components/ui/load-error";
 import { Fi } from "@/components/ui/icon";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, inputClass } from "@/components/ui/primitives";
-import { toCsv } from "@/lib/csv";
+import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 import { GradeScale } from "./my-quizzes";
 
@@ -121,7 +121,8 @@ export function IssuedCertificatesModule() {
 
   const exportCsv = () => {
     if (!rows.length) return;
-    const csv = toCsv([
+    const gradeSlug = grade === "All" ? "" : `-grade-${grade.replace(/\+/g, "plus")}`;
+    downloadCsv(`issued-certificates${gradeSlug}-${new Date().toISOString().slice(0, 10)}.csv`, [
       [
         "Certificate ID",
         "Student Name",
@@ -151,13 +152,6 @@ export function IssuedCertificatesModule() {
         c.issuedAt.slice(0, 10),
       ]),
     ]);
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    const gradeSlug = grade === "All" ? "" : `-grade-${grade.replace(/\+/g, "plus")}`;
-    a.download = `issued-certificates${gradeSlug}-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (

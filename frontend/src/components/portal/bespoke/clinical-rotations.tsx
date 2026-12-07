@@ -19,6 +19,7 @@ import {
   Stethoscope,
   User,
   X,
+  Download,
 } from "lucide-react";
 import type { Role } from "@/lib/auth/roles";
 import { apiFetch } from "@/lib/api/client";
@@ -30,6 +31,7 @@ import {
   inputClass,
   LinkButton,
 } from "@/components/ui/primitives";
+import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 
 type StudentTab = "active" | "competencies" | "roadmap" | "attendance";
@@ -539,7 +541,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                 }}
               />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Filter className="size-4 shrink-0 text-ink-3" />
               <select
                 className={cn(inputClass, "min-w-[140px]")}
@@ -553,6 +555,26 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                 <option value="Approved">Approved</option>
                 <option value="Pending">Pending</option>
               </select>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!filteredCases.length}
+                onClick={() =>
+                  downloadCsv(`clinical-cases-${new Date().toISOString().slice(0, 10)}.csv`, [
+                    ["Patient", "Bed", "Diagnosis", "Student", "Date", "Status"],
+                    ...filteredCases.map((c: any) => [
+                      c.patient ?? "",
+                      c.bed ?? "",
+                      c.diagnosis ?? "",
+                      c.studentName ?? "",
+                      c.date ?? "",
+                      c.status ?? "",
+                    ]),
+                  ])
+                }
+              >
+                <Download className="size-3.5" /> Export CSV
+              </Button>
             </div>
           </div>
 
@@ -673,7 +695,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                 }}
               />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Filter className="size-4 shrink-0 text-ink-3" />
               <select
                 className={cn(inputClass, "min-w-[150px]")}
@@ -688,6 +710,27 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                 <option value="Pending Review">Pending Review</option>
                 <option value="To be Attempted">To be Attempted</option>
               </select>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!filteredSkills.length}
+                onClick={() =>
+                  downloadCsv(`dops-competencies-${new Date().toISOString().slice(0, 10)}.csv`, [
+                    ["NMC Code", "Procedural Skill", "Level", "Status", "Supervisor", "Date", "Notes"],
+                    ...filteredSkills.map((s) => [
+                      s.code,
+                      s.name,
+                      s.level,
+                      s.status,
+                      s.certifier ?? "",
+                      s.date ? fmtDay(s.date) : "",
+                      s.notes ?? "",
+                    ]),
+                  ])
+                }
+              >
+                <Download className="size-3.5" /> Export CSV
+              </Button>
             </div>
           </div>
 
@@ -851,7 +894,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                 }}
               />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Filter className="size-4 shrink-0 text-ink-3" />
               <select
                 className={cn(inputClass, "min-w-[150px]")}
@@ -866,6 +909,27 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                 <option value="Scheduled">Scheduled</option>
                 <option value="Completed">Completed</option>
               </select>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!filteredRoadmap.length}
+                onClick={() =>
+                  downloadCsv(`clinical-postings-${new Date().toISOString().slice(0, 10)}.csv`, [
+                    ["Department", "Unit / Ward", "Duration", "Dates", "Supervisor", "Attendance (%)", "Status"],
+                    ...filteredRoadmap.map((r) => [
+                      r.department,
+                      r.unit,
+                      r.duration,
+                      r.dates,
+                      r.supervisor,
+                      r.attendance,
+                      r.status,
+                    ]),
+                  ])
+                }
+              >
+                <Download className="size-3.5" /> Export CSV
+              </Button>
             </div>
           </div>
 
@@ -973,7 +1037,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
             <span className="text-xs text-ink-3">
               Departmental Attendance Breakdown ({filteredAttendance.length} Postings)
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Filter className="size-4 shrink-0 text-ink-3" />
               <select
                 className={cn(inputClass, "min-w-[160px]")}
@@ -984,6 +1048,27 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                 <option value="eligible">Eligible (&ge;80%)</option>
                 <option value="below">Below 80%</option>
               </select>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!filteredAttendance.length}
+                onClick={() =>
+                  downloadCsv(`clinical-attendance-${new Date().toISOString().slice(0, 10)}.csv`, [
+                    ["Department", "Unit / Ward", "Supervisor", "Attendance (%)", "Days Attended", "Total Days", "Eligibility"],
+                    ...filteredAttendance.map((r) => [
+                      r.department,
+                      r.unit,
+                      r.supervisor,
+                      r.attendance,
+                      r.attendedDays,
+                      r.totalDays,
+                      r.attendance >= 80 ? "Eligible" : "Below 80%",
+                    ]),
+                  ])
+                }
+              >
+                <Download className="size-3.5" /> Export CSV
+              </Button>
             </div>
           </div>
 

@@ -19,6 +19,7 @@ import { ImageField } from "@/components/crud/image-field";
 import { LessonFigure } from "@/components/learning/figure";
 import { KIND_LABEL, type Figure } from "@/lib/api/figure-schemas";
 import { parseVideoUrl } from "@/lib/video";
+import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 
 const COURSE_ID = /^LC-[A-F0-9]{8}$/;
@@ -123,9 +124,36 @@ function CourseListView({ go }: { go: (q: string) => void }) {
           title="Department courses"
           subtitle={list.data.canPublish ? "Create a course, review its lessons and 30-question assessment, then publish it to students." : "Create and edit drafts; your HOD publishes them to students."}
           action={
-            <Button onClick={() => go("?new=1")}>
-              <Fi name="plus" /> New course
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                disabled={!items.length}
+                onClick={() =>
+                  downloadCsv(`ai-courses-${new Date().toISOString().slice(0, 10)}.csv`, [
+                    ["Code", "Course", "Department", "Term", "Source", "Units", "Lessons", "Questions", "Flagged", "Students", "Completed", "Status"],
+                    ...items.map((c) => [
+                      c.code,
+                      c.title,
+                      c.department,
+                      c.semester,
+                      c.source === "syllabus" ? "Custom syllabus" : "Course title",
+                      c.units,
+                      c.lessons,
+                      c.questions,
+                      c.flagged,
+                      c.learners,
+                      c.completed,
+                      c.status,
+                    ]),
+                  ])
+                }
+              >
+                <Fi name="download" /> Export CSV
+              </Button>
+              <Button onClick={() => go("?new=1")}>
+                <Fi name="plus" /> New course
+              </Button>
+            </div>
           }
         />
         <CardBody>

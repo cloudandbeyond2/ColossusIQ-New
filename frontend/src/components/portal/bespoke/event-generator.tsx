@@ -29,6 +29,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api/client";
+import { downloadCsv } from "@/lib/csv";
 import { SavedEventPlan, SavedEventPlans } from "@/lib/api/event-plan-schemas";
 import type { Role } from "@/lib/auth/roles";
 import {
@@ -1858,11 +1859,26 @@ ${plan.promo.whatsapp}
                   </div>
 
                   {/* Add Expense Line Item */}
-                  <div className="flex justify-between items-center">
+                  <div className="flex flex-wrap justify-between items-center gap-2">
                     <h3 className="text-sm font-semibold text-ink">Itemised Cost Ledger</h3>
-                    <Button size="sm" onClick={() => setIsAddingBudget(!isAddingBudget)}>
-                      <Plus className="size-3.5 mr-1" /> Add Expense Item
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={!plan.budgetItems.length}
+                        onClick={() =>
+                          downloadCsv(`event-budget-${new Date().toISOString().slice(0, 10)}.csv`, [
+                            ["Category", "Line Item", "Notes", "Amount (INR)"],
+                            ...plan.budgetItems.map((b) => [b.category, b.item, b.notes ?? "", b.amount]),
+                          ])
+                        }
+                      >
+                        <Download className="size-3.5 mr-1" /> Export CSV
+                      </Button>
+                      <Button size="sm" onClick={() => setIsAddingBudget(!isAddingBudget)}>
+                        <Plus className="size-3.5 mr-1" /> Add Expense Item
+                      </Button>
+                    </div>
                   </div>
 
                   {isAddingBudget && (

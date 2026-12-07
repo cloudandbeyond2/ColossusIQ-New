@@ -26,9 +26,11 @@ import {
   Users,
   Volume2,
   Zap,
+  Download,
 } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
+import { downloadCsv } from "@/lib/csv";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { SettingsData, UpdateSettingsReply } from "@/lib/api/schemas";
 import { TemplateSkeleton } from "@/components/modules/shared";
@@ -1041,15 +1043,39 @@ export function NotificationsConfigModule() {
                 Real-time delivery verification across channels, showing latency, recipient cohort, and rule enforcement.
               </p>
             </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => logsQuery.refetch()}
-              disabled={logsQuery.isFetching}
-              className="gap-2 text-xs"
-            >
-              <RefreshCw className={cn("size-3.5", logsQuery.isFetching && "animate-spin")} /> Refresh Log
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!(logsQuery.data?.length)}
+                onClick={() =>
+                  downloadCsv(`notification-logs-${new Date().toISOString().slice(0, 10)}.csv`, [
+                    ["Title", "Body", "Channel", "Target Role", "Dispatched At", "Status", "Reason"],
+                    ...(logsQuery.data ?? []).map((log) => [
+                      log.title,
+                      log.body,
+                      log.channel.toUpperCase(),
+                      log.targetRole,
+                      log.dispatchedAt,
+                      log.status,
+                      log.reason ?? "",
+                    ]),
+                  ])
+                }
+                className="gap-2 text-xs"
+              >
+                <Download className="size-3.5" /> Export CSV
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => logsQuery.refetch()}
+                disabled={logsQuery.isFetching}
+                className="gap-2 text-xs"
+              >
+                <RefreshCw className={cn("size-3.5", logsQuery.isFetching && "animate-spin")} /> Refresh Log
+              </Button>
+            </div>
           </div>
 
           <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">

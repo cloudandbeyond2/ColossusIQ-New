@@ -16,8 +16,10 @@ import {
   X,
   Clock,
   ArrowRight,
+  Download,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { downloadCsv } from "@/lib/csv";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import {
   ClubItem,
@@ -230,6 +232,28 @@ export function ClubsModule({ role }: { role?: Role }) {
                 ))}
               </select>
             </div>
+
+            <Button
+              variant="secondary"
+              disabled={!filteredClubs.length}
+              onClick={() =>
+                downloadCsv(`clubs-${new Date().toISOString().slice(0, 10)}.csv`, [
+                  ["Club", "Category", "Members", "Student Lead", "Faculty Advisor", "Next Activity", "Joined"],
+                  ...filteredClubs.map((club) => [
+                    club.name,
+                    club.category,
+                    club.membersCount,
+                    club.lead,
+                    club.facultyAdvisor ?? "",
+                    club.meetingSchedule || "TBD",
+                    club.isJoined ? "Yes" : "No",
+                  ]),
+                ])
+              }
+              className="gap-2"
+            >
+              <Download className="size-4" /> Export CSV
+            </Button>
 
             {canCreate ? (
               <Button onClick={() => setIsCreateOpen(true)} className="gap-2">

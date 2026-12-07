@@ -10,6 +10,7 @@ import { TemplateSkeleton } from "@/components/modules/shared";
 import { Fi } from "@/components/ui/icon";
 import { Notice } from "@/components/ui/notices";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, IconChip, LinkButton, Progress, inputClass } from "@/components/ui/primitives";
+import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 import type { Tone } from "@/lib/api/schemas";
 
@@ -136,11 +137,31 @@ export function RolesPermissionsModule() {
           title="Permission matrix"
           subtitle="Enforced by the API on every request; the interface hides what you can't use."
           action={
-            data.canManageUsers ? (
-              <LinkButton href="users" size="sm" variant="secondary">
-                <Fi name="user-lock" /> Manage users
-              </LinkButton>
-            ) : undefined
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!visible.length}
+                onClick={() =>
+                  downloadCsv(`roles-permissions-${new Date().toISOString().slice(0, 10)}.csv`, [
+                    ["Group", "Permission", "Key", ...data.roles.map((r) => SHORT[r.id])],
+                    ...visible.map((p) => [
+                      p.group,
+                      p.label,
+                      p.key,
+                      ...data.roles.map((r) => (sets.get(r.id)?.has(p.key) ? "Yes" : "No")),
+                    ]),
+                  ])
+                }
+              >
+                <Fi name="download" /> Export CSV
+              </Button>
+              {data.canManageUsers ? (
+                <LinkButton href="users" size="sm" variant="secondary">
+                  <Fi name="user-lock" /> Manage users
+                </LinkButton>
+              ) : null}
+            </div>
           }
         />
         <CardBody className="p-0 pt-4">

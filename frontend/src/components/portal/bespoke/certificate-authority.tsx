@@ -10,6 +10,7 @@ import { LoadError } from "@/components/ui/load-error";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Field, inputClass, Skeleton, Spinner } from "@/components/ui/primitives";
 import { ApiError, apiFetch } from "@/lib/api/client";
 import { AwardRow, CertificateProfile, DeskOverview, KIND_INFO, THEME_LABEL, THEMES, type AwardBody, type ProfileBody, type Theme } from "@/lib/api/certificate-schemas";
+import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 
 const KEY = ["certificate-desk"] as const;
@@ -171,7 +172,33 @@ function RequestsTab({ d, say }: { d: DeskOverview; say: Say }) {
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,380px)_1fr]">
       <Card>
-        <CardHeader title="Waiting for your approval" />
+        <CardHeader
+          title="Waiting for your approval"
+          action={
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!pending.length}
+              onClick={() =>
+                downloadCsv(`certificate-requests-${new Date().toISOString().slice(0, 10)}.csv`, [
+                  ["Recipient", "Details", "Type", "Event", "Requested By", "Role", "Requested On", "Reason"],
+                  ...pending.map((a) => [
+                    a.recipientName,
+                    a.recipientDetail,
+                    KIND_INFO[a.kind].label,
+                    a.eventName,
+                    a.requestedBy,
+                    a.requestedRole === "hod" ? "HOD" : "Faculty",
+                    a.createdAt.slice(0, 10),
+                    a.reason,
+                  ]),
+                ])
+              }
+            >
+              <Fi name="download" /> Export CSV
+            </Button>
+          }
+        />
         <ul className="divide-y divide-line">
           {pending.map((a) => (
             <li key={a.id}>
@@ -220,7 +247,34 @@ function RegisterTab({ d, say }: { d: DeskOverview; say: Say }) {
   }, [d.awards, text, status]);
   return (
     <Card>
-      <CardHeader title="Certificate register" subtitle="Every certificate issued, rejected or revoked under your authority." />
+      <CardHeader
+        title="Certificate register"
+        subtitle="Every certificate issued, rejected or revoked under your authority."
+        action={
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={!rows.length}
+            onClick={() =>
+              downloadCsv(`certificate-register-${new Date().toISOString().slice(0, 10)}.csv`, [
+                ["Certificate ID", "Recipient", "Details", "Type", "Event", "Issued Date", "Status", "Decision Note"],
+                ...rows.map((a) => [
+                  a.publicId ?? "",
+                  a.recipientName,
+                  a.recipientDetail,
+                  KIND_INFO[a.kind].label,
+                  a.eventName,
+                  a.issuedAt ? a.issuedAt.slice(0, 10) : "",
+                  a.status,
+                  a.decisionNote ?? "",
+                ]),
+              ])
+            }
+          >
+            <Fi name="download" /> Export CSV{rows.length ? ` (${rows.length})` : ""}
+          </Button>
+        }
+      />
       <CardBody>
         <div className="mb-4 flex flex-wrap gap-2">
           <input aria-label="Search the register" className={cn(inputClass, "max-w-xs")} placeholder="Search name, ID or event" value={text} onChange={(e) => setText(e.target.value)} />

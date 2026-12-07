@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   AlertCircle,
   ChevronDown,
+  Download,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api/client";
 import { CollegeOptions } from "@/lib/api/schemas";
@@ -23,6 +24,7 @@ import type { Role } from "@/lib/auth/roles";
 import { Button, Card, Field, Spinner, inputClass } from "@/components/ui/primitives";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { LoadError } from "@/components/ui/load-error";
+import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 
 /* ── Types ──────────────────────────────────────────── */
@@ -486,6 +488,28 @@ export function StaffModule({ role }: { role: Role }) {
           <option value="All">All Status</option>
           {STAFF_STATUSES.map((s) => <option key={s}>{s}</option>)}
         </select>
+        <Button
+          variant="secondary"
+          disabled={filtered.length === 0}
+          onClick={() =>
+            downloadCsv(`staff-${new Date().toISOString().slice(0, 10)}.csv`, [
+              ["Staff ID", "Name", "Role", "Department", "Email", "Phone", "Qualifications", "Status", "Joined Date"],
+              ...filtered.map((s) => [
+                s.staffId,
+                s.name,
+                s.role,
+                s.department,
+                s.email ?? "",
+                s.phone ?? "",
+                s.qualifications ?? "",
+                s.status,
+                s.joinedDate ?? "",
+              ]),
+            ])
+          }
+        >
+          <Download className="h-4 w-4 mr-1.5" /> Export CSV
+        </Button>
         <Button onClick={() => setModal({ open: true, editing: null })}>
           <UserPlus className="h-4 w-4 mr-1.5" /> Add Staff
         </Button>
