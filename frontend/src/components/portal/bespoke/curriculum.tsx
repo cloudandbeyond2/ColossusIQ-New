@@ -57,48 +57,52 @@ export function CurriculumModule({ role }: { role: Role }) {
       </div>
       {creating ? <NewCurriculum aiReady={d.aiReady} onCreated={(id) => setOpenId(id)} /> : null}
       {d.curricula.length ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {d.curricula.map((c) => (
-            <button key={c.id} type="button" onClick={() => setOpenId(c.id)} className="card-hover rounded-2xl border border-line bg-surface p-5 text-left">
-              <div className="flex items-start justify-between gap-2">
-                <span className="grid size-10 place-items-center rounded-xl bg-brand-soft text-brand">
-                  <Fi name="diploma" />
-                </span>
-                <Badge tone={STATUS_TONE[c.status]}>
-                  {c.status}
-                  {c.status === "Published" ? ` · v${c.version}` : ""}
-                </Badge>
-              </div>
-              <p className="mt-3 font-semibold text-ink">{c.programme}</p>
-              <p className="text-sm text-ink-3">Regulation {c.regulation}</p>
-              <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl bg-surface-2/60 py-2">
-                  <dt className="text-[11px] text-ink-3">Semesters</dt>
-                  <dd className="font-semibold text-ink">{c.semesters}</dd>
-                </div>
-                <div className="rounded-xl bg-surface-2/60 py-2">
-                  <dt className="text-[11px] text-ink-3">Courses</dt>
-                  <dd className="font-semibold text-ink">{c.courses}</dd>
-                </div>
-                <div className="rounded-xl bg-surface-2/60 py-2">
-                  <dt className="text-[11px] text-ink-3">Credits</dt>
-                  <dd className="font-semibold text-ink">{c.credits}</dd>
-                </div>
-              </dl>
-              <div className="mt-3">
-                <div className="flex justify-between text-[11px] text-ink-3">
-                  <span>Syllabus written</span>
-                  <span>
-                    {c.withSyllabus}/{c.courses}
+            <button key={c.id} type="button" onClick={() => setOpenId(c.id)} className="card-hover flex flex-col justify-between rounded-2xl border border-line bg-surface p-5 text-left">
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="grid size-10 place-items-center rounded-xl bg-brand-soft text-brand">
+                    <Fi name="diploma" />
                   </span>
+                  <Badge tone={STATUS_TONE[c.status]}>
+                    {c.status}
+                    {c.status === "Published" ? ` · v${c.version}` : ""}
+                  </Badge>
                 </div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                  <div className="h-full rounded-full bg-teal" style={{ width: `${c.courses ? (c.withSyllabus / c.courses) * 100 : 0}%` }} />
-                </div>
+                <p className="mt-3 line-clamp-2 min-h-[2.75rem] font-semibold leading-snug text-ink">{c.programme}</p>
+                <p className="text-sm text-ink-3">Regulation {c.regulation}</p>
               </div>
-              <p className="mt-3 text-xs text-ink-3">
-                Updated {when(c.updatedAt)} by {c.updatedBy}
-              </p>
+              <div className="mt-4 w-full">
+                <dl className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-xl bg-surface-2/60 py-2">
+                    <dt className="text-[11px] text-ink-3">Semesters</dt>
+                    <dd className="font-semibold text-ink tabular-nums">{c.semesters}</dd>
+                  </div>
+                  <div className="rounded-xl bg-surface-2/60 py-2">
+                    <dt className="text-[11px] text-ink-3">Courses</dt>
+                    <dd className="font-semibold text-ink tabular-nums">{c.courses}</dd>
+                  </div>
+                  <div className="rounded-xl bg-surface-2/60 py-2">
+                    <dt className="text-[11px] text-ink-3">Credits</dt>
+                    <dd className="font-semibold text-ink tabular-nums">{c.credits}</dd>
+                  </div>
+                </dl>
+                <div className="mt-3">
+                  <div className="flex justify-between text-[11px] text-ink-3">
+                    <span>Syllabus written</span>
+                    <span className="tabular-nums">
+                      {c.withSyllabus}/{c.courses}
+                    </span>
+                  </div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
+                    <div className="h-full rounded-full bg-teal" style={{ width: `${c.courses ? (c.withSyllabus / c.courses) * 100 : 0}%` }} />
+                  </div>
+                </div>
+                <p className="mt-3 text-xs text-ink-3">
+                  Updated {when(c.updatedAt)} by {c.updatedBy}
+                </p>
+              </div>
             </button>
           ))}
         </div>
