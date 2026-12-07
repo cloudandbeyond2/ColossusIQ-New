@@ -578,7 +578,7 @@ export function AcademicCalendarModule({ role }: { role: Role }) {
   if (isLoading) return <TemplateSkeleton />;
 
   return (
-    <div className="space-y-5 pb-12">
+    <div className="space-y-4 pb-10">
       {/* Toast Notification */}
       {toast && (
         <div
@@ -640,143 +640,147 @@ export function AcademicCalendarModule({ role }: { role: Role }) {
 
       {kpis && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Card className="p-4">
+          <Card className="p-3.5">
             <p className="text-xs font-medium text-ink-3">Total Scheduled</p>
             <p className="mt-1 text-2xl font-bold text-ink">{kpis.totalEvents}</p>
           </Card>
-          <Card className="p-4">
+          <Card className="p-3.5">
             <p className="text-xs font-medium text-rose-600 dark:text-rose-400">Assessments & Exams</p>
             <p className="mt-1 text-2xl font-bold text-ink">{kpis.assessmentsCount}</p>
           </Card>
-          <Card className="p-4">
+          <Card className="p-3.5">
             <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">Holidays & Breaks</p>
             <p className="mt-1 text-2xl font-bold text-ink">{kpis.holidaysCount}</p>
           </Card>
-          <Card className="p-4">
+          <Card className="p-3.5">
             <p className="text-xs font-medium text-sky-600 dark:text-sky-400">Key Milestones</p>
             <p className="mt-1 text-2xl font-bold text-ink">{kpis.milestonesCount}</p>
           </Card>
         </div>
       )}
 
-      {/* Action Bar: Month Navigation, Filters, View Modes, Add Event Button */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Month Navigation */}
-        <div className="flex items-center gap-1">
-          <button
-            onClick={prevMonth}
-            className="p-1.5 rounded-lg border border-line hover:bg-surface-2 transition-colors text-ink"
-            aria-label="Previous month"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <span className="text-base font-semibold w-44 text-center text-ink">
-            {MONTHS[month]} {year}
-          </span>
-          <button
-            onClick={nextMonth}
-            className="p-1.5 rounded-lg border border-line hover:bg-surface-2 transition-colors text-ink"
-            aria-label="Next month"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-          <button
-            onClick={() => {
-              setMonth(today.getMonth());
-              setYear(today.getFullYear());
-            }}
-            className="ml-1 text-xs px-2.5 py-1.5 rounded-lg border border-line hover:bg-surface-2 transition-colors text-ink font-medium"
-          >
-            Today
-          </button>
-        </div>
-
-        {/* Filters and View Controls */}
-        <div className="flex flex-wrap items-center gap-2">
-          {departments.length > 2 && (
-            <select
-              className={cn(inputClass, "w-auto text-xs py-1.5")}
-              value={deptFilter}
-              onChange={(e) => setDeptFilter(e.target.value)}
+      {/* Unified Calendar Toolbar: Navigation, Filters, View Modes, Add Event & Categories */}
+      <div className="rounded-2xl border border-line bg-surface p-3.5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Month Navigation */}
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={prevMonth}
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-line hover:bg-surface-2 transition-colors text-ink"
+              aria-label="Previous month"
             >
-              <option value="All">All Departments</option>
-              {departments
-                .filter((d) => d !== "All Departments")
-                .map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-            </select>
-          )}
-
-          <div className="flex rounded-lg border border-line bg-surface overflow-hidden text-xs">
-            {(["month", "list"] as const).map((v) => (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                className={cn(
-                  "px-3 py-1.5 capitalize font-medium transition-colors",
-                  view === v
-                    ? "bg-brand text-white"
-                    : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-                )}
-              >
-                {v}
-              </button>
-            ))}
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="text-base font-semibold w-40 text-center text-ink">
+              {MONTHS[month]} {year}
+            </span>
+            <button
+              onClick={nextMonth}
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-line hover:bg-surface-2 transition-colors text-ink"
+              aria-label="Next month"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => {
+                setMonth(today.getMonth());
+                setYear(today.getFullYear());
+              }}
+              className="ml-1 h-10 text-xs px-3 rounded-lg border border-line hover:bg-surface-2 transition-colors text-ink font-medium"
+            >
+              Today
+            </button>
           </div>
 
-          {canEdit && (
-            <Button
-              onClick={() =>
-                setModal({
-                  open: true,
-                  editing: null,
-                  prefillDate: todayStr,
-                })
-              }
-              className="gap-1.5"
-            >
-              <Plus className="h-4 w-4" />
-              Add Event
-            </Button>
-          )}
-        </div>
-      </div>
+          {/* Filters and View Controls */}
+          <div className="flex flex-wrap items-center gap-2">
+            {departments.length > 2 && (
+              <select
+                className={cn(inputClass, "!w-auto max-w-52 h-10 text-xs py-2 pr-8 leading-normal")}
+                value={deptFilter}
+                onChange={(e) => setDeptFilter(e.target.value)}
+                aria-label="Filter by department"
+              >
+                <option value="All">All Departments</option>
+                {departments
+                  .filter((d) => d !== "All Departments")
+                  .map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+              </select>
+            )}
 
-      {/* Category Tag Legend / Quick Filter */}
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          onClick={() => setTagFilter("All")}
-          className={cn(
-            "text-xs px-2.5 py-1 rounded-full border transition-all font-medium",
-            tagFilter === "All"
-              ? "bg-brand text-white border-brand"
-              : "border-line text-ink-2 hover:border-ink-3"
-          )}
-        >
-          All Categories
-        </button>
-        {CAL_TAGS.map((t) => {
-          const meta = TAG_META[t];
-          const active = tagFilter === t;
-          return (
-            <button
-              key={t}
-              onClick={() => setTagFilter(active ? "All" : t)}
-              className={cn(
-                "flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border transition-all font-medium",
-                active
-                  ? cn(meta.bg, meta.color, "border-current shadow-xs")
-                  : "border-line text-ink-2 hover:border-ink-3"
-              )}
-            >
-              <span className={cn("w-2 h-2 rounded-full", meta.dot)} />
-              {meta.label}
-            </button>
-          );
-        })}
+            <div className="flex h-10 rounded-lg border border-line bg-surface overflow-hidden text-xs">
+              {(["month", "list"] as const).map((v) => (
+                <button
+                  key={v}
+                  onClick={() => setView(v)}
+                  className={cn(
+                    "px-3 capitalize font-medium transition-colors",
+                    view === v
+                      ? "bg-brand text-white"
+                      : "text-ink-2 hover:bg-surface-2 hover:text-ink"
+                  )}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+
+            {canEdit && (
+              <Button
+                size="sm"
+                onClick={() =>
+                  setModal({
+                    open: true,
+                    editing: null,
+                    prefillDate: todayStr,
+                  })
+                }
+                className="h-10 gap-1.5"
+              >
+                <Plus className="h-4 w-4" />
+                Add Event
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* Category Tag Legend / Quick Filter */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-line/60 pt-2.5">
+          <button
+            onClick={() => setTagFilter("All")}
+            className={cn(
+              "text-xs px-2.5 py-1 rounded-full border transition-all font-medium",
+              tagFilter === "All"
+                ? "bg-brand text-white border-brand"
+                : "border-line text-ink-2 hover:border-ink-3"
+            )}
+          >
+            All Categories
+          </button>
+          {CAL_TAGS.map((t) => {
+            const meta = TAG_META[t];
+            const active = tagFilter === t;
+            return (
+              <button
+                key={t}
+                onClick={() => setTagFilter(active ? "All" : t)}
+                className={cn(
+                  "flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border transition-all font-medium",
+                  active
+                    ? cn(meta.bg, meta.color, "border-current shadow-xs")
+                    : "border-line text-ink-2 hover:border-ink-3"
+                )}
+              >
+                <span className={cn("w-2 h-2 rounded-full", meta.dot)} />
+                {meta.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Calendar Body: Month View vs List View */}
