@@ -346,14 +346,14 @@ export function ClassAnalyticsModule({ role: _role }: { role?: Role }) {
       )}
 
       {/* Top Banner: Dynamic Section Switcher & Quick Controls */}
-      <Card className="border border-line bg-surface shadow-xs">
-        <div className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <span className="flex size-7 items-center justify-center rounded-md bg-brand/10 text-brand">
+      <Card className="overflow-hidden border-line/70 bg-gradient-to-br from-surface via-surface to-brand/[0.03] shadow-sm">
+        <div className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="flex size-8 items-center justify-center rounded-xl bg-brand/10 text-brand">
                 <BarChart3 className="size-4" />
               </span>
-              <h1 className="text-xl font-bold tracking-tight text-ink">Class Performance Diagnostics</h1>
+              <h1 className="text-lg font-bold tracking-tight text-ink">Class Performance Diagnostics</h1>
               <Badge tone="brand">Live</Badge>
             </div>
             <p className="text-xs text-ink-3">
@@ -361,36 +361,33 @@ export function ClassAnalyticsModule({ role: _role }: { role?: Role }) {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Section Switcher Dropdown */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-ink-2">Class:</span>
-              <select
-                value={selectedSectionId || data.selectedSection.id}
-                onChange={(e) => setSelectedSectionId(e.target.value)}
-                className={cn(inputClass, "w-auto text-xs font-medium")}
-              >
-                {data.sections.map((sec) => (
-                  <option key={sec.id} value={sec.id}>
-                    [{sec.courseCode}] {sec.shortName} · {sec.section} ({sec.studentsCount} students)
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              value={selectedSectionId || data.selectedSection.id}
+              aria-label="Select class section"
+              onChange={(e) => setSelectedSectionId(e.target.value)}
+              className="h-9 max-w-[260px] rounded-xl border border-line/80 bg-surface-2/40 px-3 text-xs font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+            >
+              {data.sections.map((sec) => (
+                <option key={sec.id} value={sec.id}>
+                  [{sec.courseCode}] {sec.shortName} · {sec.section} ({sec.studentsCount} students)
+                </option>
+              ))}
+            </select>
 
             {/* Assessment Range Filter */}
-            <div className="flex items-center gap-1.5">
-              <select
-                value={assessmentFilter}
-                onChange={(e) => setAssessmentFilter(e.target.value)}
-                className={cn(inputClass, "w-auto text-xs font-medium")}
-              >
-                <option value="all">All Term Assessments</option>
-                <option value="midterm">Midterm Examination</option>
-                <option value="ut2">Unit Test 2</option>
-                <option value="cia">Continuous Internal (CIA)</option>
-              </select>
-            </div>
+            <select
+              value={assessmentFilter}
+              aria-label="Filter by assessment"
+              onChange={(e) => setAssessmentFilter(e.target.value)}
+              className="h-9 rounded-xl border border-line/80 bg-surface-2/40 px-3 text-xs font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+            >
+              <option value="all">All Term Assessments</option>
+              <option value="midterm">Midterm Examination</option>
+              <option value="ut2">Unit Test 2</option>
+              <option value="cia">Continuous Internal (CIA)</option>
+            </select>
 
             {/* Export CSV */}
             <Button variant="secondary" size="sm" onClick={handleExportPerformanceCsv} className="gap-1.5 text-xs">
@@ -425,111 +422,85 @@ export function ClassAnalyticsModule({ role: _role }: { role?: Role }) {
             </Button>
           </div>
         </div>
+
+        {/* Integrated 6-Metric Strip */}
+        <div className="grid grid-cols-2 divide-y divide-line/60 border-t border-line/60 bg-surface-2/30 sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
+          <div className="px-4 py-3.5">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-ink-3">Class Avg</span>
+              <TrendingUp className="size-3.5 text-teal" />
+            </div>
+            <div className="mt-1 text-xl font-bold tracking-tight text-ink tabular-nums">{data.kpis.classAverage}%</div>
+            <div className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-teal">
+              <ArrowUpRight className="size-3" />
+              <span className="truncate">{data.kpis.averageDelta}</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("students");
+              setRiskFilter("at-risk");
+            }}
+            title="Click to view at-risk students"
+            className="px-4 py-3.5 text-left transition-colors hover:bg-rose/5"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-ink-3">At-Risk</span>
+              <AlertTriangle className="size-3.5 text-rose" />
+            </div>
+            <div className="mt-1 text-xl font-bold tracking-tight text-rose tabular-nums">{data.kpis.atRiskCount}</div>
+            <div className="mt-0.5 truncate text-[11px] text-ink-3">Score &lt; 50% or Att. &lt; 75%</div>
+          </button>
+
+          <div className="px-4 py-3.5">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-ink-3">Mastery</span>
+              <Target className="size-3.5 text-brand" />
+            </div>
+            <div className="mt-1 text-xl font-bold tracking-tight text-ink tabular-nums">{data.kpis.topicMasteryRate}%</div>
+            <div className="mt-0.5 truncate text-[11px] text-ink-3">Target: 75% benchmark</div>
+          </div>
+
+          <div className="px-4 py-3.5">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-ink-3">Attendance</span>
+              <Users className="size-3.5 text-sky" />
+            </div>
+            <div className="mt-1 text-xl font-bold tracking-tight text-ink tabular-nums">{data.kpis.attendanceRate}%</div>
+            <div className="mt-0.5 truncate text-[11px] text-ink-3">Room {data.selectedSection.room}</div>
+          </div>
+
+          <div className="px-4 py-3.5">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-ink-3">Distinction</span>
+              <Award className="size-3.5 text-amber" />
+            </div>
+            <div className="mt-1 text-xl font-bold tracking-tight text-ink tabular-nums">{data.kpis.highPerformersCount}</div>
+            <div className="mt-0.5 truncate text-[11px] text-ink-3">Score &gt;= 85% &amp; Att. &gt; 90%</div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("interventions")}
+            title="Click to view interventions"
+            className="px-4 py-3.5 text-left transition-colors hover:bg-brand/5"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-ink-3">Remedials</span>
+              <Clock className="size-3.5 text-brand" />
+            </div>
+            <div className="mt-1 text-xl font-bold tracking-tight text-brand tabular-nums">
+              {data.kpis.activeInterventionsCount}
+            </div>
+            <div className="mt-0.5 truncate text-[11px] text-ink-3">Underway &amp; scheduled</div>
+          </button>
+        </div>
       </Card>
 
-      {/* Top Level Dynamic KPI Cards */}
-      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
-        {/* Class Average */}
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-3">Class Average</span>
-            <span className="rounded-md bg-teal/10 p-1 text-teal">
-              <TrendingUp className="size-3.5" />
-            </span>
-          </div>
-          <div className="mt-2 text-2xl font-bold tracking-tight text-ink">{data.kpis.classAverage}%</div>
-          <div className="mt-1 flex items-center gap-1 text-[11px] font-medium text-teal">
-            <ArrowUpRight className="size-3" />
-            <span>{data.kpis.averageDelta}</span>
-          </div>
-        </Card>
-
-        {/* At-Risk Students */}
-        <Card
-          className="cursor-pointer p-4 transition-colors hover:border-rose/50"
-          onClick={() => {
-            setActiveTab("students");
-            setRiskFilter("at-risk");
-          }}
-          title="Click to view at-risk students"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-3">At-Risk Students</span>
-            <span className="rounded-md bg-rose/10 p-1 text-rose">
-              <AlertTriangle className="size-3.5" />
-            </span>
-          </div>
-          <div className="mt-2 text-2xl font-bold tracking-tight text-rose">{data.kpis.atRiskCount}</div>
-          <div className="mt-1 text-[11px] text-ink-3">
-            <span>Score &lt; 50% or Att. &lt; 75%</span>
-          </div>
-        </Card>
-
-        {/* Topic Mastery Rate */}
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-3">Topic Mastery</span>
-            <span className="rounded-md bg-brand/10 p-1 text-brand">
-              <Target className="size-3.5" />
-            </span>
-          </div>
-          <div className="mt-2 text-2xl font-bold tracking-tight text-ink">{data.kpis.topicMasteryRate}%</div>
-          <div className="mt-1 text-[11px] text-ink-3">
-            <span>Target: 75% benchmark</span>
-          </div>
-        </Card>
-
-        {/* Attendance Rate */}
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-3">Avg Attendance</span>
-            <span className="rounded-md bg-sky/10 p-1 text-sky">
-              <Users className="size-3.5" />
-            </span>
-          </div>
-          <div className="mt-2 text-2xl font-bold tracking-tight text-ink">{data.kpis.attendanceRate}%</div>
-          <div className="mt-1 text-[11px] text-ink-3">
-            <span>Room {data.selectedSection.room}</span>
-          </div>
-        </Card>
-
-        {/* High Performers */}
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-3">Distinction Tier</span>
-            <span className="rounded-md bg-amber/10 p-1 text-amber">
-              <Award className="size-3.5" />
-            </span>
-          </div>
-          <div className="mt-2 text-2xl font-bold tracking-tight text-ink">{data.kpis.highPerformersCount}</div>
-          <div className="mt-1 text-[11px] text-ink-3">
-            <span>Score &gt;= 85% &amp; Att. &gt; 90%</span>
-          </div>
-        </Card>
-
-        {/* Active Remedial Interventions */}
-        <Card
-          className="cursor-pointer p-4 transition-colors hover:border-brand/50"
-          onClick={() => setActiveTab("interventions")}
-          title="Click to view interventions"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-3">Active Remedials</span>
-            <span className="rounded-md bg-brand/10 p-1 text-brand">
-              <Clock className="size-3.5" />
-            </span>
-          </div>
-          <div className="mt-2 text-2xl font-bold tracking-tight text-brand">
-            {data.kpis.activeInterventionsCount}
-          </div>
-          <div className="mt-1 text-[11px] text-ink-3">
-            <span>Underway &amp; scheduled</span>
-          </div>
-        </Card>
-      </div>
-
       {/* Tabs Navigation */}
-      <div className="flex border-b border-line">
+      <div className="flex overflow-x-auto no-scrollbar border-b border-line">
         <button
           onClick={() => setActiveTab("overview")}
           className={cn(

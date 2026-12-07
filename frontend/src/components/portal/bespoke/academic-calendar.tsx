@@ -601,82 +601,85 @@ export function AcademicCalendarModule({ role }: { role: Role }) {
         </div>
       )}
 
-      {/* Semester Header & KPIs */}
-      {semester && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4">
-          <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-brand">
-              Academic Term
-            </span>
-            <h2 className="text-lg font-bold text-ink">{semester.name}</h2>
-            <p className="text-xs text-ink-3">
-              {new Date(semester.startDate).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}
-              {" – "}
-              {new Date(semester.endDate).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}
-            </p>
-          </div>
-          <div className="flex items-center gap-4">
-            <div className="text-right">
-              <span className="text-xs text-ink-3">Progress</span>
-              <p className="text-sm font-semibold text-ink">
-                Week {semester.currentWeek} <span className="text-xs text-ink-3 font-normal">of {semester.totalWeeks}</span>
-              </p>
-            </div>
-            {canEdit && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => syncMutation.mutate()}
-                disabled={syncMutation.isPending}
-                title="Sync published Campus Events into the calendar"
-              >
-                <RefreshCw className={cn("size-3.5 mr-1.5", syncMutation.isPending && "animate-spin")} />
-                Sync Events
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Compact Term & KPI Summary Strip */}
+      {(semester || kpis) && (
+        <Card className="overflow-hidden border-line/70 bg-gradient-to-br from-surface via-surface to-brand/[0.02] shadow-sm">
+          <div className="flex flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+            {semester ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+                <span className="rounded-md bg-brand/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand">
+                  Term
+                </span>
+                <h2 className="text-sm font-bold text-ink">{semester.name}</h2>
+                <span className="text-xs text-ink-3">
+                  {new Date(semester.startDate).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}
+                  {" – "}
+                  {new Date(semester.endDate).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}
+                </span>
+                <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-[11px] font-semibold text-ink-2 tabular-nums">
+                  Week {semester.currentWeek}/{semester.totalWeeks}
+                </span>
+              </div>
+            ) : <div />}
 
-      {kpis && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Card className="p-3.5">
-            <p className="text-xs font-medium text-ink-3">Total Scheduled</p>
-            <p className="mt-1 text-2xl font-bold text-ink">{kpis.totalEvents}</p>
-          </Card>
-          <Card className="p-3.5">
-            <p className="text-xs font-medium text-rose-600 dark:text-rose-400">Assessments & Exams</p>
-            <p className="mt-1 text-2xl font-bold text-ink">{kpis.assessmentsCount}</p>
-          </Card>
-          <Card className="p-3.5">
-            <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">Holidays & Breaks</p>
-            <p className="mt-1 text-2xl font-bold text-ink">{kpis.holidaysCount}</p>
-          </Card>
-          <Card className="p-3.5">
-            <p className="text-xs font-medium text-sky-600 dark:text-sky-400">Key Milestones</p>
-            <p className="mt-1 text-2xl font-bold text-ink">{kpis.milestonesCount}</p>
-          </Card>
-        </div>
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              {kpis && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-surface-2/70 px-2.5 py-1 font-medium text-ink">
+                    <strong className="tabular-nums">{kpis.totalEvents}</strong>
+                    <span className="text-ink-3">Scheduled</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/10 px-2.5 py-1 font-medium text-rose-700 dark:text-rose-300">
+                    <strong className="tabular-nums">{kpis.assessmentsCount}</strong>
+                    <span>Exams</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/10 px-2.5 py-1 font-medium text-emerald-700 dark:text-emerald-300">
+                    <strong className="tabular-nums">{kpis.holidaysCount}</strong>
+                    <span>Holidays</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/10 px-2.5 py-1 font-medium text-sky-700 dark:text-sky-300">
+                    <strong className="tabular-nums">{kpis.milestonesCount}</strong>
+                    <span>Milestones</span>
+                  </span>
+                </div>
+              )}
+
+              {canEdit && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => syncMutation.mutate()}
+                  disabled={syncMutation.isPending}
+                  title="Sync published Campus Events into the calendar"
+                  className="h-8 text-xs"
+                >
+                  <RefreshCw className={cn("size-3.5 mr-1.5", syncMutation.isPending && "animate-spin")} />
+                  Sync Events
+                </Button>
+              )}
+            </div>
+          </div>
+        </Card>
       )}
 
       {/* Unified Calendar Toolbar: Navigation, Filters, View Modes, Add Event & Categories */}
-      <div className="rounded-2xl border border-line bg-surface p-3.5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-2xl border border-line/70 bg-surface p-3 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           {/* Month Navigation */}
           <div className="flex items-center gap-1.5">
             <button
               onClick={prevMonth}
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-line hover:bg-surface-2 transition-colors text-ink"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-line/80 hover:bg-surface-2 transition-colors text-ink"
               aria-label="Previous month"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="text-base font-semibold w-40 text-center text-ink">
+            <span className="text-sm font-semibold w-36 text-center text-ink">
               {MONTHS[month]} {year}
             </span>
             <button
               onClick={nextMonth}
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-line hover:bg-surface-2 transition-colors text-ink"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-line/80 hover:bg-surface-2 transition-colors text-ink"
               aria-label="Next month"
             >
               <ChevronRight className="h-4 w-4" />
@@ -686,7 +689,7 @@ export function AcademicCalendarModule({ role }: { role: Role }) {
                 setMonth(today.getMonth());
                 setYear(today.getFullYear());
               }}
-              className="ml-1 h-10 text-xs px-3 rounded-lg border border-line hover:bg-surface-2 transition-colors text-ink font-medium"
+              className="ml-1 h-9 text-xs px-3 rounded-xl border border-line/80 hover:bg-surface-2 transition-colors text-ink font-medium"
             >
               Today
             </button>
@@ -696,7 +699,7 @@ export function AcademicCalendarModule({ role }: { role: Role }) {
           <div className="flex flex-wrap items-center gap-2">
             {departments.length > 2 && (
               <select
-                className={cn(inputClass, "!w-auto max-w-52 h-10 text-xs py-2 pr-8 leading-normal")}
+                className="h-9 max-w-52 rounded-xl border border-line/80 bg-surface-2/40 px-3 text-xs font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                 value={deptFilter}
                 onChange={(e) => setDeptFilter(e.target.value)}
                 aria-label="Filter by department"
@@ -712,7 +715,7 @@ export function AcademicCalendarModule({ role }: { role: Role }) {
               </select>
             )}
 
-            <div className="flex h-10 rounded-lg border border-line bg-surface overflow-hidden text-xs">
+            <div className="flex h-9 rounded-xl border border-line/80 bg-surface overflow-hidden text-xs">
               {(["month", "list"] as const).map((v) => (
                 <button
                   key={v}
@@ -739,7 +742,7 @@ export function AcademicCalendarModule({ role }: { role: Role }) {
                     prefillDate: todayStr,
                   })
                 }
-                className="h-10 gap-1.5"
+                className="h-9 gap-1.5"
               >
                 <Plus className="h-4 w-4" />
                 Add Event
@@ -749,7 +752,7 @@ export function AcademicCalendarModule({ role }: { role: Role }) {
         </div>
 
         {/* Category Tag Legend / Quick Filter */}
-        <div className="flex flex-wrap items-center gap-2 border-t border-line/60 pt-2.5">
+        <div className="flex flex-wrap items-center gap-2 border-t border-line/60 pt-2">
           <button
             onClick={() => setTagFilter("All")}
             className={cn(
