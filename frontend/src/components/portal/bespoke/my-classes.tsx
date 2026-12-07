@@ -472,228 +472,202 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
         </div>
       )}
 
-      {/* ── 1. Top KPI Summary Cards ── */}
-      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
-        <Card className="relative overflow-hidden border-line/60 bg-surface/90 p-4 transition-all hover:border-brand/40 hover:shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-ink-3">Teaching Load</span>
-            <div className="rounded-lg bg-brand/10 p-2 text-brand">
-              <Clock className="size-4" />
+      {/* ── 1. Modern Unified Faculty Command Header ── */}
+      <Card className="overflow-hidden border-line/70 bg-gradient-to-br from-surface via-surface to-brand/[0.03] shadow-sm">
+        {/* Top Identity & Actions Row */}
+        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-brand/10 text-brand ring-1 ring-brand/20">
+              <GraduationCap className="size-6" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="truncate text-lg font-bold tracking-tight text-ink">{profile.name}</h2>
+                <Badge tone="brand" className="text-[11px] font-semibold">
+                  {profile.designation}
+                </Badge>
+              </div>
+              <p className="mt-0.5 truncate text-xs text-ink-3">
+                {profile.department} <span className="mx-1.5 text-line">•</span> {profile.stream.toUpperCase()} Stream
+              </p>
             </div>
           </div>
-          <div className="mt-2.5 flex items-baseline gap-2">
-            <span className="text-2xl font-bold tracking-tight text-ink">{profile.totalTeachingLoad}</span>
-            <span className="text-xs font-medium text-ink-3">hrs / week</span>
-          </div>
-          <p className="mt-1 text-[11px] text-ink-3">Department: {profile.departmentCode}</p>
-        </Card>
 
-        <Card className="relative overflow-hidden border-line/60 bg-surface/90 p-4 transition-all hover:border-brand/40 hover:shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-ink-3">Assigned Sections</span>
-            <div className="rounded-lg bg-teal-500/10 p-2 text-teal-600 dark:text-teal-400">
-              <BookOpen className="size-4" />
-            </div>
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-2">
-            <span className="text-2xl font-bold tracking-tight text-ink">{profile.assignedSections.length}</span>
-            <span className="text-xs font-medium text-teal-600 dark:text-teal-400">Active</span>
-          </div>
-          <p className="mt-1 text-[11px] text-ink-3">Across {profile.department}</p>
-        </Card>
-
-        <Card className="relative overflow-hidden border-line/60 bg-surface/90 p-4 transition-all hover:border-brand/40 hover:shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-ink-3">Enrolled Students</span>
-            <div className="rounded-lg bg-sky-500/10 p-2 text-sky-600 dark:text-sky-400">
-              <Users className="size-4" />
-            </div>
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-2">
-            <span className="text-2xl font-bold tracking-tight text-ink">{profile.totalStudents}</span>
-            <span className="text-xs font-medium text-ink-3">students</span>
-          </div>
-          <p className="mt-1 text-[11px] text-ink-3">In your lecture batches</p>
-        </Card>
-
-        <Card className="relative overflow-hidden border-line/60 bg-surface/90 p-4 transition-all hover:border-brand/40 hover:shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-ink-3">Avg. Attendance</span>
-            <div className="rounded-lg bg-emerald-500/10 p-2 text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 className="size-4" />
-            </div>
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-2">
-            <span className="text-2xl font-bold tracking-tight text-ink">{profile.averageAttendance}%</span>
-            <Badge tone={profile.averageAttendance >= 80 ? "teal" : "amber"} className="text-[10px]">
-              {profile.averageAttendance >= 80 ? "Healthy" : "Attention"}
-            </Badge>
-          </div>
-          <p className="mt-1 text-[11px] text-ink-3">Institution benchmark: 75%</p>
-        </Card>
-      </div>
-
-      {/* ── 2. Top Action Banner & Quick Trigger ── */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-line/80 bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-brand/10 text-brand font-bold">
-            <GraduationCap className="size-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold text-ink">{profile.name}</h2>
-              <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-semibold text-brand">
-                {profile.designation}
-              </span>
-            </div>
-            <p className="text-xs text-ink-3">
-              {profile.department} · {profile.stream.toUpperCase()} Stream
-            </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" onClick={() => openTakeAttendance()} className="shadow-sm">
+              <UserCheck className="size-4" />
+              Take Attendance
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => setIsExtraClassModalOpen(true)}>
+              <Plus className="size-3.5" />
+              Add Extra Class
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={handleExportCSV}
+              title="Export Attendance Sheet (CSV)"
+              className="text-ink-2"
+            >
+              <Download className="size-3.5" />
+              Export CSV
+            </Button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            onClick={() => openTakeAttendance()}
-            className="shadow-sm"
-          >
-            <UserCheck className="size-4" />
-            Take Attendance
-          </Button>
+        {/* Integrated Metric Strip */}
+        <div className="grid grid-cols-2 divide-y divide-line/60 border-t border-line/60 bg-surface-2/30 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+          <div className="flex items-center gap-3.5 px-5 py-4">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
+              <Clock className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-ink-3">Teaching Load</p>
+              <div className="mt-0.5 flex items-baseline gap-1.5">
+                <span className="text-xl font-bold tracking-tight text-ink tabular-nums">{profile.totalTeachingLoad}</span>
+                <span className="text-xs text-ink-3">hrs/wk · {profile.departmentCode}</span>
+              </div>
+            </div>
+          </div>
 
-          <Button
-            variant="secondary"
-            onClick={() => setIsExtraClassModalOpen(true)}
-            className="gap-1.5"
-          >
-            <Plus className="size-3.5" />
-            Add Extra Class
-          </Button>
+          <div className="flex items-center gap-3.5 px-5 py-4">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400">
+              <BookOpen className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-ink-3">Assigned Sections</p>
+              <div className="mt-0.5 flex items-baseline gap-2">
+                <span className="text-xl font-bold tracking-tight text-ink tabular-nums">{profile.assignedSections.length}</span>
+                <span className="text-xs font-medium text-teal-600 dark:text-teal-400">Active</span>
+              </div>
+            </div>
+          </div>
 
-          <Button
-            variant="ghost"
-            onClick={handleExportCSV}
-            title="Export Attendance Sheet (CSV)"
-            className="text-xs gap-1.5"
-          >
-            <Download className="size-3.5" />
-            Export CSV
-          </Button>
+          <div className="flex items-center gap-3.5 px-5 py-4">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400">
+              <Users className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-ink-3">Enrolled Students</p>
+              <div className="mt-0.5 flex items-baseline gap-1.5">
+                <span className="text-xl font-bold tracking-tight text-ink tabular-nums">{profile.totalStudents}</span>
+                <span className="text-xs text-ink-3">in batches</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3.5 px-5 py-4">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2 className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-ink-3">Avg. Attendance</p>
+              <div className="mt-0.5 flex items-center gap-2">
+                <span className="text-xl font-bold tracking-tight text-ink tabular-nums">{profile.averageAttendance}%</span>
+                <Badge tone={profile.averageAttendance >= 80 ? "teal" : "amber"} className="text-[10px]">
+                  {profile.averageAttendance >= 80 ? "Healthy" : "Attention"}
+                </Badge>
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
+      </Card>
 
-      {/* ── 3. Tabbed Navigation Bar ── */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2">
-        <div className="flex flex-wrap gap-1.5" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "sections"}
-            onClick={() => setActiveTab("sections")}
-            className={cn(
-              "flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all",
-              activeTab === "sections"
-                ? "bg-brand text-white shadow-sm"
-                : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-            )}
-          >
-            <BookOpen className="size-3.5" />
-            Assigned Sections ({profile.assignedSections.length})
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "timetable"}
-            onClick={() => setActiveTab("timetable")}
-            className={cn(
-              "flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all",
-              activeTab === "timetable"
-                ? "bg-brand text-white shadow-sm"
-                : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-            )}
-          >
-            <Calendar className="size-3.5" />
-            Weekly Timetable
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "attendance"}
-            onClick={() => setActiveTab("attendance")}
-            className={cn(
-              "flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all",
-              activeTab === "attendance"
-                ? "bg-brand text-white shadow-sm"
-                : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-            )}
-          >
-            <UserCheck className="size-3.5" />
-            Live Attendance Register
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "performance"}
-            onClick={() => setActiveTab("performance")}
-            className={cn(
-              "flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all",
-              activeTab === "performance"
-                ? "bg-brand text-white shadow-sm"
-                : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-            )}
-          >
-            <BarChart3 className="size-3.5" />
-            Class Performance & Mastery
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "history"}
-            onClick={() => setActiveTab("history")}
-            className={cn(
-              "flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all",
-              activeTab === "history"
-                ? "bg-brand text-white shadow-sm"
-                : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-            )}
-          >
-            <History className="size-3.5" />
-            Attendance History ({attendanceSessions.length})
-          </button>
+      {/* ── 3. Modern Tabbed Navigation Bar ── */}
+      <div className="border-b border-line">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar -mb-px" role="tablist" aria-label="My Classes views">
+          {(
+            [
+              { id: "sections", label: "Sections", icon: BookOpen, count: profile.assignedSections.length },
+              { id: "timetable", label: "Timetable", icon: Calendar },
+              { id: "attendance", label: "Live Register", icon: UserCheck },
+              { id: "performance", label: "Performance", icon: BarChart3 },
+              { id: "history", label: "History", icon: History, count: attendanceSessions.length },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  "group relative flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition-colors whitespace-nowrap",
+                  isActive
+                    ? "border-brand text-brand font-semibold"
+                    : "border-transparent text-ink-3 hover:border-line hover:text-ink"
+                )}
+              >
+                <Icon className={cn("size-4 transition-colors", isActive ? "text-brand" : "text-ink-3 group-hover:text-ink-2")} />
+                <span>{tab.label}</span>
+                {"count" in tab && tab.count !== undefined && (
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums transition-colors",
+                      isActive
+                        ? "bg-brand/10 text-brand"
+                        : "bg-surface-2 text-ink-3 group-hover:text-ink-2"
+                    )}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {/* ── TAB 1: Assigned Sections & Courses ─────────────────────────── */}
       {activeTab === "sections" && (
         <div className="space-y-5 animate-in fade-in-50 duration-200">
-          {/* Search & Filter Bar */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          {/* Search & Filter Toolbar */}
+          <div className="flex flex-col gap-3 rounded-2xl border border-line/70 bg-surface p-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1 max-w-md">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search my classes, subjects, rooms..."
-                className={cn(inputClass, "pl-9 text-xs")}
+                placeholder="Search by course, code, section, or room..."
+                className={cn(inputClass, "pl-9 text-xs bg-surface-2/40 border-line/70")}
               />
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-xs font-medium text-ink-3">
+                Showing <span className="font-semibold text-ink tabular-nums">{filteredSections.length}</span> of{" "}
+                <span className="tabular-nums">{profile.assignedSections.length}</span> sections
+              </span>
+
               <select
                 value={semesterFilter}
                 onChange={(e) => setSemesterFilter(e.target.value)}
-                className="rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-ink focus:outline-none focus:ring-2 focus:ring-brand"
+                aria-label="Filter by semester"
+                className="rounded-xl border border-line/80 bg-surface-2/40 px-3 py-2 text-xs font-medium text-ink focus:outline-none focus:ring-2 focus:ring-brand"
               >
                 <option value="all">All Semesters</option>
                 <option value="Sem 3">Semester 3</option>
                 <option value="Sem 5">Semester 5</option>
                 <option value="Sem 7">Semester 7</option>
               </select>
+
+              {(searchQuery || semesterFilter !== "all") && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSemesterFilter("all");
+                  }}
+                  className="text-xs text-ink-3 hover:text-ink"
+                >
+                  Reset
+                </Button>
+              )}
             </div>
           </div>
 
@@ -716,7 +690,7 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
               />
             </Card>
           ) : (
-            <div className="grid gap-4.5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {filteredSections.map((sec) => (
                 <Card
                   key={sec.id}
@@ -725,11 +699,11 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
                   <div className="p-5">
                     {/* Top Row: Course Code & Section */}
                     <div className="flex items-start justify-between gap-2">
-                      <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="inline-block rounded-md bg-brand/10 px-2 py-0.5 text-[11px] font-bold text-brand">
                           {sec.courseCode}
                         </span>
-                        <span className="ml-2 rounded-md bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-ink-2">
+                        <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-ink-2">
                           {sec.section}
                         </span>
                       </div>
@@ -739,7 +713,7 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
                     </div>
 
                     {/* Course Title */}
-                    <h3 className="mt-2.5 text-base font-semibold leading-snug text-ink">
+                    <h3 className="mt-3 line-clamp-2 min-h-[2.75rem] text-base font-semibold leading-snug text-ink">
                       {sec.courseTitle}
                     </h3>
 
