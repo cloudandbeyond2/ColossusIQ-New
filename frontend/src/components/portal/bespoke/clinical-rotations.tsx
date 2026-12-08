@@ -357,51 +357,63 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
       {/* ── 1. Top KPI Summary Cards (Matches standard portal styling) ── */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {/* Active Ward */}
-        <Card className="p-5">
-          <p className="flex items-center gap-2 text-sm text-ink-3">
-            <Stethoscope className="size-4" /> Current Ward
-          </p>
-          <p className="mt-1 text-2xl font-semibold text-ink truncate">{activePosting.department}</p>
-          <p className="mt-1 text-xs text-ink-3 truncate">{activePosting.unit}</p>
+        <Card className="flex flex-col justify-between p-4 transition-all hover:shadow-card">
+          <div>
+            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
+              <Stethoscope className="size-3.5 text-brand" /> Current Ward
+            </p>
+            <p className="mt-2 text-xl font-bold tracking-tight text-ink truncate" title={activePosting.department}>
+              {activePosting.department}
+            </p>
+          </div>
+          <p className="mt-1.5 text-xs text-ink-3 truncate">{activePosting.unit}</p>
         </Card>
 
         {/* Clinical Attendance */}
-        <Card className="p-5">
-          <p className="flex items-center gap-2 text-sm text-ink-3">
-            <ShieldCheck className="size-4" /> Ward Attendance
-          </p>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold text-ink">
-              {isApiLoading ? "..." : `${activePosting.attendance}%`}
-            </span>
-            {activePosting.totalDays > 0 ? <span className="text-xs text-ink-3">({activePosting.attendedDays}/{activePosting.totalDays}d)</span> : null}
+        <Card className="flex flex-col justify-between p-4 transition-all hover:shadow-card">
+          <div>
+            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
+              <ShieldCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" /> Ward Attendance
+            </p>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <span className="text-2xl font-bold tracking-tight tabular-nums text-ink">
+                {isApiLoading ? "..." : `${activePosting.attendance}%`}
+              </span>
+              {activePosting.totalDays > 0 ? (
+                <span className="text-xs text-ink-3">({activePosting.attendedDays}/{activePosting.totalDays}d)</span>
+              ) : null}
+            </div>
           </div>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-line">
-            <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${activePosting.attendance}%` }} />
+          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+            <div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${activePosting.attendance}%` }} />
           </div>
         </Card>
 
         {/* Competencies Certified */}
-        <Card className="p-5">
-          <p className="flex items-center gap-2 text-sm text-ink-3">
-            <Award className="size-4" /> DOPS Certified
-          </p>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold text-ink">
-              {totalCertifiedSkills}
-            </span>
-            <span className="text-xs text-ink-3">/ {skillsList.length} Signed</span>
+        <Card className="flex flex-col justify-between p-4 transition-all hover:shadow-card">
+          <div>
+            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
+              <Award className="size-3.5 text-sky-600 dark:text-sky-400" /> DOPS Certified
+            </p>
+            <div className="mt-1.5 flex items-baseline gap-1.5">
+              <span className="text-2xl font-bold tracking-tight tabular-nums text-ink">
+                {totalCertifiedSkills}
+              </span>
+              <span className="text-xs text-ink-3">/ {skillsList.length} Signed</span>
+            </div>
           </div>
-          <p className="mt-1 text-xs text-ink-3">Signed-off procedures</p>
+          <p className="mt-1.5 text-xs text-ink-3">Signed-off procedures</p>
         </Card>
 
         {/* Daily Rounds Status */}
-        <Card className="p-5">
-          <p className="flex items-center gap-2 text-sm text-ink-3">
-            <Clock className="size-4" /> Awaiting Sign-off
-          </p>
-          <p className="mt-1 text-2xl font-semibold text-ink">{pendingSignoffs}</p>
-          <p className="mt-1 text-xs text-ink-3 truncate">Cases and DOPS skills pending</p>
+        <Card className="flex flex-col justify-between p-4 transition-all hover:shadow-card">
+          <div>
+            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
+              <Clock className="size-3.5 text-amber-600 dark:text-amber-400" /> Awaiting Sign-off
+            </p>
+            <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-ink">{pendingSignoffs}</p>
+          </div>
+          <p className="mt-1.5 text-xs text-ink-3 truncate">Cases and DOPS skills pending</p>
         </Card>
       </div>
 
@@ -527,12 +539,12 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
       {activeTab === "active" && (
         <div className="space-y-4">
           {/* Toolbar: Search & Status Filter */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-line bg-surface p-3.5">
             <div className="relative flex-1 max-w-md">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
               <input
                 type="text"
-                className={cn(inputClass, "pl-9 w-full")}
+                className={cn(inputClass, "h-10 py-2 pl-9 text-xs leading-normal w-full")}
                 placeholder="Search patient, bed number, diagnosis..."
                 value={caseSearch}
                 onChange={(e) => {
@@ -541,23 +553,26 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                 }}
               />
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Filter className="size-4 shrink-0 text-ink-3" />
-              <select
-                className={cn(inputClass, "min-w-[140px]")}
-                value={caseStatusFilter}
-                onChange={(e) => {
-                  setCaseStatusFilter(e.target.value);
-                  setCasePage(1);
-                }}
-              >
-                <option value="all">All Status</option>
-                <option value="Approved">Approved</option>
-                <option value="Pending">Pending</option>
-              </select>
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="relative flex items-center">
+                <Filter className="pointer-events-none absolute left-3 size-3.5 text-ink-3" />
+                <select
+                  className={cn(inputClass, "!w-auto min-w-[140px] h-10 py-2 pl-8 pr-8 text-xs leading-normal font-medium")}
+                  value={caseStatusFilter}
+                  onChange={(e) => {
+                    setCaseStatusFilter(e.target.value);
+                    setCasePage(1);
+                  }}
+                >
+                  <option value="all">All Status</option>
+                  <option value="Approved">Approved</option>
+                  <option value="Pending">Pending</option>
+                </select>
+              </div>
               <Button
                 variant="secondary"
                 size="sm"
+                className="h-10 shrink-0 whitespace-nowrap text-xs"
                 disabled={!filteredCases.length}
                 onClick={() =>
                   downloadCsv(`clinical-cases-${new Date().toISOString().slice(0, 10)}.csv`, [
@@ -695,24 +710,27 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                 }}
               />
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Filter className="size-4 shrink-0 text-ink-3" />
-              <select
-                className={cn(inputClass, "min-w-[150px]")}
-                value={dopsStatusFilter}
-                onChange={(e) => {
-                  setDopsStatusFilter(e.target.value);
-                  setDopsPage(1);
-                }}
-              >
-                <option value="all">All Status</option>
-                <option value="Certified">Certified</option>
-                <option value="Pending Review">Pending Review</option>
-                <option value="To be Attempted">To be Attempted</option>
-              </select>
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="relative flex items-center">
+                <Filter className="pointer-events-none absolute left-3 size-3.5 text-ink-3" />
+                <select
+                  className={cn(inputClass, "!w-auto min-w-[150px] h-10 py-2 pl-8 pr-8 text-xs leading-normal font-medium")}
+                  value={dopsStatusFilter}
+                  onChange={(e) => {
+                    setDopsStatusFilter(e.target.value);
+                    setDopsPage(1);
+                  }}
+                >
+                  <option value="all">All Status</option>
+                  <option value="Certified">Certified</option>
+                  <option value="Pending Review">Pending Review</option>
+                  <option value="To be Attempted">To be Attempted</option>
+                </select>
+              </div>
               <Button
                 variant="secondary"
                 size="sm"
+                className="h-10 shrink-0 whitespace-nowrap text-xs"
                 disabled={!filteredSkills.length}
                 onClick={() =>
                   downloadCsv(`dops-competencies-${new Date().toISOString().slice(0, 10)}.csv`, [
@@ -894,24 +912,27 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                 }}
               />
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Filter className="size-4 shrink-0 text-ink-3" />
-              <select
-                className={cn(inputClass, "min-w-[150px]")}
-                value={rosterStatusFilter}
-                onChange={(e) => {
-                  setRosterStatusFilter(e.target.value);
-                  setRosterPage(1);
-                }}
-              >
-                <option value="all">All Status</option>
-                <option value="Ongoing">Ongoing</option>
-                <option value="Scheduled">Scheduled</option>
-                <option value="Completed">Completed</option>
-              </select>
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="relative flex items-center">
+                <Filter className="pointer-events-none absolute left-3 size-3.5 text-ink-3" />
+                <select
+                  className={cn(inputClass, "!w-auto min-w-[150px] h-10 py-2 pl-8 pr-8 text-xs leading-normal font-medium")}
+                  value={rosterStatusFilter}
+                  onChange={(e) => {
+                    setRosterStatusFilter(e.target.value);
+                    setRosterPage(1);
+                  }}
+                >
+                  <option value="all">All Status</option>
+                  <option value="Ongoing">Ongoing</option>
+                  <option value="Scheduled">Scheduled</option>
+                  <option value="Completed">Completed</option>
+                </select>
+              </div>
               <Button
                 variant="secondary"
                 size="sm"
+                className="h-10 shrink-0 whitespace-nowrap text-xs"
                 disabled={!filteredRoadmap.length}
                 onClick={() =>
                   downloadCsv(`clinical-postings-${new Date().toISOString().slice(0, 10)}.csv`, [
@@ -1033,24 +1054,27 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
           </Card>
 
           {/* Filter Toolbar */}
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-ink-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-3.5">
+            <span className="text-xs font-medium text-ink-2">
               Departmental Attendance Breakdown ({filteredAttendance.length} Postings)
             </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <Filter className="size-4 shrink-0 text-ink-3" />
-              <select
-                className={cn(inputClass, "min-w-[160px]")}
-                value={attendanceFilter}
-                onChange={(e) => setAttendanceFilter(e.target.value)}
-              >
-                <option value="all">All Departments</option>
-                <option value="eligible">Eligible (&ge;80%)</option>
-                <option value="below">Below 80%</option>
-              </select>
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="relative flex items-center">
+                <Filter className="pointer-events-none absolute left-3 size-3.5 text-ink-3" />
+                <select
+                  className={cn(inputClass, "!w-auto min-w-[160px] h-10 py-2 pl-8 pr-8 text-xs leading-normal font-medium")}
+                  value={attendanceFilter}
+                  onChange={(e) => setAttendanceFilter(e.target.value)}
+                >
+                  <option value="all">All Departments</option>
+                  <option value="eligible">Eligible (&ge;80%)</option>
+                  <option value="below">Below 80%</option>
+                </select>
+              </div>
               <Button
                 variant="secondary"
                 size="sm"
+                className="h-10 shrink-0 whitespace-nowrap text-xs"
                 disabled={!filteredAttendance.length}
                 onClick={() =>
                   downloadCsv(`clinical-attendance-${new Date().toISOString().slice(0, 10)}.csv`, [
