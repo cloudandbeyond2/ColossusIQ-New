@@ -4,6 +4,7 @@ import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
 import { z } from "zod";
 import type { Role } from "@/lib/auth/roles";
 import {
@@ -317,47 +318,72 @@ export function OsceModule({ role }: { role: Role }) {
       )}
 
       {/* Action Toolbar & Clinical Links */}
-      <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 shadow-sm flex flex-col gap-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="px-2.5 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-teal-500/10 text-teal-700 dark:text-teal-300 border border-teal-500/20">
-              NMC CBME Framework
-            </span>
-            <span className="px-2.5 py-0.5 rounded-full text-xs bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/20">
-              Phase 3 MSR Skills Lab
-            </span>
-            {role === "hod" && (
-              <span className="px-2.5 py-0.5 rounded-full text-xs bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 font-medium">
-                Viewing as Head of Department
-              </span>
-            )}
+      {/* ── 1. KPI Cards (Matching Clinical Rotations) ── */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="flex flex-col justify-between p-4 transition-all hover:shadow-card">
+          <div>
+            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
+              <Fi name="clipboard-list-check" className="text-brand" /> Active Stations
+            </p>
+            <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-ink">{kpis.activeStations}</p>
+          </div>
+          <p className="mt-1.5 text-xs text-ink-3">Across {data.departments.length} clinical depts</p>
+        </Card>
+
+        <Card className="flex flex-col justify-between p-4 transition-all hover:shadow-card">
+          <div>
+            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
+              <Fi name="trophy" className="text-emerald-600 dark:text-emerald-400" /> Avg Pass Rate
+            </p>
+            <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-ink">{kpis.averagePassRate}%</p>
+          </div>
+          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+            <div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${kpis.averagePassRate}%` }} />
+          </div>
+        </Card>
+
+        <Card className="flex flex-col justify-between p-4 transition-all hover:shadow-card">
+          <div>
+            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
+              <Fi name="memo-circle-check" className="text-sky-600 dark:text-sky-400" /> CBME Certified
+            </p>
+            <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-ink">{kpis.certifiedCompetencies}</p>
+          </div>
+          <p className="mt-1.5 text-xs text-ink-3">Synced to NMC Logbook</p>
+        </Card>
+
+        <Card className="flex flex-col justify-between p-4 transition-all hover:shadow-card">
+          <div>
+            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
+              <Fi name="calendar" className="text-amber-600 dark:text-amber-400" /> Pending Bookings
+            </p>
+            <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-ink">{kpis.pendingBookings}</p>
+          </div>
+          <p className="mt-1.5 text-xs text-ink-3">{kpis.highFidelitySimulators} Simulators Active</p>
+        </Card>
+      </div>
+
+      {/* ── 2. Skills Lab Action Header ── */}
+      <Card className="p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="brand">NMC CBME Framework</Badge>
+              <span className="text-xs text-ink-3">Phase 3 MSR Skills Lab</span>
+              {role === "hod" && (
+                <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                  Head of Department
+                </span>
+              )}
+            </div>
+            <h2 className="mt-1.5 text-lg font-semibold text-ink">OSCE Stations & Clinical Skills Lab</h2>
+            <p className="text-xs text-ink-3">Manage structured examination stations, circuits, bookings and checklist scoring</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => refetch()}
-              className="text-xs h-8 px-3"
-            >
-              <Fi name="refresh" /> Refresh
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={handleExportCsv}
-              className="text-xs h-8 px-3"
-            >
-              <Fi name="download" /> Export CSV
-            </Button>
             {canManage && (
               <>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() => setShowAddStationModal(true)}
-                  className="text-xs h-8 px-3 gap-1.5"
-                >
+                <Button size="sm" variant="primary" onClick={() => setShowAddStationModal(true)} className="h-9 gap-1.5 text-xs">
                   <Fi name="plus" /> Add Station
                 </Button>
                 <Button
@@ -369,204 +395,77 @@ export function OsceModule({ role }: { role: Role }) {
                     }
                     setShowGradeModal(true);
                   }}
-                  className="text-xs h-8 px-3 gap-1.5 bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                  className="h-9 gap-1.5 text-xs"
                 >
                   <Fi name="memo-circle-check" /> Grade Candidate
                 </Button>
               </>
             )}
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setShowBookingModal(true)}
-              className="text-xs h-8 px-3.5 gap-1.5 bg-sky-600/10 hover:bg-sky-600/20 text-sky-700 dark:text-sky-300 border border-sky-500/30 font-medium"
-            >
+            <Button size="sm" variant="secondary" onClick={() => setShowBookingModal(true)} className="h-9 gap-1.5 text-xs">
               <Fi name="calendar" /> Book Lab Slot
+            </Button>
+            <Button size="sm" variant="secondary" onClick={handleExportCsv} className="h-9 gap-1.5 text-xs">
+              <Fi name="download" /> Export CSV
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => refetch()} className="h-9 gap-1.5 text-xs">
+              <Fi name="refresh" /> Refresh
             </Button>
           </div>
         </div>
+      </Card>
 
-        {/* Cross-Role Navigation Bar */}
-        <div className="pt-2.5 border-t border-[var(--line)] flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-[11px] font-medium text-[var(--ink-3)] uppercase tracking-wider flex items-center gap-1">
-            <Fi name="link" /> Quick Workflows:
-          </span>
-          <Link
-            href={`/${role}/competency-logbook`}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--ink-2)] hover:text-[var(--ink)] border border-[var(--line)] transition-colors"
-          >
-            <span>📓</span>
-            <span className="font-medium">Competency Logbook</span>
-          </Link>
-          <Link
-            href={`/${role}/clinical-rotations`}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--ink-2)] hover:text-[var(--ink)] border border-[var(--line)] transition-colors"
-          >
-            <span>🩺</span>
-            <span className="font-medium">Clinical Rotations</span>
-          </Link>
-          <Link
-            href={role === "institution" ? "/institution/hospital-dashboard" : `/${role}/hospital-dashboard`}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--ink-2)] hover:text-[var(--ink)] border border-[var(--line)] transition-colors"
-          >
-            <span>🏥</span>
-            <span className="font-medium">Hospital Dashboard</span>
-          </Link>
-          <Link
-            href={`/${role}/early-warning`}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--ink-2)] hover:text-[var(--ink)] border border-[var(--line)] transition-colors"
-          >
-            <span>⚠️</span>
-            <span className="font-medium">Early Warning</span>
-          </Link>
-          <Link
-            href={`/${role}/nmc-compliance`}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--ink-2)] hover:text-[var(--ink)] border border-[var(--line)] transition-colors"
-          >
-            <span>🛡️</span>
-            <span className="font-medium">NMC Compliance</span>
-          </Link>
-          <Link
-            href={`/${role}/curriculum`}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--ink-2)] hover:text-[var(--ink)] border border-[var(--line)] transition-colors"
-          >
-            <span>📚</span>
-            <span className="font-medium">Curriculum Studio</span>
-          </Link>
+      {/* ── 3. Tabbed Navigation Bar (Matching Clinical Rotations) ── */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2">
+        <div className="flex flex-wrap gap-1.5" role="tablist">
+          {([
+            { id: "stations", icon: "clipboard-list-check", label: `OSCE Stations & Rubrics (${data.stations.length})` },
+            { id: "sessions", icon: "calendar", label: `Exam Circuits & Sessions (${data.sessions.length})` },
+            { id: "bookings", icon: "dashboard", label: `Skills Lab Bookings (${data.bookings.length})` },
+            { id: "results", icon: "test", label: `Student Results & Logbook (${data.results.length})` },
+            { id: "equipment", icon: "shield-check", label: `Simulators & NMC Norms (${data.equipment.length})` },
+          ] as const).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={cn(
+                "flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap",
+                activeTab === tab.id
+                  ? "bg-brand text-white shadow-sm"
+                  : "text-ink-2 hover:bg-surface-2 hover:text-ink"
+              )}
+            >
+              <Fi name={tab.icon} className="size-3.5" />
+              <span>{tab.label}</span>
+            </button>
+          ))}
         </div>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card className="border-teal-100 dark:border-teal-900/40">
-          <CardBody className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-ink-3 uppercase tracking-wider">Active Stations</p>
-              <p className="text-2xl font-bold text-teal-600 dark:text-teal-400 mt-1">{kpis.activeStations}</p>
-              <p className="text-[11px] text-ink-3 mt-0.5">Across {data.departments.length} clinical depts</p>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-600 flex items-center justify-center text-xl">
-              <Fi name="heart" />
-            </div>
-          </CardBody>
-        </Card>
-
-        <Card className="border-sky-100 dark:border-sky-900/40">
-          <CardBody className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-ink-3 uppercase tracking-wider">Avg Pass Rate</p>
-              <p className="text-2xl font-bold text-sky-600 dark:text-sky-400 mt-1">{kpis.averagePassRate}%</p>
-              <div className="w-24 mt-1">
-                <Progress value={kpis.averagePassRate} />
-              </div>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 flex items-center justify-center text-xl">
-              <Fi name="trophy" />
-            </div>
-          </CardBody>
-        </Card>
-
-        <Card className="border-emerald-100 dark:border-emerald-900/40">
-          <CardBody className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-ink-3 uppercase tracking-wider">CBME Certified</p>
-              <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{kpis.certifiedCompetencies}</p>
-              <p className="text-[11px] text-ink-3 mt-0.5">Synced to NMC Logbook</p>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center text-xl">
-              <Fi name="memo-circle-check" />
-            </div>
-          </CardBody>
-        </Card>
-
-        <Card className="border-amber-100 dark:border-amber-900/40">
-          <CardBody className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-ink-3 uppercase tracking-wider">Pending Bookings</p>
-              <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">{kpis.pendingBookings}</p>
-              <p className="text-[11px] text-ink-3 mt-0.5">{kpis.highFidelitySimulators} Simulators Active</p>
-            </div>
-            <div className="h-10 w-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center text-xl">
-              <Fi name="calendar" />
-            </div>
-          </CardBody>
-        </Card>
-      </div>
-
-      {/* Navigation Tabs */}
-      <div className="flex border-b border-line space-x-2 overflow-x-auto pb-1 text-sm font-medium">
-        <button
-          onClick={() => setActiveTab("stations")}
-          className={`px-4 py-2 rounded-t-lg transition-colors border-b-2 flex items-center gap-2 whitespace-nowrap ${
-            activeTab === "stations"
-              ? "border-teal-600 text-teal-600 dark:text-teal-400 bg-teal-50/50 dark:bg-teal-950/30 font-semibold"
-              : "border-transparent text-ink-3 hover:text-ink"
-          }`}
-        >
-          <Fi name="clipboard-list-check" />
-          OSCE Stations & Rubrics ({data.stations.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab("sessions")}
-          className={`px-4 py-2 rounded-t-lg transition-colors border-b-2 flex items-center gap-2 whitespace-nowrap ${
-            activeTab === "sessions"
-              ? "border-teal-600 text-teal-600 dark:text-teal-400 bg-teal-50/50 dark:bg-teal-950/30 font-semibold"
-              : "border-transparent text-ink-3 hover:text-ink"
-          }`}
-        >
-          <Fi name="calendar" />
-          Exam Circuits & Sessions ({data.sessions.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab("bookings")}
-          className={`px-4 py-2 rounded-t-lg transition-colors border-b-2 flex items-center gap-2 whitespace-nowrap ${
-            activeTab === "bookings"
-              ? "border-teal-600 text-teal-600 dark:text-teal-400 bg-teal-50/50 dark:bg-teal-950/30 font-semibold"
-              : "border-transparent text-ink-3 hover:text-ink"
-          }`}
-        >
-          <Fi name="dashboard" />
-          Skills Lab Bookings ({data.bookings.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab("results")}
-          className={`px-4 py-2 rounded-t-lg transition-colors border-b-2 flex items-center gap-2 whitespace-nowrap ${
-            activeTab === "results"
-              ? "border-teal-600 text-teal-600 dark:text-teal-400 bg-teal-50/50 dark:bg-teal-950/30 font-semibold"
-              : "border-transparent text-ink-3 hover:text-ink"
-          }`}
-        >
-          <Fi name="test" />
-          Student Results & Logbook ({data.results.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab("equipment")}
-          className={`px-4 py-2 rounded-t-lg transition-colors border-b-2 flex items-center gap-2 whitespace-nowrap ${
-            activeTab === "equipment"
-              ? "border-teal-600 text-teal-600 dark:text-teal-400 bg-teal-50/50 dark:bg-teal-950/30 font-semibold"
-              : "border-transparent text-ink-3 hover:text-ink"
-          }`}
-        >
-          <Fi name="shield-check" />
-          Simulators & NMC Norms ({data.equipment.length})
-        </button>
       </div>
 
       {/* Tab 1: Stations */}
       {activeTab === "stations" && (
         <div className="space-y-4">
-          {/* Filters Bar */}
-          <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between bg-surface p-3 rounded-xl border border-line shadow-sm">
-            <div className="flex flex-wrap items-center gap-2.5">
+          {/* Toolbar: Search & Filters */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-line bg-surface p-3.5">
+            <div className="relative flex-1 max-w-md">
+              <Fi name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3 text-sm" />
+              <input
+                type="text"
+                placeholder="Search stations, NMC codes, manikins..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className={cn(inputClass, "h-10 py-2 pl-9 text-xs leading-normal w-full")}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <select
                 aria-label="Filter by Domain"
                 value={domainFilter}
                 onChange={(e) => setDomainFilter(e.target.value)}
-                className={`${inputClass} !w-auto text-xs`}
+                className={cn(inputClass, "!w-auto min-w-[150px] h-10 py-2 pr-8 text-xs leading-normal font-medium")}
               >
                 <option value="All Domains">All Domains</option>
                 <option value="Procedure">Procedure (Hands-on)</option>
@@ -580,7 +479,7 @@ export function OsceModule({ role }: { role: Role }) {
                 aria-label="Filter by Department"
                 value={deptFilter}
                 onChange={(e) => setDeptFilter(e.target.value)}
-                className={`${inputClass} !w-auto text-xs`}
+                className={cn(inputClass, "!w-auto min-w-[160px] h-10 py-2 pr-8 text-xs leading-normal font-medium")}
               >
                 <option value="All Departments">All Departments</option>
                 {data.departments.map((dept) => (
@@ -589,21 +488,6 @@ export function OsceModule({ role }: { role: Role }) {
                   </option>
                 ))}
               </select>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                placeholder="Search stations, NMC codes, manikins..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className={`${inputClass} text-xs md:w-72`}
-              />
-              {canManage && (
-                <Button size="sm" onClick={() => setShowAddStationModal(true)} className="bg-teal-600 text-white shrink-0">
-                  <Fi name="plus" className="mr-1" /> New Station
-                </Button>
-              )}
             </div>
           </div>
 
