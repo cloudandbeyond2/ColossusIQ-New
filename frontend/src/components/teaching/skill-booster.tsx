@@ -3,7 +3,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import { z } from "zod";
 import { CheckCircle2, X } from "lucide-react";
 import type { Role } from "@/lib/auth/roles";
 import { apiFetch } from "@/lib/api/client";
@@ -38,17 +37,6 @@ export function SkillBoosterModule({ role }: { role: Role }) {
           : "Step removed from PostgreSQL table: booster_step_completions! (DELETE -5 pts)"
       );
     },
-  });
-
-  // POST activity event (faculty_activity_events)
-  const recordEventMutation = useMutation({
-    mutationFn: (kind: string) =>
-      apiFetch("/api/v1/teaching/events", z.any(), { method: "POST", body: { kind } }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["booster"] });
-      showToast("Activity recorded in PostgreSQL table: faculty_activity_events! (POST)");
-    },
-    onError: (err: any) => showToast(err?.message || "Failed to record event in PostgreSQL."),
   });
 
   if (q.isError) return <LoadError error={q.error} onRetry={() => void q.refetch()} />;
@@ -148,25 +136,12 @@ export function SkillBoosterModule({ role }: { role: Role }) {
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           {!t.complete ? (
-                            <>
-                              <Link
-                                href={`/${role}/${t.module}`}
-                                className="rounded-lg bg-brand/10 hover:bg-brand/20 text-brand px-2.5 py-1 text-xs font-medium hover:underline transition-colors"
-                              >
-                                Do it →
-                              </Link>
-                              {t.id === "smartboard" && (
-                                <button
-                                  type="button"
-                                  disabled={recordEventMutation.isPending}
-                                  onClick={() => recordEventMutation.mutate("smartboard_session")}
-                                  className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold px-2 py-1 shadow-xs transition-colors flex items-center gap-1"
-                                  title="Record smartboard session in PostgreSQL (POST)"
-                                >
-                                  + Record (POST)
-                                </button>
-                              )}
-                            </>
+                            <Link
+                              href={`/${role}/${t.module}`}
+                              className="rounded-lg bg-brand/10 hover:bg-brand/20 text-brand px-2.5 py-1 text-xs font-medium hover:underline transition-colors"
+                            >
+                              Do it →
+                            </Link>
                           ) : (
                             <span className="text-xs font-semibold text-teal flex items-center gap-1">
                               <Fi name="check" /> Completed
