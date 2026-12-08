@@ -263,16 +263,18 @@ export async function evaluateDescriptive(
         score: z.number(),
         max: z.number().default(max),
         confidence: z.number().min(0).max(1).default(0.9),
-        rubric: z.array(
-          z.object({
-            criterion: z.string(),
-            awarded: z.number(),
-            max: z.number(),
-          })
-        ),
+        rubric: z
+          .array(
+            z.object({
+              criterion: z.string(),
+              awarded: z.number(),
+              max: z.number(),
+            })
+          )
+          .default([]),
         evidence: z.array(z.string()).default([]),
         missing: z.array(z.string()).default([]),
-        feedback: z.string(),
+        feedback: z.string().default("Evaluation completed."),
         reviewRequired: z.boolean().default(false),
       });
 
@@ -282,10 +284,17 @@ CRITICAL GRADING RULES:
 1. If the student provides factually wrong answers, incorrect definitions, inverted concepts, or invalid syntax/logic, you MUST PENALIZE heavily and award LOW marks reflecting those errors.
 2. Never award full marks or high marks (e.g. 9.5/10) to incorrect answers.
 3. If all or most answers are wrong or contain fundamental misconceptions, the awarded score should be low (e.g., between 0.5 and 3.0 out of ${max}).
-4. In the rubric breakdown, award 0 or minimal marks for criteria where the student is wrong.
-5. In 'evidence', list only what the student actually answered correctly (if any).
-6. In 'missing', explicitly point out each specific error, mistake, or false statement the student made.
-7. Set reviewRequired to true if the student performed poorly or if there are significant errors.`;
+4. If the answer is blank, incomplete, or only restates the question, award 0 to 1.5 out of ${max}.
+5. In the rubric breakdown, award 0 or minimal marks for criteria where the student is wrong or missing content.
+6. In 'evidence', list only what the student actually answered correctly (if any).
+7. In 'missing', explicitly point out each specific error, mistake, or missing concept.
+8. Set reviewRequired to true if the student performed poorly or if there are significant errors.
+9. If Question / Topic looks like a generic filename (e.g. "test sheet..."), identify the actual question from the student's transcription and grade against that question.`;
+
+      const c1 = Math.round(max * 0.35 * 10) / 10;
+      const c2 = Math.round(max * 0.3 * 10) / 10;
+      const c3 = Math.round(max * 0.25 * 10) / 10;
+      const c4 = Math.round(max * 0.1 * 10) / 10;
 
       const prompt = `
 Question / Topic:
@@ -298,7 +307,23 @@ Student's Answer Sheet Transcription:
 ${answer}
 """
 
-Evaluate this student answer thoroughly. Award a fair, accurate score reflecting the correctness of the content. Return strict JSON.`;
+Evaluate this student answer thoroughly. Award a fair, accurate score reflecting the correctness of the content.
+Return ONLY valid JSON matching this exact schema:
+{
+  "score": <number between 0 and ${max}>,
+  "max": ${max},
+  "confidence": <number between 0.7 and 0.98>,
+  "rubric": [
+    { "criterion": "Definition & Core Concept", "awarded": <number out of ${c1}>, "max": ${c1} },
+    { "criterion": "Technical Terminology & Accuracy", "awarded": <number out of ${c2}>, "max": ${c2} },
+    { "criterion": "Illustrative Example / Application", "awarded": <number out of ${c3}>, "max": ${c3} },
+    { "criterion": "Clarity, Depth & Structure", "awarded": <number out of ${c4}>, "max": ${c4} }
+  ],
+  "evidence": ["<short point the student got right>"],
+  "missing": ["<specific error, wrong concept, or missing point>"],
+  "feedback": "<2-3 sentence constructive feedback explaining the score>",
+  "reviewRequired": <boolean>
+}`;
 
       const res = await geminiJson(EvaluationResponseSchema, {
         system: systemPrompt,
@@ -313,14 +338,18 @@ Evaluate this student answer thoroughly. Award a fair, accurate score reflecting
           score: rawScore,
           max,
           confidence: Math.min(0.98, Math.max(0.7, res.data.confidence)),
-          rubric: res.data.rubric || [
-            { criterion: "Technical Correctness", awarded: rawScore, max },
-          ],
+          rubric:
+            res.data.rubric.length > 0
+              ? res.data.rubric
+              : [{ criterion: "Technical Correctness", awarded: rawScore, max }],
           evidence: res.data.evidence,
           missing: res.data.missing,
           feedback: res.data.feedback,
           reviewRequired: res.data.reviewRequired || rawScore < max * 0.5,
         };
+      }
+      if (!res.ok) {
+        console.warn("[ai] Gemini descriptive evaluation returned !res.ok:", res.reason);
       }
     } catch (e) {
       console.warn("[ai] Gemini descriptive evaluation failed, falling back to heuristics:", e);
