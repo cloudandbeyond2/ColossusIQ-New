@@ -458,9 +458,13 @@ export const memoryStore: DataStore = {
       for (let i = 0; i < count; i++) facultyEvents.push({ sub, kind, at });
       if (facultyEvents.length > 20_000) facultyEvents.splice(0, facultyEvents.length - 20_000);
     },
-    async counts(sub) {
+    async counts(sub, since) {
       const out: Partial<Record<FacultyEvent, number>> = {};
-      for (const e of facultyEvents) if (e.sub === sub) out[e.kind] = (out[e.kind] ?? 0) + 1;
+      for (const e of facultyEvents) {
+        if (e.sub !== sub) continue;
+        if (since && new Date(e.at) < since) continue;
+        out[e.kind] = (out[e.kind] ?? 0) + 1;
+      }
       return out;
     },
   },

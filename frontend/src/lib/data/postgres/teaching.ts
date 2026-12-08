@@ -145,9 +145,10 @@ export const pgFacultyEvents: FacultyEventStore = {
       data: Array.from({ length: Math.min(count, 50) }, () => ({ userId: sub, collegeId: college?.id ?? null, kind: kind as never })),
     });
   },
-  async counts(sub) {
+  async counts(sub, since) {
     if (!isUuid(sub)) return {};
-    const rows = await db().facultyActivityEvent.groupBy({ by: ["kind"], where: { userId: sub }, _count: { _all: true } });
+    const where = since ? { userId: sub, at: { gte: since } } : { userId: sub };
+    const rows = await db().facultyActivityEvent.groupBy({ by: ["kind"], where, _count: { _all: true } });
     return Object.fromEntries(rows.map((r) => [r.kind as FacultyEvent, r._count._all]));
   },
 };

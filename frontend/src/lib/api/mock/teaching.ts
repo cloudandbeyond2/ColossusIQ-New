@@ -316,8 +316,11 @@ export async function getBoosterData(sub: string) {
 }
 
 async function booster(sub: string) {
+  const now = new Date();
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const cycleLabel = now.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
   const done = await getStore().booster.steps(sub);
-  const counts = await eventCounts(sub);
+  const [counts, allTimeCounts] = await Promise.all([eventCounts(sub, monthStart), eventCounts(sub)]);
   const tasks = TASKS.map((t) => {
     const count = counts[t.event] ?? 0;
     const complete = count >= t.target;
@@ -327,14 +330,19 @@ async function booster(sub: string) {
   const points = tasks.reduce((s, t) => s + t.earned, 0) + tracks.reduce((s, t) => s + t.steps.filter((x) => x.done).length * 5, 0);
   const levelIndex = LEVELS.reduce((idx, l, i) => (points >= l.min ? i : idx), 0);
   const nextLevel = LEVELS[levelIndex + 1] ?? null;
+  const everDone = (id: string) => {
+    const task = TASKS.find((t) => t.id === id)!;
+    return (allTimeCounts[task.event] ?? 0) >= task.target;
+  };
   const badges = [
-    { id: "board", title: "Smart board starter", earned: tasks.find((t) => t.id === "smartboard")!.complete, icon: "chalkboard-user" },
-    { id: "sharer", title: "Class sharer", earned: tasks.find((t) => t.id === "summaries")!.complete, icon: "share" },
-    { id: "visual", title: "Visual teacher", earned: tasks.find((t) => t.id === "infographic")!.complete && tracks.find((t) => t.id === "visual-teaching")!.steps.every((s) => s.done), icon: "picture" },
-    { id: "assessor", title: "Fair assessor", earned: tasks.find((t) => t.id === "quiz")!.complete && tracks.find((t) => t.id === "good-mcqs")!.steps.every((s) => s.done), icon: "test" },
+    { id: "board", title: "Smart board starter", earned: everDone("smartboard"), icon: "chalkboard-user" },
+    { id: "sharer", title: "Class sharer", earned: everDone("summaries"), icon: "share" },
+    { id: "visual", title: "Visual teacher", earned: everDone("infographic") && tracks.find((t) => t.id === "visual-teaching")!.steps.every((s) => s.done), icon: "picture" },
+    { id: "assessor", title: "Fair assessor", earned: everDone("quiz") && tracks.find((t) => t.id === "good-mcqs")!.steps.every((s) => s.done), icon: "test" },
     { id: "ai", title: "Responsible AI user", earned: tracks.find((t) => t.id === "ai-responsibly")!.steps.every((s) => s.done), icon: "shield-check" },
   ];
   return {
+    cycleLabel,
     points,
     level: LEVELS[levelIndex]!.name,
     levels: LEVELS.map((l, i) => ({ ...l, reached: i <= levelIndex })),

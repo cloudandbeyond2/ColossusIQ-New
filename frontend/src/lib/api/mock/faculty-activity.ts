@@ -19,6 +19,6 @@ export async function recordFacultyEvent(sub: string, kind: FacultyEvent, count 
   await getStore().facultyEvents.record(sub, kind, count, collegeId);
 }
 
-export async function eventCounts(sub: string) {
-  return getStore().facultyEvents.counts(sub);
+export async function eventCounts(sub: string, since?: Date) {
+  return getStore().facultyEvents.counts(sub, since);
 }

@@ -84,6 +84,7 @@ export const StudentSummary = SummaryBase.extend({ read: z.boolean() });
 export type StudentSummary = z.infer<typeof StudentSummary>;
 
 export const Booster = z.object({
+  cycleLabel: z.string().optional(),
   points: z.number(),
   level: z.string(),
   levels: z.array(z.object({ name: z.string(), min: z.number(), reached: z.boolean() })),

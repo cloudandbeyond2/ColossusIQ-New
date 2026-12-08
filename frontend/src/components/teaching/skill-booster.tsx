@@ -85,7 +85,14 @@ export function SkillBoosterModule({ role }: { role: Role }) {
         <div className="bg-brand-gradient relative px-5 py-3 text-white sm:px-6 sm:py-3.5">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="eyebrow !text-white/70">Your level</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="eyebrow !text-white/70">Your level</p>
+                {b.cycleLabel && (
+                  <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-medium text-white/90">
+                    {b.cycleLabel} · Resets monthly
+                  </span>
+                )}
+              </div>
               <p className="display mt-0.5 text-2xl sm:text-3xl">{b.level}</p>
               <p className="mt-0.5 text-xs text-white/80 sm:text-sm">{b.nextLevel ? `${b.nextLevel.needs} points to ${b.nextLevel.name}` : "Top level reached — thank you for leading the way."}</p>
             </div>
@@ -117,7 +124,7 @@ export function SkillBoosterModule({ role }: { role: Role }) {
       <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
         {/* tasks */}
         <Card>
-          <CardHeader title="Teaching tasks" subtitle="These complete automatically when you do them in the platform, or you can record them directly into PostgreSQL." />
+          <CardHeader title="Teaching tasks" subtitle="These complete automatically from your teaching this month (resets monthly), or you can record them directly into PostgreSQL." />
           <CardBody>
             <ul className="space-y-3">
               {b.tasks.map((t) => (
@@ -178,7 +185,7 @@ export function SkillBoosterModule({ role }: { role: Role }) {
         <div className="space-y-6">
           {/* badges */}
           <Card>
-            <CardHeader title="Badges" subtitle="Unlocked through verified PostgreSQL activity" />
+            <CardHeader title="Badges" subtitle="Permanent badges unlocked through verified PostgreSQL activity" />
             <CardBody>
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-2">
                 {b.badges.map((x) => (

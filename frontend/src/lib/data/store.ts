@@ -160,7 +160,7 @@ export interface BoosterStore {
 
 export interface FacultyEventStore {
   record(sub: string, kind: FacultyEvent, count?: number, collegeId?: string | null): Promise<void>;
-  counts(sub: string): Promise<Partial<Record<FacultyEvent, number>>>;
+  counts(sub: string, since?: Date): Promise<Partial<Record<FacultyEvent, number>>>;
 }
 
 export interface EvaluationStore {
