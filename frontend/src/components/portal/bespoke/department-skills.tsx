@@ -407,7 +407,7 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-line">
+      <div className="flex overflow-x-auto border-b border-line">
         {[
           { key: "gaps", label: "Skill Gap & Industry Demand", icon: "chart" },
           { key: "students", label: "Student Skill Inventory", icon: "users" },
@@ -421,7 +421,7 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
               type="button"
               onClick={() => setActiveTab(tab.key as TabKey)}
               className={cn(
-                "flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition-colors",
+                "flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors",
                 isActive
                   ? "border-brand text-brand font-semibold"
                   : "border-transparent text-ink-2 hover:border-line hover:text-ink"

@@ -555,9 +555,9 @@ export function HospitalDashboardModule({ role }: { role: Role }) {
           {/* Charts Row */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Monthly Trend Chart */}
-            <Card className="border-[var(--line)] p-4">
-              <div className="flex items-center justify-between mb-3">
-                <div>
+            <Card className="min-w-0 overflow-hidden border-[var(--line)] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="min-w-0">
                   <h3 className="text-sm font-semibold text-[var(--ink)]">6-Month Clinical Material Trend</h3>
                   <p className="text-xs text-[var(--ink-2)]">OPD Footfall (÷10), IPD Admissions & Bed Occupancy %</p>
                 </div>
@@ -576,9 +576,9 @@ export function HospitalDashboardModule({ role }: { role: Role }) {
             </Card>
 
             {/* Department Bed Occupancy Bar Chart */}
-            <Card className="border-[var(--line)] p-4">
-              <div className="flex items-center justify-between mb-3">
-                <div>
+            <Card className="min-w-0 overflow-hidden border-[var(--line)] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="min-w-0">
                   <h3 className="text-sm font-semibold text-[var(--ink)]">Teaching Bed Distribution by Specialty</h3>
                   <p className="text-xs text-[var(--ink-2)]">Occupied vs Available Teaching Beds</p>
                 </div>
@@ -601,7 +601,7 @@ export function HospitalDashboardModule({ role }: { role: Role }) {
 
           {/* Quick Department Snapshot */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-base font-semibold text-[var(--ink)]">Clinical Department Census Snapshot</h3>
               <Button variant="secondary" size="sm" onClick={() => setActiveTab("departments")}>
                 Manage All {departments.length} Wards
@@ -774,12 +774,12 @@ export function HospitalDashboardModule({ role }: { role: Role }) {
                     </div>
                   )}
 
-                  <div className="pt-2 border-t border-[var(--line)] flex items-center justify-between">
+                  <div className="pt-2 border-t border-[var(--line)] flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] text-[var(--ink-3)]">
                       {dept.units.length} Unit{dept.units.length > 1 ? "s" : ""}: {dept.units.join(", ")}
                     </span>
                     {canManage && (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <Button variant="secondary" size="sm" onClick={() => openDeptModal(dept)} className="text-xs h-7 px-2.5">
                           Edit
                         </Button>

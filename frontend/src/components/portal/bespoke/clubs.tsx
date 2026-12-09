@@ -30,6 +30,7 @@ import {
 } from "@/lib/api/schemas";
 import type { Role } from "@/lib/auth/roles";
 import { TemplateSkeleton } from "@/components/modules/shared";
+import { ConfirmDelete } from "@/components/crud/confirm-delete";
 import { LoadError } from "@/components/ui/load-error";
 import {
   Badge,
@@ -75,6 +76,7 @@ export function ClubsModule({ role }: { role?: Role }) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<string>("All");
   const [selectedClub, setSelectedClub] = useState<ClubItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ClubItem | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -113,7 +115,8 @@ export function ClubsModule({ role }: { role?: Role }) {
     onSuccess: (_, clubId) => {
       qc.invalidateQueries({ queryKey: ["clubs"] });
       if (selectedClub?.id === clubId) setSelectedClub(null);
-      setToast("Club disbanded successfully.");
+      setDeleteTarget(null);
+      setToast("Club deleted successfully.");
     },
   });
 
@@ -281,7 +284,7 @@ export function ClubsModule({ role }: { role?: Role }) {
                   <th scope="col" className="px-4 py-3 font-semibold">Members</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Student Lead</th>
                   <th scope="col" className="px-4 py-3 font-semibold">Next Activity</th>
-                  <th scope="col" className="px-4 py-3 text-right font-semibold">Action</th>
+                  <th scope="col" className="px-4 py-3 text-right font-semibold">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -311,16 +314,30 @@ export function ClubsModule({ role }: { role?: Role }) {
                     <td className="px-4 py-3.5 text-ink-2">
                       {club.meetingSchedule || "TBD"}
                     </td>
-                    <td className="px-4 py-3.5 text-right">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedClub(club);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-brand hover:bg-brand-soft"
-                      >
-                        View <ArrowRight className="size-3" />
-                      </button>
+                    <td className="px-4 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedClub(club)}
+                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-brand hover:bg-brand-soft"
+                        >
+                          View <ArrowRight className="size-3" />
+                        </button>
+                        {canRemove ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteMutation.reset();
+                              setDeleteTarget(club);
+                            }}
+                            aria-label={`Delete ${club.name}`}
+                            title="Delete club"
+                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-rose hover:bg-rose-soft"
+                          >
+                            <Trash2 className="size-3.5" /> Delete
+                          </button>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -358,9 +375,8 @@ export function ClubsModule({ role }: { role?: Role }) {
           onClose={() => setSelectedClub(null)}
           onToggleJoin={() => joinMutation.mutate(selectedClub.id)}
           onDelete={() => {
-            if (confirm(`Are you sure you want to disband "${selectedClub.name}"?`)) {
-              deleteMutation.mutate(selectedClub.id);
-            }
+            deleteMutation.reset();
+            setDeleteTarget(selectedClub);
           }}
           onUpdated={(updated) => {
             setSelectedClub(updated);
@@ -368,6 +384,28 @@ export function ClubsModule({ role }: { role?: Role }) {
           }}
         />
       ) : null}
+
+      <ConfirmDelete
+        open={Boolean(deleteTarget)}
+        recordName={deleteTarget?.name ?? ""}
+        singular="Campus club"
+        title="Delete this club?"
+        description={
+          <p>
+            Are you sure you want to delete <span className="font-medium text-ink">{deleteTarget?.name}</span>? This will permanently remove the club and all member registrations.
+          </p>
+        }
+        confirmLabel="Delete"
+        busy={deleteMutation.isPending}
+        error={deleteMutation.error instanceof ApiError ? deleteMutation.error.message : deleteMutation.error ? "Could not delete club." : null}
+        onCancel={() => {
+          deleteMutation.reset();
+          setDeleteTarget(null);
+        }}
+        onConfirm={() => {
+          if (deleteTarget) deleteMutation.mutate(deleteTarget.id);
+        }}
+      />
     </div>
   );
 }
@@ -799,7 +837,7 @@ function ClubDetailModal({
               disabled={isDeleting}
               className="gap-1.5 text-xs"
             >
-              <Trash2 className="size-3.5" /> Disband Club
+              <Trash2 className="size-3.5" /> Delete Club
             </Button>
           ) : (
             <div />

@@ -168,7 +168,7 @@ export function StudentFeesModule() {
           <input aria-label="Search students" placeholder="Search by name or email" className={`${inputClass} max-w-xs`} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         </div>
         {rows.length ? (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
               <thead className="text-left text-xs uppercase tracking-wide text-ink-3">
                 <tr>
@@ -181,7 +181,7 @@ export function StudentFeesModule() {
                   <th className="px-3 py-2 font-medium">Paid via</th>
                   <th className="px-3 py-2 font-medium">Cleared on</th>
                   <th className="px-3 py-2 font-medium">Last reminder</th>
-                  <th className="px-5 py-2 font-medium"><span className="sr-only">Details</span></th>
+                  <th className="relative px-5 py-2 font-medium"><span className="sr-only">Details</span></th>
                 </tr>
               </thead>
               <tbody>

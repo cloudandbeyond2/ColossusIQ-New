@@ -116,9 +116,9 @@ export function CourseRoadmapModule({ role }: { role?: Role }) {
             {filteredRoadmaps.map((r) => {
               const pct = r.total ? Math.round((r.done / r.total) * 100) : 0;
               return (
-                <button key={r.id} type="button" onClick={() => setOpenId(r.id)} className="card-hover rounded-2xl border border-line bg-surface p-5 text-left">
+                <button key={r.id} type="button" onClick={() => setOpenId(r.id)} className="card-hover min-w-0 w-full overflow-hidden rounded-2xl border border-line bg-surface p-5 text-left">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="font-mono text-xs text-ink-3">{r.courseCode || "Own course"}</p>
                       <p className="truncate font-semibold text-ink">{r.title}</p>
                       {r.section ? <p className="text-xs text-ink-3">{r.section}</p> : null}
@@ -133,7 +133,7 @@ export function CourseRoadmapModule({ role }: { role?: Role }) {
                       <Fi name="clock" /> {r.overdue} session{r.overdue === 1 ? "" : "s"} behind
                     </p>
                   ) : r.next ? (
-                    <p className="mt-2 text-xs text-ink-2">
+                    <p className="mt-2 break-words text-xs text-ink-2">
                       Next: <b className="text-ink">{fmt(r.next.date)}</b> · {r.next.topic}
                     </p>
                   ) : (
