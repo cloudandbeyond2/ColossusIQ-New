@@ -343,31 +343,23 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
       )}
 
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-[var(--line)] pb-5">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-2xl font-bold tracking-tight text-[var(--ink)]">CBCS & Electives Architecture</h1>
-            <Badge tone="teal">
-              {data.stream === "management" ? "Management Stream" : "Arts & Science Stream"}
-            </Badge>
-            <Badge tone={kpis.registrationWindowOpen ? "brand" : "rose"}>
-              {kpis.registrationWindowOpen ? "Registration Open" : "Registration Closed"}
-            </Badge>
-            <Badge tone="neutral" className="text-[11px]">
-              Deadline: {deadlineLabel}
-            </Badge>
-          </div>
-          <p className="text-sm text-[var(--ink-2)] mt-1">
-            {data.collegeName} &bull; UGC Choice-Based Credit System (CBCS) & NEP 2020 Multi-disciplinary elective basket allocation.
-          </p>
+      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 border-b border-[var(--line)] pb-5">
+        <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--ink)]">CBCS & Electives Architecture</h1>
+          <Badge tone="teal">
+            {data.stream === "management" ? "Management Stream" : "Arts & Science Stream"}
+          </Badge>
+          <Badge tone={kpis.registrationWindowOpen ? "brand" : "rose"}>
+            {kpis.registrationWindowOpen ? "Registration Open" : "Registration Closed"}
+          </Badge>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
           <Button
             variant="secondary"
             size="sm"
             onClick={handleRefresh}
             disabled={isRefreshing}
-            className="flex items-center gap-1.5"
+            className="flex items-center gap-1.5 whitespace-nowrap"
           >
             {isRefreshing ? <Spinner className="size-3.5" /> : <Fi name="refresh" className="text-xs" />}
             Refresh
@@ -376,17 +368,17 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
             variant="secondary"
             size="sm"
             onClick={exportCsv}
-            className="flex items-center gap-1.5"
+            className="flex items-center gap-1.5 whitespace-nowrap"
           >
             <Fi name="document" className="text-xs" />
-            Export Basket (CSV)
+            Export CSV
           </Button>
           {permissions.manageWindow && (
             <Button
               variant="secondary"
               size="sm"
               onClick={openWindowModal}
-              className="flex items-center gap-1.5"
+              className="flex items-center gap-1.5 whitespace-nowrap"
             >
               <Fi name="calendar" className="text-xs" />
               Window Settings
@@ -401,7 +393,7 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
                 setCourseFormError(null);
                 setShowAddCourseModal(true);
               }}
-              className="flex items-center gap-1.5"
+              className="flex items-center gap-1.5 whitespace-nowrap shadow-sm"
             >
               <Fi name="plus" className="text-xs" />
               Add Elective Course
@@ -411,7 +403,7 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
       </div>
 
       {/* Tabs */}
-      <div className="border-b border-[var(--line)] flex gap-2 overflow-x-auto pb-px">
+      <div className="border-b border-[var(--line)] flex gap-1 sm:gap-2 overflow-x-auto pb-px">
         {[
           { key: "baskets", label: `Electives Basket (${courses.length})`, icon: "layers" },
           { key: "categories", label: "NEP Credit Distribution", icon: "chart-histogram" },
@@ -422,7 +414,7 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
             key={tab.key}
             onClick={() => setActiveTab(tab.key as TabKey)}
             className={cn(
-              "px-3.5 py-2 text-sm font-medium border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors",
+              "px-3.5 py-2.5 text-sm font-medium border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors",
               activeTab === tab.key
                 ? "border-[var(--brand)] text-[var(--brand)]"
                 : "border-transparent text-[var(--ink-2)] hover:text-[var(--ink)] hover:border-[var(--line-2)]"
@@ -436,72 +428,80 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
 
       {/* TAB 1: ELECTIVES BASKET */}
       {activeTab === "baskets" && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Top KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card className="border-[var(--line)]">
-              <CardBody className="p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs text-[var(--ink-2)]">
-                  <span>Total Electives Offered</span>
-                  <Badge tone="teal">{kpis.totalCreditsOffered} Credits</Badge>
+            <Card className="border-[var(--line)] h-full shadow-xs">
+              <CardBody className="p-4 flex flex-col justify-between h-full gap-3">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs font-medium text-[var(--ink-2)]">
+                    <span>Total Electives Offered</span>
+                    <Badge tone="teal">{kpis.totalCreditsOffered} Credits</Badge>
+                  </div>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-2xl font-bold tracking-tight tabular-nums text-[var(--ink)]">{kpis.totalCourses}</span>
+                    <span className="text-xs text-[var(--ink-2)]">Baskets Active</span>
+                  </div>
                 </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-[var(--ink)]">{kpis.totalCourses}</span>
-                  <span className="text-xs text-[var(--ink-2)]">Baskets Active</span>
-                </div>
-                <p className="text-[11px] text-[var(--ink-3)]">
-                  Spanning DSE, GE, SEC, AECC and Value-Added tracks.
+                <p className="text-[11px] leading-relaxed text-[var(--ink-3)] pt-2 border-t border-[var(--line)]/60">
+                  Spanning DSE, GE, SEC, AECC &amp; VAC tracks.
                 </p>
               </CardBody>
             </Card>
 
-            <Card className="border-[var(--line)]">
-              <CardBody className="p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs text-[var(--ink-2)]">
-                  <span>Enrolled Students</span>
-                  <Badge tone="brand">
-                    {kpis.totalEnrolled} / {kpis.totalCapacity}
-                  </Badge>
+            <Card className="border-[var(--line)] h-full shadow-xs">
+              <CardBody className="p-4 flex flex-col justify-between h-full gap-3">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs font-medium text-[var(--ink-2)]">
+                    <span>Enrolled Students</span>
+                    <Badge tone="brand">
+                      {kpis.totalEnrolled} / {kpis.totalCapacity}
+                    </Badge>
+                  </div>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-2xl font-bold tracking-tight tabular-nums text-[var(--ink)]">{kpis.seatUtilizationPercent}%</span>
+                    <span className="text-xs text-[var(--ink-2)]">Seat Utilization</span>
+                  </div>
+                  <Progress value={kpis.seatUtilizationPercent} tone="brand" className="h-1.5" />
                 </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-[var(--ink)]">{kpis.seatUtilizationPercent}%</span>
-                  <span className="text-xs text-[var(--ink-2)]">Seat Utilization</span>
-                </div>
-                <Progress value={kpis.seatUtilizationPercent} tone="brand" className="h-1.5" />
-                <p className="text-[11px] text-[var(--ink-3)]">
+                <p className="text-[11px] leading-relaxed text-[var(--ink-3)] pt-2 border-t border-[var(--line)]/60">
                   {kpis.totalCapacity - kpis.totalEnrolled} unallocated seats available.
                 </p>
               </CardBody>
             </Card>
 
-            <Card className="border-[var(--line)]">
-              <CardBody className="p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs text-[var(--ink-2)]">
-                  <span>Full Capacity Baskets</span>
-                  <Badge tone="rose">{kpis.fullCoursesCount} Capped</Badge>
+            <Card className="border-[var(--line)] h-full shadow-xs">
+              <CardBody className="p-4 flex flex-col justify-between h-full gap-3">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs font-medium text-[var(--ink-2)]">
+                    <span>Full Capacity Baskets</span>
+                    <Badge tone="rose">{kpis.fullCoursesCount} Capped</Badge>
+                  </div>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-2xl font-bold tracking-tight tabular-nums text-rose-600 dark:text-rose-400">{kpis.fullCoursesCount}</span>
+                    <span className="text-xs text-[var(--ink-2)]">of {kpis.totalCourses} Courses</span>
+                  </div>
                 </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-rose-600 dark:text-rose-400">{kpis.fullCoursesCount}</span>
-                  <span className="text-xs text-[var(--ink-2)]">of {kpis.totalCourses} Courses</span>
-                </div>
-                <p className="text-[11px] text-[var(--ink-3)]">
+                <p className="text-[11px] leading-relaxed text-[var(--ink-3)] pt-2 border-t border-[var(--line)]/60">
                   Additional batches or seat expansion can be scheduled.
                 </p>
               </CardBody>
             </Card>
 
-            <Card className="border-[var(--line)]">
-              <CardBody className="p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs text-[var(--ink-2)]">
-                  <span>Registration Window</span>
-                  <Badge tone={kpis.registrationWindowOpen ? "teal" : "rose"}>
-                    {kpis.registrationWindowOpen ? "Active" : "Closed"}
-                  </Badge>
+            <Card className="border-[var(--line)] h-full shadow-xs">
+              <CardBody className="p-4 flex flex-col justify-between h-full gap-3">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs font-medium text-[var(--ink-2)]">
+                    <span>Registration Window</span>
+                    <Badge tone={kpis.registrationWindowOpen ? "teal" : "rose"}>
+                      {kpis.registrationWindowOpen ? "Active" : "Closed"}
+                    </Badge>
+                  </div>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-lg font-bold tracking-tight text-[var(--ink)] truncate">{deadlineLabel}</span>
+                  </div>
                 </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-base font-bold text-[var(--ink)] truncate">{deadlineLabel}</span>
-                </div>
-                <p className="text-[11px] text-[var(--ink-3)]">
+                <p className="text-[11px] leading-relaxed text-[var(--ink-3)] pt-2 border-t border-[var(--line)]/60">
                   {data.registrationOpenNow ? "Students self-select via portal before locking." : data.registrationClosedReason}
                 </p>
               </CardBody>
@@ -509,28 +509,28 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
           </div>
 
           {/* Filters & Search */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 flex-wrap">
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div className="flex items-center gap-1.5 flex-wrap">
               {["All Categories", ...categoryOptions].map((cat) => (
                 <button
                   key={cat}
                   onClick={() => setCategoryFilter(cat)}
                   className={cn(
-                    "px-3 py-1.5 text-xs rounded-full font-medium transition-colors border",
+                    "px-3 py-1.5 text-xs rounded-lg font-medium transition-colors border",
                     categoryFilter === cat
-                      ? "border-[var(--brand)] bg-[var(--brand)] text-white"
-                      : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink-2)] hover:border-[var(--line-2)] hover:text-[var(--ink)]"
+                      ? "border-[var(--brand)] bg-[var(--brand)] text-white shadow-xs"
+                      : "border-transparent bg-transparent text-[var(--ink-2)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
                   )}
                 >
                   {cat.includes("(") ? cat.split("(")[1]?.replace(")", "") : cat}
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
               <select
                 value={semesterFilter}
                 onChange={(e) => setSemesterFilter(e.target.value)}
-                className={cn(inputClass, "text-xs py-1.5 w-36")}
+                className={cn(inputClass, "text-xs py-1.5 w-full sm:w-36")}
               >
                 <option value="All Semesters">All Semesters</option>
                 {semesterOptions.map((s) => (
@@ -539,13 +539,19 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
                   </option>
                 ))}
               </select>
-              <input
-                type="text"
-                placeholder="Search course, code or instructor..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className={cn(inputClass, "text-xs py-1.5 w-48 sm:w-60")}
-              />
+              <div className="relative w-full sm:w-64 lg:w-72">
+                <Fi
+                  name="search"
+                  className="text-xs text-[var(--ink-3)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                />
+                <input
+                  type="text"
+                  placeholder="Search course, code, or instructor..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className={cn(inputClass, "text-xs py-1.5 pl-8 w-full")}
+                />
+              </div>
             </div>
           </div>
 
