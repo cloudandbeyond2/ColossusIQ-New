@@ -48,7 +48,7 @@ export function ChartView({ spec, height = 260 }: { spec: ChartSpec; height?: nu
   }
 
   return (
-    <div style={{ height }} role="img" aria-label={`${spec.title} chart`}>
+    <div className="min-w-0 w-full overflow-hidden" style={{ height }} role="img" aria-label={`${spec.title} chart`}>
       <ResponsiveContainer width="100%" height="100%">
         {spec.type === "bar" ? (
           <BarChart data={spec.data} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
@@ -119,7 +119,7 @@ export function ChartView({ spec, height = 260 }: { spec: ChartSpec; height?: nu
 
 export function ChartCard({ spec }: { spec: ChartSpec }) {
   return (
-    <Card>
+    <Card className="min-w-0 overflow-hidden">
       <CardHeader title={spec.title} />
       <div className="px-3 pb-4 pt-2">
         <ChartView spec={spec} />

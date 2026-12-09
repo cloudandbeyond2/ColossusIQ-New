@@ -445,7 +445,7 @@ function BrandingEditor({ data, onSaveSuccess }: { data: SettingsData; onSaveSuc
       {/* ── Main Two-Column Layout: Form Tabs (Left) + Interactive Live Canvas (Right) ── */}
       <div className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
         {/* Left Column: Configuration Panels */}
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           {/* Tabs Navigation */}
           <div className="flex items-center gap-1.5 overflow-x-auto border-b border-line pb-2">
             {[
@@ -1267,7 +1267,7 @@ function BrandingEditor({ data, onSaveSuccess }: { data: SettingsData; onSaveSuc
         </div>
 
         {/* ── Right Column: Interactive Real-Time Live Preview Canvas ── */}
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Card className="sticky top-6 overflow-hidden border-line shadow-card">
             <CardHeader
               title={
@@ -1300,7 +1300,7 @@ function BrandingEditor({ data, onSaveSuccess }: { data: SettingsData; onSaveSuc
             />
 
             {/* Preview Mode Switcher */}
-            <div className="flex border-b border-line bg-surface-2/30 px-3 pt-2">
+            <div className="flex overflow-x-auto border-b border-line bg-surface-2/30 px-3 pt-2">
               {[
                 { id: "portal", label: "Student Portal", icon: Laptop },
                 { id: "login", label: "Login Screen", icon: Lock },
@@ -1314,7 +1314,7 @@ function BrandingEditor({ data, onSaveSuccess }: { data: SettingsData; onSaveSuc
                     type="button"
                     onClick={() => setPreviewMode(m.id as PreviewMode)}
                     className={cn(
-                      "flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors",
+                      "flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-xs font-semibold transition-colors",
                       isSelected
                         ? "border-brand text-brand"
                         : "border-transparent text-ink-3 hover:text-ink",

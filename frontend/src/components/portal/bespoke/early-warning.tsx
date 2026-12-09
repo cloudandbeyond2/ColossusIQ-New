@@ -317,7 +317,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
           </div>
 
           {/* Search Box */}
-          <div className="relative min-w-47.5 sm:min-w-55">
+          <div className="relative w-full sm:w-auto sm:min-w-55">
             <input
               type="text"
               placeholder="Search student or roll no..."
@@ -330,7 +330,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2 self-end sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto">
           <Button
             size="sm"
             variant="secondary"
@@ -360,11 +360,11 @@ export function EarlyWarningModule({ role }: { role: Role }) {
       </div>
 
       {/* Tab Navigation */}
-      <div className="flex border-b border-edge">
+      <div className="flex overflow-x-auto border-b border-edge">
         <button
           onClick={() => setActiveTab("roster")}
           className={cn(
-            "flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors",
+            "flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors",
             activeTab === "roster"
               ? "border-brand text-brand"
               : "border-transparent text-ink-2 hover:border-edge-2 hover:text-ink"
@@ -380,7 +380,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
         <button
           onClick={() => setActiveTab("analytics")}
           className={cn(
-            "flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors",
+            "flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors",
             activeTab === "analytics"
               ? "border-brand text-brand"
               : "border-transparent text-ink-2 hover:border-edge-2 hover:text-ink"
@@ -393,7 +393,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
         <button
           onClick={() => setActiveTab("interventions")}
           className={cn(
-            "flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors",
+            "flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors",
             activeTab === "interventions"
               ? "border-brand text-brand"
               : "border-transparent text-ink-2 hover:border-edge-2 hover:text-ink"

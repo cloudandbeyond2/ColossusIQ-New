@@ -170,7 +170,7 @@ export function PlacementBoardModule() {
             <label htmlFor="pb-status" className="sr-only">
               Status
             </label>
-            <select id="pb-status" className={`${inputClass} w-auto!`} value={status} onChange={(e) => (setStatus(e.target.value as typeof status), setLimit(PAGE))}>
+            <select id="pb-status" className={`${inputClass} min-w-0 max-w-full sm:w-auto!`} value={status} onChange={(e) => (setStatus(e.target.value as typeof status), setLimit(PAGE))}>
               {["All", "Placement ready", "Almost ready", "Needs work"].map((s) => (
                 <option key={s}>{s}</option>
               ))}
@@ -178,7 +178,7 @@ export function PlacementBoardModule() {
             <label htmlFor="pb-dept" className="sr-only">
               Department
             </label>
-            <select id="pb-dept" className={`${inputClass} w-auto! max-w-xs`} value={dept} onChange={(e) => (setDept(e.target.value), setLimit(PAGE))}>
+            <select id="pb-dept" className={`${inputClass} min-w-0 max-w-full sm:w-auto! sm:max-w-xs`} value={dept} onChange={(e) => (setDept(e.target.value), setLimit(PAGE))}>
               <option>All</option>
               {depts.map((d) => (
                 <option key={d}>{d}</option>
@@ -189,7 +189,7 @@ export function PlacementBoardModule() {
                 <label htmlFor="pb-drive" className="sr-only">
                   Eligible for drive
                 </label>
-                <select id="pb-drive" className={`${inputClass} w-auto! max-w-sm`} value={drive?.id ?? ""} onChange={(e) => (setDriveId(e.target.value), setLimit(PAGE))}>
+                <select id="pb-drive" className={`${inputClass} min-w-0 max-w-full sm:w-auto! sm:max-w-sm`} value={drive?.id ?? ""} onChange={(e) => (setDriveId(e.target.value), setLimit(PAGE))}>
                   <option value="">Any drive</option>
                   {drives.map((d) => (
                     <option key={d.id} value={d.id}>
