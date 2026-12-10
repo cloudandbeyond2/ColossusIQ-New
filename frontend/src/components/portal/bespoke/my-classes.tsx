@@ -292,7 +292,7 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
     });
   }, [studentsRoster, rosterSearch, rosterStatusFilter, attendanceMarks]);
 
-  /* ── Distinct Sections for Filters ─────────────────────────────────────── */
+  /* ── Distinct Sections & Terms for Filters ─────────────────────────────── */
   const availableSectionsList = useMemo(() => {
     if (!profile?.assignedSections) return [];
     const list: string[] = [];
@@ -300,6 +300,21 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
       if (!list.includes(s.section)) list.push(s.section);
     });
     return list;
+  }, [profile?.assignedSections]);
+
+  const availableTermsList = useMemo(() => {
+    if (!profile?.assignedSections) return [];
+    const terms = new Set<string>();
+    profile.assignedSections.forEach((s) => {
+      const parts = s.section.split("·").map((p) => p.trim());
+      if (parts.length > 1 && parts[1]) {
+        terms.add(parts[1]);
+      } else {
+        const match = s.section.match(/(?:Term|Sem(?:ester)?)\s*\d+/i);
+        if (match) terms.add(match[0]);
+      }
+    });
+    return Array.from(terms).sort();
   }, [profile?.assignedSections]);
 
   /* ── Attendance History Filter & Pagination ─────────────────────────────── */
@@ -646,13 +661,15 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
               <select
                 value={semesterFilter}
                 onChange={(e) => setSemesterFilter(e.target.value)}
-                aria-label="Filter by semester"
+                aria-label="Filter by semester or term"
                 className="rounded-xl border border-line/80 bg-surface-2/40 px-3 py-2 text-xs font-medium text-ink focus:outline-none focus:ring-2 focus:ring-brand"
               >
-                <option value="all">All Semesters</option>
-                <option value="Sem 3">Semester 3</option>
-                <option value="Sem 5">Semester 5</option>
-                <option value="Sem 7">Semester 7</option>
+                <option value="all">All Terms / Semesters</option>
+                {availableTermsList.map((term) => (
+                  <option key={term} value={term}>
+                    {term}
+                  </option>
+                ))}
               </select>
 
               {(searchQuery || semesterFilter !== "all") && (
@@ -1337,7 +1354,7 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
                   Statutory Attendance Watchlist (&lt;75% Attendance)
                 </h4>
                 <p className="text-xs text-ink-3">
-                  Students at risk of examination condonation or detention under Anna University / AICTE norms.
+                  Students at risk of examination condonation or detention under institutional / UGC-AICTE minimum attendance norms.
                 </p>
               </div>
               <Button
@@ -1869,7 +1886,14 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line/60 bg-surface">
-                  {studentsRoster.map((s) => (
+                  {studentsRoster.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-10 text-center text-xs text-ink-3">
+                        No students enrolled in this section yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    studentsRoster.map((s) => (
                     <tr key={s.id} className="hover:bg-surface-2/30">
                       <td className="px-4 py-2.5 font-mono font-bold text-ink">{s.rollNo}</td>
                       <td className="px-4 py-2.5 font-semibold text-ink">{s.name}</td>
@@ -1898,7 +1922,8 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
                         )}
                       </td>
                     </tr>
-                  ))}
+                  ))
+                  )}
                 </tbody>
               </table>
             </div>

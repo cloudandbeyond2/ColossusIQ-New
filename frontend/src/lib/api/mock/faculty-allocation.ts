@@ -575,9 +575,30 @@ const INDIAN_STUDENT_NAMES = [
   "Tarun Adithya", "Udhaya Kumar", "Varun Teja", "Vigneshwaran K", "Yashwanth R"
 ];
 
+async function resolveCollegeUuid(
+  t: ReturnType<typeof db>,
+  collegeScope?: string
+): Promise<string | null> {
+  if (!collegeScope || collegeScope === "all") return null;
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(collegeScope);
+  const col = await t.college.findFirst({
+    where: {
+      OR: [
+        { publicId: collegeScope },
+        isUuid ? { id: collegeScope } : undefined,
+        { name: collegeScope },
+      ].filter(Boolean) as any,
+    },
+    select: { id: true },
+  });
+  return col?.id || null;
+}
+
 export async function getSectionRoster(sectionId: string, collegeId?: string): Promise<StudentRosterItem[]> {
-  const store = getAttendanceStore();
-  const sectionSessions = store.filter((s) => matchesSection(s, sectionId));
+  const sectionSessions =
+    dataBackend() === "postgres"
+      ? await getAttendanceHistory(sectionId, collegeId)
+      : getAttendanceStore().filter((s) => matchesSection(s, sectionId));
   const latestSession = sectionSessions[0] || null;
 
   const studentLastStatusMap = new Map<string, "Present" | "Absent" | "Late" | "OD">();
@@ -618,11 +639,24 @@ export async function getSectionRoster(sectionId: string, collegeId?: string): P
   if (dataBackend() === "postgres") {
     try {
       const t = db();
-      const collegePublicId = collegeId && collegeId !== "all" ? collegeId : undefined;
+      const collegeUuid = await resolveCollegeUuid(t, collegeId);
+      let departmentId: number | undefined;
+      if (sectionId.startsWith("sec-")) {
+        const maybeCourseId = sectionId.slice(4);
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(maybeCourseId)) {
+          const course = await t.course.findUnique({
+            where: { id: maybeCourseId },
+            select: { departmentId: true },
+          });
+          departmentId = course?.departmentId;
+        }
+      }
+
       const studentRows = await t.student.findMany({
         where: {
           status: "Active",
-          ...(collegePublicId ? { college: { publicId: collegePublicId } } : {}),
+          ...(collegeUuid ? { collegeId: collegeUuid } : {}),
+          ...(departmentId !== undefined ? { departmentId } : {}),
         },
         include: {
           user: true,
@@ -632,7 +666,11 @@ export async function getSectionRoster(sectionId: string, collegeId?: string): P
         orderBy: { rollNo: "asc" },
       });
 
-      if (studentRows.length > 0) {
+      if (studentRows.length === 0) {
+        if (collegeUuid || departmentId !== undefined) {
+          return [];
+        }
+      } else {
         return studentRows.map((s, idx) => {
           let notes: Record<string, any> = {};
           try {
@@ -648,27 +686,23 @@ export async function getSectionRoster(sectionId: string, collegeId?: string): P
           const section = notes.section || `${deptCode}-A`;
           const baseCgpa = 7.2 + ((idx * 7) % 25) / 10;
           const avgScore = notes.averageScore !== undefined ? notes.averageScore : Math.round(baseCgpa * 9.5);
-          const attPct = notes.attendancePercent !== undefined ? notes.attendancePercent : Math.min(98, Math.max(68, 92 - ((idx * 9) % 28)));
-          const totalClasses = 32;
-          const attended = Math.round((attPct / 100) * totalClasses);
 
           const lastStatus = studentLastStatusMap.get(s.id) || studentLastStatusMap.get(s.rollNo);
-          const defaultStatus = attPct < 75 ? (idx % 2 === 0 ? "Absent" : "Present") : "Present";
-          const finalStatus = lastStatus || defaultStatus;
+          const finalStatus = lastStatus || "Present";
 
           const stats = studentStats.get(s.id) || studentStats.get(s.rollNo);
-          let finalAttPct = attPct;
-          let finalAttended = attended;
-          let finalTotalClasses = totalClasses;
+          let finalAttPct = notes.attendancePercent !== undefined ? Number(notes.attendancePercent) : 100;
+          let finalAttended = 0;
+          let finalTotalClasses = 0;
 
           if (stats && stats.total > 0) {
-            finalTotalClasses = totalClasses + stats.total;
-            finalAttended = attended + stats.attended;
+            finalTotalClasses = stats.total;
+            finalAttended = stats.attended;
             finalAttPct = Math.round((finalAttended / finalTotalClasses) * 100);
           }
 
           let signal: StudentRosterItem["riskSignal"] = "Normal";
-          if (finalAttPct < 75) signal = "Attendance Warning";
+          if (finalTotalClasses > 0 && finalAttPct < 75) signal = "Attendance Warning";
           else if (avgScore < 50) signal = "Low Mastery";
           else if (avgScore >= 85 && finalAttPct >= 90) signal = "Top Performer";
 
@@ -766,31 +800,59 @@ export async function getAttendanceHistory(sectionId?: string, collegeScope?: st
   if (dataBackend() === "postgres") {
     try {
       const t = db();
-      const rows = await t.$queryRaw<any[]>`
-        SELECT 
-          s.id::text,
-          s.public_id as "publicId",
-          s.section_id as "sectionId",
-          s.course_code as "courseCode",
-          s.course_title as "courseTitle",
-          s.section_name as "section",
-          to_char(s.class_date, 'YYYY-MM-DD') as "date",
-          s.time_slot as "timeSlot",
-          s.period,
-          s.topic_taught as "topicTaught",
-          s.total_students as "totalStudents",
-          s.present_count as "presentCount",
-          s.absent_count as "absentCount",
-          s.late_count as "lateCount",
-          s.od_count as "odCount",
-          s.attendance_percent::float as "attendancePercent",
-          s.created_at as "createdAt"
-        FROM attendance_sessions s
-        ORDER BY s.class_date DESC, s.created_at DESC
-        LIMIT 100
-      `;
+      const collegeUuid = await resolveCollegeUuid(t, collegeScope);
+      const rows = collegeUuid
+        ? await t.$queryRaw<any[]>`
+            SELECT 
+              s.id::text,
+              s.public_id as "publicId",
+              s.section_id as "sectionId",
+              s.course_code as "courseCode",
+              s.course_title as "courseTitle",
+              s.section_name as "section",
+              to_char(s.class_date, 'YYYY-MM-DD') as "date",
+              s.time_slot as "timeSlot",
+              s.period,
+              s.topic_taught as "topicTaught",
+              s.total_students as "totalStudents",
+              s.present_count as "presentCount",
+              s.absent_count as "absentCount",
+              s.late_count as "lateCount",
+              s.od_count as "odCount",
+              s.attendance_percent::float as "attendancePercent",
+              s.created_at as "createdAt"
+            FROM attendance_sessions s
+            WHERE s.college_id = ${collegeUuid}::uuid
+            ORDER BY s.class_date DESC, s.created_at DESC
+            LIMIT 100
+          `
+        : await t.$queryRaw<any[]>`
+            SELECT 
+              s.id::text,
+              s.public_id as "publicId",
+              s.section_id as "sectionId",
+              s.course_code as "courseCode",
+              s.course_title as "courseTitle",
+              s.section_name as "section",
+              to_char(s.class_date, 'YYYY-MM-DD') as "date",
+              s.time_slot as "timeSlot",
+              s.period,
+              s.topic_taught as "topicTaught",
+              s.total_students as "totalStudents",
+              s.present_count as "presentCount",
+              s.absent_count as "absentCount",
+              s.late_count as "lateCount",
+              s.od_count as "odCount",
+              s.attendance_percent::float as "attendancePercent",
+              s.created_at as "createdAt"
+            FROM attendance_sessions s
+            ORDER BY s.class_date DESC, s.created_at DESC
+            LIMIT 100
+          `;
 
-      if (rows && rows.length > 0) {
+      if (!rows || rows.length === 0) {
+        if (collegeUuid) return [];
+      } else {
         const sessionIds = rows.map((r) => r.id);
         const subRecords = await t.$queryRaw<any[]>`
           SELECT 
@@ -859,19 +921,7 @@ export async function saveAttendanceSession(
   if (dataBackend() === "postgres") {
     try {
       const t = db();
-      let collegeUuid: string | null = null;
-      if (collegeScope && collegeScope !== "all") {
-        const col = await t.college.findFirst({
-          where: {
-            OR: [
-              { publicId: collegeScope },
-              { id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(collegeScope) ? collegeScope : undefined },
-            ].filter(Boolean) as any,
-          },
-          select: { id: true },
-        });
-        collegeUuid = col?.id || null;
-      }
+      const collegeUuid = await resolveCollegeUuid(t, collegeScope);
 
       const inserted = await t.$queryRaw<Array<{ id: string }>>`
         INSERT INTO attendance_sessions (
@@ -1040,7 +1090,7 @@ export async function getFacultyAllocationProfile(
 
         if (facCourses.length > 0) {
           const streamName = (await collegeStream(session.college)) || "engineering";
-          const store = getAttendanceStore();
+          const store = await getAttendanceHistory(undefined, session.college);
 
           // Fetch real course units from database
           const courseIds = facCourses.map((c) => c.id);
