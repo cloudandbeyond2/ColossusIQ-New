@@ -59,7 +59,7 @@ export function Topbar({
     .join("");
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line/70 bg-surface/80 backdrop-blur-xl supports-[backdrop-filter]:bg-surface/70">
+    <header className="sticky top-0 z-30 border-b border-line/70 bg-surface/80 backdrop-blur-xl supports-[backdrop-filter]:bg-surface/70 print:hidden">
       <div className="flex h-16 items-center gap-2 px-4 sm:px-6 lg:px-8">
         {menuButton}
         <button

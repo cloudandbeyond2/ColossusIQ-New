@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Fi } from "@/components/ui/icon";
 import { LoadError } from "@/components/ui/load-error";
 import { Badge, Button, Card, CardHeader, Field, inputClass, Skeleton, Spinner, toneForStatus } from "@/components/ui/primitives";
+import { UNIVERSITY } from "@/config/tenancy";
 import { ApiError, apiFetch } from "@/lib/api/client";
 import { Checkout, GATEWAY_NAMES, MyFees, type FeePayment } from "@/lib/api/billing-schemas";
 import { cn } from "@/lib/utils";
@@ -265,42 +266,185 @@ function PayOffline({ data }: { data: MyFees }) {
 }
 
 function Receipt({ payment: p, onClose }: { payment: FeePayment; onClose: () => void }) {
-  const rows: Array<[string, string]> = [
-    ["Receipt number", p.receiptNo],
-    ["Student", p.studentName],
-    ["Academic year", p.academicYear],
-    ["Paid with", p.gateway === "offline" ? `Offline · ${p.offlineMode}` : GATEWAY_NAMES[p.gateway]],
-    ["Reference", p.gateway === "offline" ? p.offlineRef : p.gatewayPaymentId || p.gatewayOrderId],
-    ["Date", day(p.updatedAt)],
-  ];
+  const method = p.gateway === "offline" ? `Offline (${p.offlineMode})` : GATEWAY_NAMES[p.gateway];
+  const reference = p.gateway === "offline" ? p.offlineRef : p.gatewayPaymentId || p.gatewayOrderId;
+  const issuedDate = day(p.updatedAt);
+  const collegeLabel = p.collegeName ? `${p.collegeName} (${p.college})` : p.college;
+
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4 print:static print:bg-transparent print:p-0" role="dialog" aria-modal="true" aria-label="Payment receipt">
-      <Card className="print-area w-full max-w-md space-y-4 p-6 print:border-0 print:shadow-none">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs uppercase tracking-wide text-ink-3">Payment receipt</p>
-            <p className="text-lg font-semibold text-ink">ColossusIQ app fee</p>
-          </div>
-          <Badge tone="teal">Paid</Badge>
-        </div>
-        <p className="text-3xl font-semibold text-ink">{money(p.amount, p.currency)}</p>
-        <dl className="divide-y divide-line text-sm">
-          {rows.map(([k, v]) => (
-            <div key={k} className="flex justify-between gap-4 py-2">
-              <dt className="text-ink-3">{k}</dt>
-              <dd className="text-right font-medium text-ink">{v}</dd>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4 backdrop-blur-xs print:static print:block print:overflow-visible print:bg-transparent print:p-0"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Payment receipt"
+    >
+      <div className="print-area receipt-print w-full max-w-2xl overflow-hidden rounded-2xl border border-line bg-surface text-ink shadow-2xl print:max-w-none print:rounded-xl print:border-[#d9d2c4] print:bg-white print:text-[#1b2233] print:shadow-none">
+        {/* Institutional top accent strip */}
+        <div className="h-2 bg-gradient-to-r from-[#1e2a5a] via-[#4a5bd4] to-[#c9962b]" />
+
+        <div className="space-y-6 p-6 sm:p-8 print:space-y-6 print:p-8">
+          {/* Letterhead & Receipt Identifier */}
+          <div className="flex flex-col justify-between gap-4 border-b border-line pb-5 sm:flex-row sm:items-start print:border-[#e4dfd3]">
+            <div className="flex items-start gap-3.5">
+              <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#1e2a5a] text-white shadow-xs">
+                <Fi name="receipt" className="text-lg" />
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3 print:text-[#6b7285]">
+                  Official Payment Receipt
+                </p>
+                <h2 className="mt-0.5 text-lg font-bold tracking-tight text-ink print:text-[#1b2233]">
+                  {UNIVERSITY.name}
+                </h2>
+                <p className="text-xs text-ink-2 print:text-[#4a5268]">{collegeLabel}</p>
+              </div>
             </div>
-          ))}
-        </dl>
-        <div className="flex justify-end gap-2 print:hidden">
-          <Button variant="ghost" onClick={onClose}>
-            Close
-          </Button>
-          <Button onClick={() => window.print()}>
-            <Fi name="print" /> Print
-          </Button>
+
+            <div className="flex flex-col items-start gap-1.5 sm:items-end">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-teal/30 bg-teal-soft px-3 py-1 text-xs font-semibold uppercase tracking-wider text-teal print:border-[#0f766e]/30 print:bg-[#dcf1ee] print:text-[#0f766e]">
+                <Fi name="check-circle" className="text-xs" /> Paid &amp; Verified
+              </span>
+              <p className="font-mono text-xs font-semibold text-ink print:text-[#1b2233]">{p.receiptNo}</p>
+              <p className="text-xs text-ink-3 print:text-[#6b7285]">Issued {issuedDate}</p>
+            </div>
+          </div>
+
+          {/* Hero Amount Summary */}
+          <div className="flex flex-col justify-between gap-4 rounded-xl border border-line bg-surface-2/60 p-5 sm:flex-row sm:items-center print:border-[#e4dfd3] print:bg-[#f7f5ef]">
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wider text-ink-3 print:text-[#6b7285]">
+                Total Amount Paid
+              </p>
+              <p className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-ink print:text-[#1b2233]">
+                {money(p.amount, p.currency)}
+              </p>
+              <p className="mt-1 text-xs text-ink-2 print:text-[#4a5268]">
+                ColossusIQ Annual Student App Fee · Academic Year {p.academicYear}
+              </p>
+            </div>
+            <div className="shrink-0 rounded-lg border border-line bg-surface px-4 py-2.5 text-left sm:text-right print:border-[#e4dfd3] print:bg-white">
+              <p className="text-[11px] uppercase tracking-wider text-ink-3 print:text-[#6b7285]">Payment Method</p>
+              <p className="mt-0.5 text-sm font-semibold text-ink print:text-[#1b2233]">{method}</p>
+              <p className="mt-0.5 whitespace-nowrap font-mono text-[11px] text-ink-3 print:text-[#6b7285]">{reference || p.id}</p>
+            </div>
+          </div>
+
+          {/* Two-Column Billed To & Transaction Info */}
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div className="space-y-2.5 rounded-xl border border-line p-4 print:border-[#e4dfd3]">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-3 print:text-[#6b7285]">
+                Student &amp; Institution
+              </p>
+              <dl className="space-y-2 text-sm">
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-3 print:text-[#6b7285]">Student</dt>
+                  <dd className="text-right font-medium text-ink print:text-[#1b2233]">{p.studentName}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-3 print:text-[#6b7285]">Institution</dt>
+                  <dd className="text-right font-medium text-ink print:text-[#1b2233]">{p.collegeName || p.college}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-3 print:text-[#6b7285]">Campus Code</dt>
+                  <dd className="text-right font-mono text-xs font-medium text-ink print:text-[#1b2233]">{p.college}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-3 print:text-[#6b7285]">Academic Year</dt>
+                  <dd className="text-right font-medium text-ink print:text-[#1b2233]">{p.academicYear}</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="space-y-2.5 rounded-xl border border-line p-4 print:border-[#e4dfd3]">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-3 print:text-[#6b7285]">
+                Transaction Metadata
+              </p>
+              <dl className="space-y-2 text-sm">
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-3 print:text-[#6b7285]">Receipt No</dt>
+                  <dd className="text-right font-mono text-xs font-semibold text-ink print:text-[#1b2233]">{p.receiptNo}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-3 print:text-[#6b7285]">Payment Date</dt>
+                  <dd className="text-right font-medium text-ink print:text-[#1b2233]">{issuedDate}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-3 print:text-[#6b7285]">Reference</dt>
+                  <dd className="text-right font-mono text-xs font-medium text-ink print:text-[#1b2233]">{reference || "—"}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-3 print:text-[#6b7285]">Verified By</dt>
+                  <dd className="text-right font-medium text-ink print:text-[#1b2233]">
+                    {p.reviewedBy || (p.gateway === "offline" ? "University Office" : "Gateway Confirmation")}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+
+          {/* Itemized Fee Breakdown Table */}
+          <div className="overflow-hidden rounded-xl border border-line print:border-[#e4dfd3]">
+            <table className="w-full text-sm">
+              <thead className="bg-surface-2/80 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-3 print:bg-[#f3f0e8] print:text-[#4a5268]">
+                <tr>
+                  <th className="px-4 py-2.5">Fee Description</th>
+                  <th className="px-4 py-2.5">Academic Year</th>
+                  <th className="px-4 py-2.5">Status</th>
+                  <th className="px-4 py-2.5 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line print:divide-[#e4dfd3]">
+                <tr>
+                  <td className="px-4 py-3 font-medium text-ink print:text-[#1b2233]">
+                    ColossusIQ Annual Student App &amp; Platform Fee
+                  </td>
+                  <td className="px-4 py-3 text-ink-2 print:text-[#4a5268]">{p.academicYear}</td>
+                  <td className="px-4 py-3">
+                    <span className="inline-flex items-center rounded-full bg-teal-soft px-2 py-0.5 text-xs font-medium text-teal print:bg-[#dcf1ee] print:text-[#0f766e]">
+                      Cleared
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right font-medium tabular-nums text-ink print:text-[#1b2233]">
+                    {money(p.amount, p.currency)}
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot className="border-t border-line bg-surface-2/50 font-semibold text-ink print:border-[#e4dfd3] print:bg-[#f7f5ef] print:text-[#1b2233]">
+                <tr>
+                  <td colSpan={3} className="px-4 py-3 text-right text-xs uppercase tracking-wider text-ink-2 print:text-[#4a5268]">
+                    Total Paid ({p.currency})
+                  </td>
+                  <td className="px-4 py-3 text-right text-base font-bold tabular-nums">
+                    {money(p.amount, p.currency)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          {/* Official Footer */}
+          <div className="flex flex-col justify-between gap-2 border-t border-dashed border-line pt-4 text-xs text-ink-3 sm:flex-row sm:items-center print:border-[#d9d2c4] print:text-[#6b7285]">
+            <p className="flex items-center gap-1.5">
+              <Fi name="shield-check" className="text-teal print:text-[#0f766e]" />
+              Computer-generated official receipt — no physical signature required.
+            </p>
+            <p className="shrink-0 whitespace-nowrap font-mono text-[11px]">ID: {p.id}</p>
+          </div>
         </div>
-      </Card>
+
+        {/* Interactive Actions (hidden on print) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-surface-2/50 px-6 py-4 sm:px-8 print:hidden">
+          <p className="text-xs text-ink-3">Choose &ldquo;Save as PDF&rdquo; in the print dialog to keep a copy.</p>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" onClick={onClose}>
+              Close
+            </Button>
+            <Button onClick={() => window.print()}>
+              <Fi name="print" /> Print / Save PDF
+            </Button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

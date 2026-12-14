@@ -267,7 +267,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
       </div>
 
       {/* Top Controls Bar */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-edge bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Department Filter */}
           <div className="relative">
@@ -360,14 +360,14 @@ export function EarlyWarningModule({ role }: { role: Role }) {
       </div>
 
       {/* Tab Navigation */}
-      <div className="flex overflow-x-auto border-b border-edge">
+      <div className="flex overflow-x-auto border-b border-line">
         <button
           onClick={() => setActiveTab("roster")}
           className={cn(
             "flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors",
             activeTab === "roster"
               ? "border-brand text-brand"
-              : "border-transparent text-ink-2 hover:border-edge-2 hover:text-ink"
+              : "border-transparent text-ink-2 hover:border-line hover:text-ink"
           )}
         >
           <Fi name="users" className="size-4" />
@@ -383,7 +383,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
             "flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors",
             activeTab === "analytics"
               ? "border-brand text-brand"
-              : "border-transparent text-ink-2 hover:border-edge-2 hover:text-ink"
+              : "border-transparent text-ink-2 hover:border-line hover:text-ink"
           )}
         >
           <Fi name="chart-histogram" className="size-4" />
@@ -396,7 +396,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
             "flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors",
             activeTab === "interventions"
               ? "border-brand text-brand"
-              : "border-transparent text-ink-2 hover:border-edge-2 hover:text-ink"
+              : "border-transparent text-ink-2 hover:border-line hover:text-ink"
           )}
         >
           <Fi name="clipboard-list" className="size-4" />
@@ -409,8 +409,8 @@ export function EarlyWarningModule({ role }: { role: Role }) {
 
       {/* Tab 1: Students Roster */}
       {activeTab === "roster" && (
-        <Card className="overflow-hidden border-edge">
-          <div className="flex flex-col gap-1 border-b border-edge bg-surface-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <Card className="overflow-hidden border-line">
+          <div className="flex flex-col gap-1 border-b border-line bg-surface-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-base font-semibold text-ink">Flagged Students Requiring Advisory Attention</h2>
               <p className="text-xs text-ink-2">
@@ -431,7 +431,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-edge bg-surface-2/60 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
+                  <thead className="border-b border-line bg-surface-2/60 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
                     <tr>
                       <th className="px-4 py-3">Student & Roll No</th>
                       <th className="px-3 py-3">Department</th>
@@ -446,9 +446,9 @@ export function EarlyWarningModule({ role }: { role: Role }) {
                       <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-edge">
+                  <tbody className="divide-y divide-line">
                     {displayStudents.map((st) => (
-                      <tr key={st.id} className="transition-colors hover:bg-surface-1">
+                      <tr key={st.id} className="transition-colors hover:bg-surface-2">
                         <td className="px-4 py-3">
                           <button
                             type="button"
@@ -632,8 +632,8 @@ export function EarlyWarningModule({ role }: { role: Role }) {
             <ChartCard spec={departmentRiskComparison} />
 
             {/* AI Insights & Advisory Summary */}
-            <Card className="border-edge">
-              <div className="border-b border-edge px-4 py-3">
+            <Card className="border-line">
+              <div className="border-b border-line px-4 py-3">
                 <h3 className="text-sm font-semibold text-ink">Institutional Observations & Guidance</h3>
               </div>
               <CardBody className="p-4 space-y-3.5">
@@ -648,7 +648,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
                         ? "border-amber/30 bg-amber-soft/50 text-ink"
                         : ins.tone === "teal"
                         ? "border-teal/30 bg-teal-soft/50 text-ink"
-                        : "border-edge bg-surface-1 text-ink"
+                        : "border-line bg-surface-2 text-ink"
                     )}
                   >
                     <div className="flex items-center gap-2 font-semibold">
@@ -679,8 +679,8 @@ export function EarlyWarningModule({ role }: { role: Role }) {
 
       {/* Tab 3: Case Interventions Log */}
       {activeTab === "interventions" && (
-        <Card className="overflow-hidden border-edge">
-          <div className="flex flex-col gap-1 border-b border-edge bg-surface-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <Card className="overflow-hidden border-line">
+          <div className="flex flex-col gap-1 border-b border-line bg-surface-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-base font-semibold text-ink">Support Action Plans & Mentorship Log</h2>
               <p className="text-xs text-ink-2">
@@ -709,7 +709,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-edge bg-surface-2/60 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
+                  <thead className="border-b border-line bg-surface-2/60 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
                     <tr>
                       <th className="px-4 py-3">Case ID</th>
                       <th className="px-4 py-3">Student</th>
@@ -722,9 +722,9 @@ export function EarlyWarningModule({ role }: { role: Role }) {
                       <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-edge">
+                  <tbody className="divide-y divide-line">
                     {interventions.map((item) => (
-                      <tr key={item.id} className="hover:bg-surface-1 transition-colors">
+                      <tr key={item.id} className="hover:bg-surface-2 transition-colors">
                         <td className="px-4 py-3 font-mono font-medium text-ink-3">{item.id}</td>
                         <td className="px-4 py-3 font-semibold text-ink">
                           {item.studentName}
@@ -778,8 +778,8 @@ export function EarlyWarningModule({ role }: { role: Role }) {
       {/* Modal: Schedule Support Action */}
       {showActionModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in">
-          <div className="relative w-full max-w-lg rounded-2xl border border-edge bg-surface shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between border-b border-edge px-5 py-4 bg-surface-1">
+          <div className="relative w-full max-w-lg rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between border-b border-line px-5 py-4 bg-surface-2">
               <div className="flex items-center gap-2">
                 <Fi name="user-check" className="size-5 text-brand" />
                 <h3 className="text-base font-semibold text-ink">
@@ -820,7 +820,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
               <div>
                 <label className="block text-xs font-semibold text-ink mb-1.5">Target Student</label>
                 {selectedStudent ? (
-                  <div className="rounded-xl border border-edge bg-surface-2/60 p-3 text-xs">
+                  <div className="rounded-xl border border-line bg-surface-2/60 p-3 text-xs">
                     <span className="font-semibold text-ink">{selectedStudent.studentName}</span>
                     <span className="text-ink-3 ml-2">({selectedStudent.rollNo} · {selectedStudent.department})</span>
                     <div className="mt-1 text-[11px] text-rose font-medium">
@@ -909,7 +909,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-edge">
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-line">
                 <Button
                   type="button"
                   variant="secondary"
@@ -937,8 +937,8 @@ export function EarlyWarningModule({ role }: { role: Role }) {
       {/* Modal: Student Detailed Signals Inspection */}
       {inspectStudent && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in">
-          <div className="relative w-full max-w-xl rounded-2xl border border-edge bg-surface shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between border-b border-edge px-5 py-4 bg-surface-1">
+          <div className="relative w-full max-w-xl rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between border-b border-line px-5 py-4 bg-surface-2">
               <div>
                 <h3 className="text-base font-semibold text-ink">{inspectStudent.studentName}</h3>
                 <p className="text-xs text-ink-3">
@@ -1007,7 +1007,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
                             ? "border-rose/30 bg-rose-soft/40"
                             : sig.severity === "moderate"
                             ? "border-amber/30 bg-amber-soft/40"
-                            : "border-edge bg-surface-1"
+                            : "border-line bg-surface-2"
                         )}
                       >
                         <div className="flex items-center justify-between">
@@ -1032,7 +1032,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
 
               {/* Case notes if any */}
               {inspectStudent.actionNotes && (
-                <div className="rounded-xl border border-edge bg-surface-1 p-3 text-xs space-y-1">
+                <div className="rounded-xl border border-line bg-surface-2 p-3 text-xs space-y-1">
                   <span className="font-semibold text-ink">Last Advisor Action Notes:</span>
                   <p className="text-ink-2">{inspectStudent.actionNotes}</p>
                   {inspectStudent.lastActionDate && (
@@ -1042,7 +1042,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2.5 border-t border-edge px-5 py-3 bg-surface-1">
+            <div className="flex items-center justify-end gap-2.5 border-t border-line px-5 py-3 bg-surface-2">
               <Button
                 size="sm"
                 variant="secondary"

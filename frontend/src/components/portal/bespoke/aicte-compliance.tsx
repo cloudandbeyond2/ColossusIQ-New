@@ -296,7 +296,7 @@ export function AicteComplianceModule({ role }: { role: Role }) {
                 {isRefreshing ? (
                   <Spinner className="h-3.5 w-3.5" />
                 ) : (
-                  <Fi name="rotate-cw" className="h-3.5 w-3.5" />
+                  <Fi name="refresh" className="h-3.5 w-3.5" />
                 )}
                 <span>Sync Metrics</span>
               </Button>

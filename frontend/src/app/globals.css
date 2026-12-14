@@ -391,7 +391,12 @@ h3 {
 
 /* Printing a lesson outline, roadmap or infographic prints only that sheet. */
 @media print {
+  html,
   body {
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
     background: #ffffff !important;
     color: #1b2233 !important;
   }
@@ -430,5 +435,27 @@ h3 {
   .certificate-print .certificate-sheet {
     width: 297mm !important;
     height: 210mm !important;
+  }
+  body:has(.receipt-print) #main > *:not(:has(.receipt-print)),
+  body:has(.receipt-print) aside,
+  body:has(.receipt-print) header,
+  body:has(.receipt-print) footer {
+    display: none !important;
+  }
+  body:has(.receipt-print) .min-h-dvh {
+    min-height: 0 !important;
+    height: auto !important;
+  }
+  body:has(.receipt-print) #main {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .receipt-print {
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

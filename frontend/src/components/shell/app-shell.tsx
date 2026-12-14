@@ -60,15 +60,15 @@ export function AppShell({
   }, [pathname]);
 
   return (
-    <div className="flex min-h-dvh">
+    <div className="flex min-h-dvh print:block print:min-h-0">
       {/* Desktop sidebar */}
-      <aside className="bg-sidebar sticky top-0 hidden h-dvh w-[280px] shrink-0 flex-col text-white lg:flex" aria-label="Primary">
+      <aside className="bg-sidebar sticky top-0 hidden h-dvh w-[280px] shrink-0 flex-col text-white lg:flex print:hidden" aria-label="Primary">
         <SidebarContent role={role} roleLabel={roleLabel} departmentName={departmentName} universityName={universityName} collegeName={collegeName} logoUrl={logoUrl} nav={nav} pathname={pathname} />
       </aside>
 
       {/* Mobile drawer */}
       {mobileOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+        <div className="fixed inset-0 z-50 lg:hidden print:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
           <button className="absolute inset-0 bg-black/50 backdrop-blur-sm" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />
           <aside className="bg-sidebar animate-fade-up absolute inset-y-0 left-0 flex w-[85%] max-w-xs flex-col text-white">
             <button
@@ -83,7 +83,7 @@ export function AppShell({
         </div>
       ) : null}
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col print:block">
         <Topbar
           role={role}
           name={name}
@@ -99,10 +99,10 @@ export function AppShell({
             </button>
           }
         />
-        <main id="main" className="mx-auto w-full min-w-0 max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main id="main" className="mx-auto w-full min-w-0 max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:px-8 print:max-w-none print:p-0">
           {children}
         </main>
-        <footer className="border-t border-line px-4 py-4 text-center text-xs text-ink-3 sm:px-6">
+        <footer className="border-t border-line px-4 py-4 text-center text-xs text-ink-3 sm:px-6 print:hidden">
           {universityName}· {collegeName}· Powered by ColossusIQ.ai· AI suggestions are reviewed by people for high-impact decisions
         </footer>
       </div>

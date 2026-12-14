@@ -305,27 +305,29 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             {/* 1. HOD & Department Skills */}
-            <Link
-              href={`/${role === "placement" ? "institution" : role}/department-skills`}
-              className="flex items-start gap-3 rounded-lg border border-surface-2 bg-surface p-3 hover:border-brand hover:shadow-xs transition-all group"
-            >
-              <div className="rounded-md bg-teal-50 dark:bg-teal-950/50 p-2 text-teal-600">
-                <Fi name="target" className="size-4" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-xs font-semibold text-ink group-hover:text-brand flex items-center gap-1">
-                  Department Skills
-                  <span className="text-[10px] text-ink-3">↗</span>
-                </span>
-                <p className="text-[11px] text-ink-3 line-clamp-2 mt-0.5">
-                  Launch targeted bridge courses to fix System Design & DSA gaps.
-                </p>
-              </div>
-            </Link>
+            {role !== "placement" && (
+              <Link
+                href={`/${role}/department-skills`}
+                className="flex items-start gap-3 rounded-lg border border-surface-2 bg-surface p-3 hover:border-brand hover:shadow-xs transition-all group"
+              >
+                <div className="rounded-md bg-teal-50 dark:bg-teal-950/50 p-2 text-teal-600">
+                  <Fi name="target" className="size-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs font-semibold text-ink group-hover:text-brand flex items-center gap-1">
+                    Department Skills
+                    <span className="text-[10px] text-ink-3">↗</span>
+                  </span>
+                  <p className="text-[11px] text-ink-3 line-clamp-2 mt-0.5">
+                    Launch targeted bridge courses to fix System Design & DSA gaps.
+                  </p>
+                </div>
+              </Link>
+            )}
 
             {/* 2. Placement Readiness Board */}
             <Link
-              href="/placement/placement-board"
+              href={`/${role}/placement-board`}
               className="flex items-start gap-3 rounded-lg border border-surface-2 bg-surface p-3 hover:border-brand hover:shadow-xs transition-all group"
             >
               <div className="rounded-md bg-brand-soft/50 p-2 text-brand">
@@ -343,71 +345,87 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
             </Link>
 
             {/* 3. Recruiter Talent Pool */}
-            <Link
-              href="/recruiter/talent-search"
-              className="flex items-start gap-3 rounded-lg border border-surface-2 bg-surface p-3 hover:border-brand hover:shadow-xs transition-all group"
-            >
-              <div className="rounded-md bg-gold-soft/50 p-2 text-gold">
-                <Fi name="search" className="size-4" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-xs font-semibold text-ink group-hover:text-brand flex items-center gap-1">
-                  Recruiter Talent Search
-                  <span className="text-[10px] text-ink-3">↗</span>
-                </span>
-                <p className="text-[11px] text-ink-3 line-clamp-2 mt-0.5">
-                  View how external recruiters discover and shortlist candidate profiles.
-                </p>
-              </div>
-            </Link>
+            {(role === "admin" || role === "recruiter") && (
+              <Link
+                href={`/${role}/talent-search`}
+                className="flex items-start gap-3 rounded-lg border border-surface-2 bg-surface p-3 hover:border-brand hover:shadow-xs transition-all group"
+              >
+                <div className="rounded-md bg-gold-soft/50 p-2 text-gold">
+                  <Fi name="search" className="size-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs font-semibold text-ink group-hover:text-brand flex items-center gap-1">
+                    Recruiter Talent Search
+                    <span className="text-[10px] text-ink-3">↗</span>
+                  </span>
+                  <p className="text-[11px] text-ink-3 line-clamp-2 mt-0.5">
+                    View how external recruiters discover and shortlist candidate profiles.
+                  </p>
+                </div>
+              </Link>
+            )}
 
             {/* 4. Campus Recruitment Drives */}
-            <Link
-              href="/placement/drives"
-              className="flex items-start gap-3 rounded-lg border border-surface-2 bg-surface p-3 hover:border-brand hover:shadow-xs transition-all group"
-            >
-              <div className="rounded-md bg-sky-50 dark:bg-sky-950/50 p-2 text-sky-600">
-                <Fi name="calendar" className="size-4" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-xs font-semibold text-ink group-hover:text-brand flex items-center gap-1">
-                  Placement Drives
-                  <span className="text-[10px] text-ink-3">↗</span>
-                </span>
-                <p className="text-[11px] text-ink-3 line-clamp-2 mt-0.5">
-                  Schedule campus drives, criteria rules, and registration windows.
-                </p>
-              </div>
-            </Link>
+            {(role === "placement" || role === "admin") && (
+              <Link
+                href={`/${role}/drives`}
+                className="flex items-start gap-3 rounded-lg border border-surface-2 bg-surface p-3 hover:border-brand hover:shadow-xs transition-all group"
+              >
+                <div className="rounded-md bg-sky-50 dark:bg-sky-950/50 p-2 text-sky-600">
+                  <Fi name="calendar" className="size-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs font-semibold text-ink group-hover:text-brand flex items-center gap-1">
+                    Placement Drives
+                    <span className="text-[10px] text-ink-3">↗</span>
+                  </span>
+                  <p className="text-[11px] text-ink-3 line-clamp-2 mt-0.5">
+                    Schedule campus drives, criteria rules, and registration windows.
+                  </p>
+                </div>
+              </Link>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-ink-3">
             <span className="font-semibold text-ink">Additional Linked Pages:</span>
-            <Link href={`/${role}/curriculum`} className="hover:text-brand underline decoration-dotted">
-              Curriculum Studio (Electives)
-            </Link>
-            <span>·</span>
-            <Link href={`/${role}/early-warning`} className="hover:text-brand underline decoration-dotted">
-              Early Warning Alerts
-            </Link>
-            <span>·</span>
-            <Link href="/institution/bi-analytics" className="hover:text-brand underline decoration-dotted">
-              Institutional BI
-            </Link>
-            <span>·</span>
-            <Link href="/institution/aicte-compliance" className="hover:text-brand underline decoration-dotted">
-              AICTE Compliance
-            </Link>
-            <span>·</span>
-            <Link href="/recruiter/recruiter-interviews" className="hover:text-brand underline decoration-dotted">
-              Recruiter Panels
-            </Link>
+            {role !== "placement" && (
+              <>
+                <Link href={`/${role}/curriculum`} className="hover:text-brand underline decoration-dotted">
+                  Curriculum Studio (Electives)
+                </Link>
+                <span>·</span>
+                <Link href={`/${role}/early-warning`} className="hover:text-brand underline decoration-dotted">
+                  Early Warning Alerts
+                </Link>
+              </>
+            )}
+            {(role === "institution" || role === "admin") && (
+              <>
+                <span>·</span>
+                <Link href={`/${role}/bi-analytics`} className="hover:text-brand underline decoration-dotted">
+                  Institutional BI
+                </Link>
+                <span>·</span>
+                <Link href={`/${role}/aicte-compliance`} className="hover:text-brand underline decoration-dotted">
+                  AICTE Compliance
+                </Link>
+              </>
+            )}
+            {(role === "admin" || role === "recruiter") && (
+              <>
+                <span>·</span>
+                <Link href={`/${role}/recruiter-interviews`} className="hover:text-brand underline decoration-dotted">
+                  Recruiter Panels
+                </Link>
+              </>
+            )}
           </div>
         </div>
       )}
 
       {/* HOD / Department Context Filter Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-1 rounded-xl p-3.5 border border-surface-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-2 rounded-xl p-3.5 border border-surface-2">
         <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full sm:w-auto">
           <span className="text-xs font-semibold text-ink-3 uppercase tracking-wider shrink-0">Department Scope:</span>
           {isHod ? (
@@ -724,7 +742,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                 {data.recruiterDrives.slice(0, 4).map((drv) => (
                   <div
                     key={drv.driveId}
-                    className="flex items-center justify-between rounded-lg border border-surface-2 p-3 hover:bg-surface-1 transition-colors"
+                    className="flex items-center justify-between rounded-lg border border-surface-2 p-3 hover:bg-surface-2 transition-colors"
                   >
                     <div>
                       <div className="flex items-center gap-2">
@@ -790,7 +808,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                 </thead>
                 <tbody className="divide-y divide-surface-2">
                   {filteredDepts.map((d) => (
-                    <tr key={d.code} className="hover:bg-surface-1 transition-colors">
+                    <tr key={d.code} className="hover:bg-surface-2 transition-colors">
                       <td className="py-3.5 px-4 font-semibold text-ink">
                         <div>{d.department}</div>
                         <span className="font-mono text-[10px] text-ink-3 uppercase">{d.code}</span>
@@ -882,7 +900,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                   {data.recruiterDrives.map((drv) => {
                     const convPct = drv.registeredCount > 0 ? ((drv.offersCount / drv.registeredCount) * 100).toFixed(1) : "0.0";
                     return (
-                      <tr key={drv.driveId} className="hover:bg-surface-1 transition-colors">
+                      <tr key={drv.driveId} className="hover:bg-surface-2 transition-colors">
                         <td className="py-3.5 px-4 font-semibold text-ink">{drv.company}</td>
                         <td className="py-3.5 px-3 text-ink-2">{drv.role}</td>
                         <td className="py-3.5 px-3">
@@ -921,7 +939,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
       {/* TAB 4: READINESS & SKILL GAPS */}
       {activeTab === "gaps" && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between bg-surface-1 p-3 rounded-lg border border-surface-2">
+          <div className="flex items-center justify-between bg-surface-2 p-3 rounded-lg border border-surface-2">
             <span className="text-xs text-ink-3">
               Identified critical gaps across departments. Click &quot;Launch Bridge Course&quot; to push interventions directly into Department Skills.
             </span>
@@ -1032,7 +1050,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                 </thead>
                 <tbody className="divide-y divide-surface-2">
                   {filteredStudents.map((st) => (
-                    <tr key={st.roll} className="hover:bg-surface-1 transition-colors">
+                    <tr key={st.roll} className="hover:bg-surface-2 transition-colors">
                       <td className="py-3.5 px-4 font-semibold text-ink">
                         <div>{st.name}</div>
                         <span className="font-mono text-[10px] text-ink-3">{st.roll}</span>

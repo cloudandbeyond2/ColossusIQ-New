@@ -2509,7 +2509,7 @@ async function dispatchStudents(
       }
     }
     const data = (body as { data?: any })?.data || body;
-    const updated = await updateStudent(id, data);
+    const updated = await updateStudent(id, data, collegeId);
     if (!updated) return notFound();
     await audit(session.name, `Updated student ${updated.name}`, updated.roll, {
       collegeId: collegeId ?? undefined,
@@ -2522,7 +2522,7 @@ async function dispatchStudents(
   if (method === "DELETE" && segs.length === 2) {
     const id = segs[1];
     if (!id) return notFound();
-    const deleted = await deleteStudent(id);
+    const deleted = await deleteStudent(id, collegeId);
     if (!deleted) return notFound();
     await audit(session.name, `Deleted student ${id}`, "Student Directory", {
       collegeId: collegeId ?? undefined,

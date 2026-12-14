@@ -45,13 +45,17 @@ const ok = (body: unknown, status = 200): MockResult => ({ status, body });
 const err = (status: number, code: string, message: string, fields?: Record<string, string>): MockResult => ({ status, body: { error: { code, message, ...(fields ? { fields } : {}) } } });
 const issues = (e: { issues: Array<{ path: PropertyKey[]; message: string }> }) => Object.fromEntries(e.issues.map((i) => [String(i.path[0] ?? "_"), i.message]));
 /** The student never needs the receipt image id back; the Super Admin reads the image through billing/payments/:id/proof. */
-const forStudent = (p: FeePayment): FeePayment => ({ ...p, proofMediaId: "" });
+const forStudent = (p: FeePayment, collegeName?: string): FeePayment => ({ ...p, proofMediaId: "", ...(collegeName ? { collegeName } : {}) });
 const NEEDS_CONTACT = new Set(["payu"]);
 
 async function myFees(s: SessionPayload): Promise<MyFees> {
-  const { settings, configured } = await billingSettings();
+  const [{ settings, configured }, colleges] = await Promise.all([billingSettings(), collegeIndex()]);
   const due = configured ? await ensureDue(s, settings) : { amount: 0, status: "Waived" as const };
-  const payments = (await (await billingStore()).listPayments({ userSub: s.sub })).map(forStudent);
+  const rawPayments = await (await billingStore()).listPayments({ userSub: s.sub });
+  const payments = rawPayments.map((p) => {
+    const col = colleges.get(p.college);
+    return forStudent(p, p.collegeName || (col?.name ? String(col.name) : undefined));
+  });
   const gateways = configured && due.status === "Due" ? (await enabledGateways()).map((g) => ({ id: g.id, name: GATEWAY_NAMES[g.id], needsContact: NEEDS_CONTACT.has(g.id) })) : [];
   return MyFees.parse({
     academicYear: settings.academicYear,

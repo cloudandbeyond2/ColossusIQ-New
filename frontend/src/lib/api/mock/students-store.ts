@@ -521,12 +521,16 @@ export async function importStudents(
 
 export async function updateStudent(
   id: string,
-  data: Partial<StudentInput>
+  data: Partial<StudentInput>,
+  collegeId?: string | null,
 ): Promise<StudentRecord | null> {
   if (dataBackend() === "postgres") {
     const t = db();
     const student = await t.student.findFirst({
-      where: isUuid(id) ? { OR: [{ id }, { rollNo: id }] } : { rollNo: id },
+      where: {
+        ...(isUuid(id) ? { OR: [{ id }, { rollNo: id }] } : { rollNo: id }),
+        ...(collegeId && collegeId !== "all" ? { college: { publicId: collegeId } } : {}),
+      },
       include: { user: true, college: true, department: true },
     });
     if (!student) return null;
@@ -627,6 +631,7 @@ export async function updateStudent(
   if (index === -1) return null;
 
   const current = studentsStore[index]!;
+  if (collegeId && collegeId !== "all" && current.collegeId !== collegeId) return null;
   const updated: StudentRecord = {
     ...current,
     name: data.name !== undefined ? cleanText(data.name, 100).trim() : current.name,
@@ -645,11 +650,14 @@ export async function updateStudent(
   return { ...updated };
 }
 
-export async function deleteStudent(id: string): Promise<boolean> {
+export async function deleteStudent(id: string, collegeId?: string | null): Promise<boolean> {
   if (dataBackend() === "postgres") {
     const t = db();
     const student = await t.student.findFirst({
-      where: isUuid(id) ? { OR: [{ id }, { rollNo: id }] } : { rollNo: id },
+      where: {
+        ...(isUuid(id) ? { OR: [{ id }, { rollNo: id }] } : { rollNo: id }),
+        ...(collegeId && collegeId !== "all" ? { college: { publicId: collegeId } } : {}),
+      },
     });
     if (!student) return false;
     // In institutional ERPs, students with audit logs (evaluation_overrides is append-only)
@@ -673,6 +681,7 @@ export async function deleteStudent(id: string): Promise<boolean> {
 
   const index = studentsStore.findIndex((s) => s.id === id);
   if (index === -1) return false;
+  if (collegeId && collegeId !== "all" && studentsStore[index]!.collegeId !== collegeId) return false;
   studentsStore.splice(index, 1);
   return true;
 }
