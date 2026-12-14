@@ -385,7 +385,7 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
 
 /** Everything that needs a signed-in user; runs inside the request's data context. */
 async function handleSession(req: NextRequest, method: string, segs: string[], route: string, body: unknown, session: SessionPayload): Promise<NextResponse> {
-  if (session.college !== ALL_COLLEGES && !(await isCollegeActive(session.college))) {
+  if (session.role !== "admin" && session.college !== ALL_COLLEGES && !(await isCollegeActive(session.college))) {
     const res = error(401, "college_suspended", "Access for your college has been suspended by the university.");
     res.cookies.set(SESSION_COOKIE, "", { ...cookieBase, maxAge: 0 });
     return res;

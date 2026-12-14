@@ -20,6 +20,7 @@ import {
   Download,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api/client";
+import { CollegeOptions } from "@/lib/api/schemas";
 import type { Role } from "@/lib/auth/roles";
 import { ConfirmDelete } from "@/components/crud/confirm-delete";
 import { Button, Card, Field, Spinner, inputClass } from "@/components/ui/primitives";
@@ -48,6 +49,7 @@ interface CalEvent {
   capacity?: number;
   registered?: number;
   description?: string;
+  collegeId?: string;
 }
 
 const EventSchema = z.object({
@@ -67,6 +69,7 @@ const EventSchema = z.object({
   capacity: z.number().optional(),
   registered: z.number().optional(),
   description: z.string().optional(),
+  collegeId: z.string().optional(),
 });
 
 const EventListSchema = z.union([
@@ -79,7 +82,7 @@ const EventListSchema = z.union([
 type EventForm = Omit<CalEvent, "id">;
 const EMPTY_FORM: EventForm = {
   title: "", type: "Academic", status: "Upcoming", date: "",
-  endDate: "", time: "", venue: "", organizer: "", capacity: 0, description: "",
+  endDate: "", time: "", venue: "", organizer: "", capacity: 0, description: "", collegeId: "",
 };
 
 /* ── Demo data ───────────────────────────────────────── */
@@ -142,8 +145,13 @@ function regBar(registered: number, capacity: number) {
 
 /* ── Modal ───────────────────────────────────────────── */
 
-function EventModal({ initial, onClose, onSave, saving }: {
-  initial: EventForm; onClose: () => void; onSave: (f: EventForm) => void; saving: boolean;
+function EventModal({ initial, colleges, isAdmin, onClose, onSave, saving }: {
+  initial: EventForm;
+  colleges: Array<{ id: string; name: string }>;
+  isAdmin: boolean;
+  onClose: () => void;
+  onSave: (f: EventForm) => void;
+  saving: boolean;
 }) {
   const [form, setForm] = useState<EventForm>(initial);
   const set = <K extends keyof EventForm>(k: K, v: EventForm[K]) => setForm((p) => ({ ...p, [k]: v }));
@@ -161,6 +169,16 @@ function EventModal({ initial, onClose, onSave, saving }: {
               <input id="event-title" className={inputClass} value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="Annual Tech Symposium" />
             </Field>
           </div>
+          {isAdmin && colleges.length > 0 && (
+            <div className="sm:col-span-2">
+              <Field label="College / Scope" htmlFor="event-college">
+                <select id="event-college" className={inputClass} value={form.collegeId ?? ""} onChange={(e) => set("collegeId", e.target.value)}>
+                  <option value="">All Colleges (University-wide)</option>
+                  {colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </Field>
+            </div>
+          )}
           <Field label="Type" htmlFor="event-type">
             <select id="event-type" className={inputClass} value={form.type} onChange={(e) => set("type", e.target.value as EventType)}>
               {EVENT_TYPES.map((t) => <option key={t}>{t}</option>)}
@@ -223,6 +241,15 @@ export function EventsModule({ role }: { role: Role }) {
     setToast({ msg, ok });
     setTimeout(() => setToast(null), 3000);
   };
+
+  const isAdmin = role === "admin";
+  const collegeOptions = useQuery({
+    queryKey: ["college-options"],
+    queryFn: () => apiFetch("/api/v1/colleges/options", CollegeOptions),
+    enabled: isAdmin,
+    staleTime: 60_000,
+  });
+  const colleges = collegeOptions.data?.colleges ?? [];
 
   const { data, isPending, isError } = useQuery({
     queryKey: ["events", role],
@@ -450,6 +477,8 @@ export function EventsModule({ role }: { role: Role }) {
       {modal.open && (
         <EventModal
           initial={modal.editing ? { ...modal.editing } : EMPTY_FORM}
+          colleges={colleges}
+          isAdmin={isAdmin}
           onClose={() => setModal({ open: false, editing: null })}
           onSave={(form) => saveMutation.mutate(modal.editing ? { ...form, id: modal.editing.id } : form)}
           saving={saveMutation.isPending}

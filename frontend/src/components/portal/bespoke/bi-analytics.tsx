@@ -335,7 +335,7 @@ export function BiAnalyticsModule({ role: _role }: Props) {
 
       {/* ring meters */}
       {ringKpis.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 p-4 sm:p-6 border border-line/60 rounded-2xl bg-surface-1 shadow-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 p-4 sm:p-6 border border-line/60 rounded-2xl bg-surface shadow-xs">
           {ringKpis.map((k, i) => {
             const raw = Number(String(k.value).replace(/[^0-9.]/g, ""));
             const tones = ["teal", "sky", "gold", "green", "purple", "rose"];

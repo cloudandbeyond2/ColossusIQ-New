@@ -182,7 +182,7 @@ export function AiObservabilityModule({}: { role?: Role | string }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search provider, model, route, or result..."
-              className="w-full rounded-lg border border-line bg-surface-1 py-2 pl-9 pr-3 text-sm text-ink placeholder:text-ink-3 focus:border-brand-500 focus:outline-none"
+              className="w-full rounded-lg border border-line bg-surface-2 py-2 pl-9 pr-3 text-sm text-ink placeholder:text-ink-3 focus:border-brand-500 focus:outline-none"
             />
           </div>
 
@@ -190,7 +190,7 @@ export function AiObservabilityModule({}: { role?: Role | string }) {
             aria-label="Filter by provider"
             value={filterProvider}
             onChange={(e) => setFilterProvider(e.target.value)}
-            className="rounded-lg border border-line bg-surface-1 px-3 py-2 text-sm text-ink focus:border-brand-500 focus:outline-none"
+            className="rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink focus:border-brand-500 focus:outline-none"
           >
             <option value="all">All providers</option>
             {providers.map((p) => (
@@ -204,7 +204,7 @@ export function AiObservabilityModule({}: { role?: Role | string }) {
             aria-label="Filter by model"
             value={filterModel}
             onChange={(e) => setFilterModel(e.target.value)}
-            className="rounded-lg border border-line bg-surface-1 px-3 py-2 text-sm text-ink focus:border-brand-500 focus:outline-none"
+            className="rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink focus:border-brand-500 focus:outline-none"
           >
             <option value="all">All models</option>
             {models.map((m) => (
@@ -218,7 +218,7 @@ export function AiObservabilityModule({}: { role?: Role | string }) {
             aria-label="Filter by result"
             value={filterResult}
             onChange={(e) => setFilterResult(e.target.value)}
-            className="rounded-lg border border-line bg-surface-1 px-3 py-2 text-sm text-ink focus:border-brand-500 focus:outline-none"
+            className="rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink focus:border-brand-500 focus:outline-none"
           >
             <option value="all">All results</option>
             {results.map((res) => (

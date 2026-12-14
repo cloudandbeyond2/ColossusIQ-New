@@ -116,6 +116,8 @@ function FormInner({
   const [values, setValues] = useState<Record<string, RecordValue>>(start);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const isUniversityWideUser = resource.key === "users" && (values.role === "University Super Admin" || values.role === "Recruiter");
+  const needsCollege = pickCollege && !isUniversityWideUser;
   const dirty = JSON.stringify(values) !== JSON.stringify(start);
   const base = `/${role}/${mod.slug}`;
 
@@ -131,7 +133,7 @@ function FormInner({
     mutationFn: (data: Record<string, RecordValue>) =>
       isEdit
         ? apiFetch(`/api/v1/records/${resource.key}/${encodeURIComponent(initial!.id)}`, ResourceRecordSchema, { method: "PUT", body: { data, version: initial!.version } })
-        : apiFetch(`/api/v1/records/${resource.key}`, ResourceRecordSchema, { method: "POST", body: pickCollege ? { data, collegeId } : { data } }),
+        : apiFetch(`/api/v1/records/${resource.key}`, ResourceRecordSchema, { method: "POST", body: needsCollege ? { data, collegeId } : { data } }),
     onSuccess: (rec) => {
       setIsSubmitted(true);
       void qc.invalidateQueries({ queryKey: ["records", resource.key] });
@@ -168,7 +170,7 @@ function FormInner({
       document.getElementById(`f-${Object.keys(next)[0]}`)?.focus();
       return;
     }
-    if (stream) {
+    if (stream && !isUniversityWideUser) {
       const streamErrs = streamRuleErrors(resource, parsed.data as Record<string, RecordValue>, stream);
       if (Object.keys(streamErrs).length) {
         setErrors(streamErrs);
@@ -177,7 +179,7 @@ function FormInner({
         return;
       }
     }
-    if (pickCollege && !collegeId) {
+    if (needsCollege && !collegeId) {
       setErrors({ collegeId: "Choose the college this record belongs to" });
       setFormError("Please choose a college.");
       document.getElementById("f-collegeId")?.focus();
@@ -224,7 +226,7 @@ function FormInner({
             </div>
           ) : null}
 
-          {pickCollege ? (
+          {needsCollege ? (
             <Card className="overflow-hidden border-violet/30">
               <div className="flex items-center gap-3 border-b border-line bg-violet-soft/60 px-5 py-4">
                 <IconChip tone="brand" className="size-9 text-base">
@@ -257,6 +259,10 @@ function FormInner({
                 {errors.collegeId ? <p className="mt-1.5 text-xs text-rose" role="alert">{errors.collegeId}</p> : null}
               </CardBody>
             </Card>
+          ) : pickCollege && isUniversityWideUser ? (
+            <p className="flex items-center gap-2 rounded-2xl border border-violet/20 bg-violet-soft/50 px-4 py-3 text-sm text-ink">
+              <Fi name="school" className="text-violet" /> University-wide role — spans every college automatically.
+            </p>
           ) : initial?.collegeName ? (
             <p className="flex items-center gap-2 rounded-2xl border border-violet/20 bg-violet-soft/50 px-4 py-3 text-sm text-ink">
               <Fi name="school" className="text-violet" /> Belongs to <strong>{String(initial.collegeName)}</strong> — records cannot be moved between colleges.

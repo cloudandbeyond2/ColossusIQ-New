@@ -101,6 +101,14 @@ export const pgAudit: AuditStore = {
   async recent(limit, scope) {
     const college = scope && scope !== "all" ? await collegeByPublic(scope) : undefined;
     const rows = await db().auditLog.findMany({ where: college ? { collegeId: college.id } : {}, orderBy: { at: "desc" }, take: limit });
-    return rows.map((r) => ({ at: r.at.toISOString(), actor: r.actorName, action: r.action, target: r.targetId ?? "", collegeId: scope }));
+    return Promise.all(
+      rows.map(async (r) => ({
+        at: r.at.toISOString(),
+        actor: r.actorName,
+        action: r.action,
+        target: r.targetId ?? "",
+        collegeId: r.collegeId ? await collegePublic(r.collegeId) : undefined,
+      })),
+    );
   },
 };

@@ -70,6 +70,7 @@ export function InstitutionalSetupWizard({ onCompleted }: { onCompleted?: () => 
             accent: selectedColor.accent,
             certHeader: (name.trim() || UNIVERSITY.name).toUpperCase(),
             certAffiliation: `Autonomous Institution · ${name.trim() || UNIVERSITY.name}`,
+            ...(campusName.trim() ? { campusName: campusName.trim() } : {}),
           },
         },
       });

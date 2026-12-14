@@ -26,7 +26,8 @@ export async function requireRole(role: Role): Promise<SessionPayload> {
   if (!session.mfa) redirect("/login/mfa");
   if (session.role !== role) redirect("/forbidden");
   // A college suspended by the university loses access immediately, even with a valid session.
-  if (session.college !== ALL_COLLEGES && !(await withRequestContext({ scope: "all", readOnly: true }, () => isCollegeActive(session.college)))) redirect("/login?reason=suspended");
+  // Super Admin stays allowed so they can inspect or unsuspend Onboarding/Suspended colleges.
+  if (session.role !== "admin" && session.college !== ALL_COLLEGES && !(await withRequestContext({ scope: "all", readOnly: true }, () => isCollegeActive(session.college)))) redirect("/login?reason=suspended");
   // Academic-year fee lock: a student with an unpaid fee only reaches Fees & Payments (and notices); staff of a
   // college the University has not cleared see the "awaiting clearance" page.
   const lock = await feeLock(session);

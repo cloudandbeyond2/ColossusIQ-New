@@ -180,8 +180,10 @@ export async function dispatchRecords(method: string, segs: string[], rawBody: u
       if (!body.success) return err(400, "invalid_body", "Invalid request.");
 
       // Which college does the new record belong to? Never trusted from the client except for the Super Admin.
+      const universityUserRoles = new Set(["University Super Admin", "Recruiter"]);
+      const needsCollege = res.scoped && !(res.key === "users" && universityUserRoles.has(String((body.data.data as Record<string, unknown>).role ?? "")));
       let collegeId: string | null = null;
-      if (res.scoped) {
+      if (needsCollege) {
         if (session.college === ALL_COLLEGES) {
           const target = await getCollege(body.data.collegeId);
           if (!target) return err(422, "validation", "Choose the college this record belongs to.", { collegeId: "Choose a college" });

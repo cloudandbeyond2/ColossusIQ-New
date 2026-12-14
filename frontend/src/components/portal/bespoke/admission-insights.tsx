@@ -91,7 +91,7 @@ function FunnelRow({ stage, count, max, prev, active, onClick }: {
         "w-full text-left p-2 rounded-lg transition-colors",
         active
           ? "bg-brand-50 dark:bg-brand-900/20 ring-1 ring-brand-300 dark:ring-brand-700"
-          : "hover:bg-surface-1",
+          : "hover:bg-surface-2",
       )}
       onClick={onClick}
     >
@@ -283,7 +283,7 @@ export function AdmissionInsightsModule({ role: _role }: { role?: Role }) {
                       <span className="text-ink truncate max-w-[65%]">{name}</span>
                       <span className="text-ink-3 tabular-nums">{count}</span>
                     </div>
-                    <div className="h-1.5 rounded-full bg-surface-1 overflow-hidden">
+                    <div className="h-1.5 rounded-full bg-surface-2 overflow-hidden">
                       <div
                         className="h-full rounded-full bg-brand-500 transition-all duration-500"
                         style={{ width: `${pct}%` }}

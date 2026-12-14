@@ -56,7 +56,7 @@ const ResponseSchema = z.array(RawAuditEntrySchema).transform((rows) =>
       id: `${r.at}-${i}`,
       timestamp: r.at,
       actor: r.actor,
-      tenant: r.collegeId || "University",
+      tenant: !r.collegeId || r.collegeId === "all" ? "University" : r.collegeId,
       action: r.action,
       resource: r.target,
       ...meta,

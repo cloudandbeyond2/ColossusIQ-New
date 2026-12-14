@@ -72,24 +72,26 @@ export function createEvent(item: Partial<CalEvent>, collegeId?: string): CalEve
   };
   eventsList.unshift(newEvent);
 
-  try {
-    const resType = item.type === "Workshop" ? "Workshop"
-      : item.type === "Sports" ? "Sports"
-      : item.type === "Cultural" ? "Cultural"
-      : "Seminar";
-    void getStore().records.create(RESOURCES.events!, {
-      title: newEvent.title,
-      type: resType,
-      date: newEvent.date,
-      startTime: newEvent.time || "09:00",
-      venue: newEvent.venue || "Campus",
-      organiser: newEvent.organizer || "Administration",
-      capacity: newEvent.capacity || 100,
-      registrationOpen: true,
-      status: newEvent.status === "Completed" ? "Completed" : newEvent.status === "Cancelled" ? "Cancelled" : "Published",
-      description: newEvent.description || "",
-    }, collegeId ?? null).catch(() => {});
-  } catch {}
+  if (collegeId) {
+    try {
+      const resType = item.type === "Workshop" ? "Workshop"
+        : item.type === "Sports" ? "Sports"
+        : item.type === "Cultural" ? "Cultural"
+        : "Seminar";
+      void getStore().records.create(RESOURCES.events!, {
+        title: newEvent.title,
+        type: resType,
+        date: newEvent.date,
+        startTime: newEvent.time || "09:00",
+        venue: newEvent.venue || "Campus",
+        organiser: newEvent.organizer || "Administration",
+        capacity: newEvent.capacity || 100,
+        registrationOpen: true,
+        status: newEvent.status === "Completed" ? "Completed" : newEvent.status === "Cancelled" ? "Cancelled" : "Published",
+        description: newEvent.description || "",
+      }, collegeId).catch(() => {});
+    } catch {}
+  }
 
   return newEvent;
 }

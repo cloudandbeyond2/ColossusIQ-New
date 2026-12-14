@@ -56,7 +56,8 @@ export function PlacementBoardModule() {
     retry: false,
   });
   const pathname = usePathname() ?? "";
-  const canOpenDrives = pathname.startsWith("/placement");
+  const isAdminPath = pathname.startsWith("/admin");
+  const canOpenDrives = pathname.startsWith("/placement") || isAdminPath;
 
   const [status, setStatus] = useState<"All" | Readiness["status"]>("All");
   const [dept, setDept] = useState("All");
@@ -212,7 +213,7 @@ export function PlacementBoardModule() {
                 {canOpenDrives ? (
                   <>
                     {" · "}
-                    <Link href="/placement/drives" className="font-medium text-brand hover:underline">
+                    <Link href={isAdminPath ? "/admin/drives" : "/placement/drives"} className="font-medium text-brand hover:underline">
                       Open drive
                     </Link>
                   </>
