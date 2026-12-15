@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, ClipboardList, FileText, Layers, NotebookPen, Bot, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { ConfirmDelete } from "@/components/crud/confirm-delete";
@@ -31,11 +31,11 @@ export function ExamPrepStudioModule() {
   if (q.isError) return <LoadError error={q.error} onRetry={() => void q.refetch()} />;
   const d = q.data;
   return (
-    <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Tile label="Published question sets" value={d.sets.filter((x) => x.status === "Published").length} hint={`${d.sets.reduce((n, x) => n + (x.status === "Published" ? x.questions.length : 0), 0)} questions reaching students`} />
-        <Tile label="Topic notes by faculty" value={d.notes.filter((x) => x.source === "faculty").length} />
-        <Tile label="AI notes to review" value={d.notes.filter((x) => x.source === "ai").length} hint={d.aiAvailable ? "AI drafting is on" : "AI drafting is off: built-in drafts are used"} />
+    <div className="@container space-y-4 [overflow-wrap:anywhere]">
+      <div className="grid gap-3 @2xl:grid-cols-3">
+        <Tile icon={ClipboardList} color="bg-teal-soft text-teal" label="Published sets" value={d.sets.filter((x) => x.status === "Published").length} hint={`Questions available to students · ${d.sets.reduce((n, x) => n + (x.status === "Published" ? x.questions.length : 0), 0)}`} />
+        <Tile icon={BookOpen} color="bg-brand-soft text-brand" label="Faculty notes" hint="Study notes written by faculty" value={d.notes.filter((x) => x.source === "faculty").length} />
+        <Tile icon={Sparkles} color="bg-amber-soft text-amber" label="AI notes to review" value={d.notes.filter((x) => x.source === "ai").length} hint={d.aiAvailable ? "AI drafting is on" : "AI is off. Built-in drafts are available."} />
       </div>
       {!d.canEdit ? <Card className="p-4 text-sm text-ink-2">Switch into a college (and confirm your sign-in code) to add or change content.</Card> : null}
       {message ? (
@@ -43,15 +43,19 @@ export function ExamPrepStudioModule() {
           {message}
         </p>
       ) : null}
-      <div className="flex gap-1 rounded-2xl bg-surface-2 p-1" role="tablist" aria-label="Studio sections">
+      <div className="flex gap-2 border-b border-line @md:gap-5" role="tablist" aria-label="Studio sections">
         {(
           [
             ["sets", "Question sets"],
             ["notes", "Study notes"],
           ] as Array<[Tab, string]>
         ).map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={cn("rounded-xl px-3 py-1.5 text-sm font-medium", tab === id ? "bg-surface text-ink shadow-sm" : "text-ink-3 hover:text-ink")}>
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={cn("flex items-center justify-center gap-1.5 border-b-2 px-1 py-3 text-xs font-semibold transition-colors @md:gap-2 @md:px-3 @md:text-sm", tab === id ? "border-brand text-brand" : "border-transparent text-ink-2 hover:text-brand")}>
+            {id === "sets" ? <Layers size={16} aria-hidden /> : <BookOpen size={16} aria-hidden />}
             {label}
+            <span className={cn("rounded-full px-2 py-0.5 text-xs tabular-nums", tab === id ? "bg-brand-soft" : "bg-surface-2")}>
+              {id === "sets" ? d.sets.length : d.notes.length}
+            </span>
           </button>
         ))}
       </div>
@@ -60,12 +64,21 @@ export function ExamPrepStudioModule() {
   );
 }
 
-function Tile({ label, value, hint }: { label: string; value: number; hint?: string }) {
+function Tile({ icon: Icon, color, label, value, hint }: {
+  icon: typeof BookOpen;
+  color: string;
+  label: string;
+  value: number;
+  hint: string;
+}) {
   return (
-    <Card className="p-4">
-      <p className="text-2xl font-semibold tabular-nums text-ink">{value}</p>
-      <p className="text-sm text-ink-2">{label}</p>
-      {hint ? <p className="text-xs text-ink-3">{hint}</p> : null}
+    <Card className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 p-3 @2xl:grid-cols-[auto_1fr] @2xl:p-4">
+      <span className={cn("row-span-2 grid size-10 place-items-center rounded-xl", color)}>
+        <Icon size={20} aria-hidden />
+      </span>
+      <p className="text-sm font-medium text-ink-2">{label}</p>
+      <p className="row-span-2 text-2xl font-semibold leading-tight tabular-nums text-ink @2xl:row-span-1">{value}</p>
+      <p className="col-start-2 text-xs text-ink-3 @2xl:col-span-2 @2xl:col-start-1 @2xl:mt-1">{hint}</p>
     </Card>
   );
 }
@@ -127,17 +140,18 @@ function SetsPanel({ d, say }: { d: StudioOverview; say: (m: string | null) => v
     <>
     <Card>
       <CardHeader
+        className="flex-wrap items-center border-b border-line p-4 @2xl:px-5"
         title="Question sets"
-        subtitle="Exam-style questions for any syllabus topic, or a new topic your college teaches. Published questions appear in drills and mocks."
+        subtitle="Choose a syllabus topic or add your own. Published sets appear in drills and mock exams."
         action={
           d.canEdit ? (
-            <Button size="sm" onClick={() => setDraft({ id: null, title: "", topicId: "", newTopic: "", examIds: [], section: "", status: "Published", questions: [blankQ()] })}>
+            <Button className="shrink-0" onClick={() => setDraft({ id: null, title: "", topicId: "", newTopic: "", examIds: [], section: "", status: "Published", questions: [blankQ()] })}>
               <Plus className="h-4 w-4" aria-hidden="true" /> New set
             </Button>
           ) : null
         }
       />
-      <CardBody className="p-0">
+      <CardBody className="p-0!">
         {!d.sets.length ? (
           <div className="p-6">
             <EmptyState title="No question sets yet" body="Add previous-year-style questions for an exam, or a set for a topic your students find hard." />
@@ -145,26 +159,32 @@ function SetsPanel({ d, say }: { d: StudioOverview; say: (m: string | null) => v
         ) : (
           <ul className="divide-y divide-line">
             {d.sets.map((x) => (
-              <li key={x.id} className="grid gap-2 p-4 sm:grid-cols-[1fr_auto]">
-                <div className="min-w-0 space-y-1">
-                  <p className="font-medium text-ink">{x.title}</p>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
-                    <Badge tone={x.status === "Published" ? "teal" : "neutral"}>{x.status}</Badge>
-                    <Badge tone="brand">{x.topicTitle}</Badge>
-                    <span>{x.questions.length} questions</span>
-                    {x.examIds.map((e) => (
-                      <Badge key={e}>{examName(e)}</Badge>
-                    ))}
-                    {x.section ? <span>· {x.section}</span> : null}
-                    <span>· by {x.author}</span>
+              <li key={x.id} className="grid items-center gap-3 p-4 transition-colors hover:bg-surface-2/40 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:px-5">
+                <div className="flex min-w-0 gap-3">
+                  <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand @md:grid">
+                    <FileText size={19} aria-hidden />
+                  </span>
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-ink">{x.title}</p>
+                      <Badge tone={x.status === "Published" ? "teal" : "amber"}>{x.status}</Badge>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
+                      <span>{x.topicTitle}</span>
+                      {x.section ? <span>· {x.section}</span> : null}
+                      {x.examIds.map((e) => (
+                        <Badge key={e} tone="brand" className="max-w-full whitespace-normal">{examName(e)}</Badge>
+                      ))}
+                    </div>
+                    <p className="text-xs text-ink-3">{x.questions.length} {x.questions.length === 1 ? "question" : "questions"} · By {x.author}</p>
                   </div>
                 </div>
                 {d.canEdit ? (
-                  <div className="flex items-start gap-1">
-                    <Button size="sm" variant="ghost" aria-label={`Edit ${x.title}`} onClick={() => setDraft({ id: x.id, title: x.title, topicId: x.topicId, newTopic: x.topicId.startsWith("c-") ? x.topicTitle : "", examIds: x.examIds, section: x.section, status: x.status, questions: x.questions.map((q) => ({ prompt: q.prompt, options: [...q.options] as Q["options"], answer: q.answer, explanation: q.explanation })) })}>
-                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                  <div className="flex justify-end gap-2">
+                    <Button size="sm" variant="secondary" aria-label={`Edit ${x.title}`} onClick={() => setDraft({ id: x.id, title: x.title, topicId: x.topicId, newTopic: x.topicId.startsWith("c-") ? x.topicTitle : "", examIds: x.examIds, section: x.section, status: x.status, questions: x.questions.map((q) => ({ prompt: q.prompt, options: [...q.options] as Q["options"], answer: q.answer, explanation: q.explanation })) })}>
+                      <Pencil className="h-4 w-4" aria-hidden="true" /> Edit
                     </Button>
-                    <Button size="sm" variant="ghost" aria-label={`Delete ${x.title}`} onClick={() => setDeleteTarget({ id: x.id, title: x.title })}>
+                    <Button size="sm" variant="secondary" className="hover:bg-rose-soft" aria-label={`Delete ${x.title}`} onClick={() => setDeleteTarget({ id: x.id, title: x.title })}>
                       <Trash2 className="h-4 w-4 text-rose" aria-hidden="true" />
                     </Button>
                   </div>
@@ -325,7 +345,7 @@ function SetEditor({ d, draft, setDraft, errors, busy, onSave, onCancel, say }: 
             onSave();
           }}
         >
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 @2xl:grid-cols-2">
             <Field label="Topic *" htmlFor="set-topic" error={errors.topicId} hint="Choose a syllabus topic or add a custom one">
               <TopicSelect d={d} id="set-topic" value={draft.topicId} onChange={handleTopicChange} allowNew />
             </Field>
@@ -401,7 +421,7 @@ function SetEditor({ d, draft, setDraft, errors, busy, onSave, onCancel, say }: 
             </div>
           </fieldset>
 
-          <div className="flex flex-wrap items-end gap-2 rounded-xl bg-surface-2 p-3">
+          <div className="flex flex-wrap items-end gap-3 rounded-xl border border-brand/15 bg-brand-soft/40 p-4">
             <Field label="How many to draft" htmlFor="gen-count">
               <input id="gen-count" type="number" min={3} max={20} className={cn(inputClass, "w-24")} value={count} onChange={(e) => setCount(Math.max(3, Math.min(20, Number(e.target.value) || 10)))} />
             </Field>
@@ -414,7 +434,7 @@ function SetEditor({ d, draft, setDraft, errors, busy, onSave, onCancel, say }: 
           {errors.questions ? <p className="text-sm text-rose">{errors.questions}</p> : null}
           <ol className="space-y-3">
             {draft.questions.map((q, i) => (
-              <li key={i} className="rounded-xl border border-line p-4">
+              <li key={i} className="rounded-xl border border-line bg-surface-2/40 p-4">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-sm font-medium text-ink">Question {i + 1}</span>
                   <Button type="button" size="sm" variant="ghost" aria-label={`Remove question ${i + 1}`} onClick={() => set("questions", draft.questions.filter((_, j) => j !== i))} disabled={draft.questions.length === 1}>
@@ -422,9 +442,9 @@ function SetEditor({ d, draft, setDraft, errors, busy, onSave, onCancel, say }: 
                   </Button>
                 </div>
                 <textarea aria-label={`Question ${i + 1}`} className={cn(inputClass, "min-h-16")} maxLength={600} value={q.prompt} onChange={(e) => setQ(i, { ...q, prompt: e.target.value })} placeholder="Question text" />
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <div className="mt-3 grid gap-3 @2xl:grid-cols-2">
                   {q.options.map((o, k) => (
-                    <label key={k} className="flex items-center gap-2">
+                    <label key={k} className="flex min-w-0 items-center gap-2 rounded-lg has-checked:ring-2 has-checked:ring-teal/40">
                       <input type="radio" name={`ans-${i}`} checked={q.answer === k} onChange={() => setQ(i, { ...q, answer: k })} aria-label={`Option ${LETTERS[k]} is correct for question ${i + 1}`} />
                       <span className="w-4 text-xs font-semibold text-ink-3">{LETTERS[k]}</span>
                       <input
@@ -450,10 +470,10 @@ function SetEditor({ d, draft, setDraft, errors, busy, onSave, onCancel, say }: 
           </Button>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-            <label className="flex items-center gap-2 text-sm text-ink">
-              <input type="checkbox" checked={draft.status === "Published"} onChange={(e) => set("status", e.target.checked ? "Published" : "Draft")} /> Publish to students
+            <label className="flex items-center gap-2 rounded-lg bg-brand-soft px-3 py-2 text-sm font-medium text-brand">
+              <input type="checkbox" className="size-4 accent-brand" checked={draft.status === "Published"} onChange={(e) => set("status", e.target.checked ? "Published" : "Draft")} /> Publish to students
             </label>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button type="button" variant="secondary" onClick={onCancel}>
                 Cancel
               </Button>
@@ -543,13 +563,13 @@ function NotesPanel({ d, say }: { d: StudioOverview; say: (m: string | null) => 
         <CardHeader title={`Study notes: ${d.topics.find((t) => t.id === draft.topicId)?.title ?? draft.topicId}`} subtitle="Plain text. One item per line in the lists. Saving replaces any earlier notes for this topic." />
         <CardBody>
           <form
-            className="grid gap-4 md:grid-cols-2"
+            className="grid gap-4 @2xl:grid-cols-2"
             onSubmit={(e) => {
               e.preventDefault();
               save.mutate(draft);
             }}
           >
-            <div className="md:col-span-2">
+            <div className="@2xl:col-span-2">
               <Field label={`Overview (${draft.summary.length}/1200)`} htmlFor="n-summary" error={errors.summary}>
                 <textarea id="n-summary" className={cn(inputClass, "min-h-20")} maxLength={1200} value={draft.summary} onChange={(e) => f("summary", e.target.value)} required />
               </Field>
@@ -564,11 +584,11 @@ function NotesPanel({ d, say }: { d: StudioOverview; say: (m: string | null) => 
             </Field>
             {area("mistakes", "Common mistakes", "One per line")}
             {area("tips", "Exam tips", "One per line")}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 md:col-span-2">
-              <label className="flex items-center gap-2 text-sm text-ink">
-                <input type="checkbox" checked={draft.status === "Published"} onChange={(e) => f("status", e.target.checked ? "Published" : "Draft")} /> Publish to students
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 @2xl:col-span-2">
+              <label className="flex items-center gap-2 rounded-lg bg-brand-soft px-3 py-2 text-sm font-medium text-brand">
+                <input type="checkbox" className="size-4 accent-brand" checked={draft.status === "Published"} onChange={(e) => f("status", e.target.checked ? "Published" : "Draft")} /> Publish to students
               </label>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="secondary" onClick={() => setDraft(null)}>
                   Cancel
                 </Button>
@@ -587,8 +607,8 @@ function NotesPanel({ d, say }: { d: StudioOverview; say: (m: string | null) => 
     <div className="space-y-4">
       {d.canEdit ? <NewNote d={d} busy={gen.isPending} onStart={startFrom} /> : null}
       <Card>
-        <CardHeader title="Notes in your college" subtitle="Faculty notes replace the built-in or AI notes for their topic. AI notes were written when a student first opened a topic; review and approve them here." />
-        <CardBody className="p-0">
+        <CardHeader className="border-b border-line p-4 @2xl:px-5" title="College study notes" subtitle="Faculty notes replace built-in or AI notes for the same topic. Review AI notes before approving them." />
+        <CardBody className="p-0!">
           {!d.notes.length ? (
             <div className="p-6">
               <EmptyState title="No notes yet" body="Students see built-in notes until you or the AI add notes for a topic." />
@@ -596,29 +616,29 @@ function NotesPanel({ d, say }: { d: StudioOverview; say: (m: string | null) => 
           ) : (
             <ul className="divide-y divide-line">
               {d.notes.map((n) => (
-                <li key={n.id} className="grid gap-2 p-4 sm:grid-cols-[1fr_auto]">
+                <li key={n.id} className="grid items-center gap-3 p-4 transition-colors hover:bg-surface-2/40 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:px-5">
                   <div className="min-w-0">
-                    <p className="font-medium text-ink">{n.topicTitle}</p>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-3">
+                    <p className="flex items-start gap-2 font-semibold text-ink"><NotebookPen size={18} aria-hidden className="mt-0.5 shrink-0 text-brand" />{n.topicTitle}</p>
+                    <div className="my-2 flex flex-wrap items-center gap-2 text-xs text-ink-3">
                       {n.source === "ai" ? (
                         <Badge tone="amber">
-                          <Bot className="h-3.5 w-3.5" aria-hidden="true" /> AI, not yet reviewed
+                          <Bot className="h-3.5 w-3.5" aria-hidden="true" /> AI draft for review
                         </Badge>
                       ) : (
                         <Badge tone="teal">Faculty</Badge>
                       )}
                       <Badge tone={n.status === "Published" ? "teal" : "neutral"}>{n.status}</Badge>
-                      <span>{n.keyPoints.length} key points</span>
-                      {n.source === "faculty" ? <span>· by {n.author}</span> : null}
+                      <span>{n.keyPoints.length} {n.keyPoints.length === 1 ? "key point" : "key points"}</span>
+                      {n.source === "faculty" ? <span>By {n.author}</span> : null}
                     </div>
                     <p className="mt-1 line-clamp-2 text-sm text-ink-2">{n.summary}</p>
                   </div>
                   {d.canEdit ? (
-                    <div className="flex items-start gap-1">
-                      <Button size="sm" variant={n.source === "ai" ? "primary" : "ghost"} onClick={() => setDraft(toDraft(n.topicId, n, n.status))}>
+                    <div className="flex justify-end gap-2">
+                      <Button size="sm" variant={n.source === "ai" ? "primary" : "secondary"} onClick={() => setDraft(toDraft(n.topicId, n, n.status))}>
                         {n.source === "ai" ? "Review" : <Pencil className="h-4 w-4" aria-label={`Edit notes for ${n.topicTitle}`} />}
                       </Button>
-                      <Button size="sm" variant="ghost" aria-label={`Delete notes for ${n.topicTitle}`} onClick={() => setDeleteTarget({ id: n.id, title: n.topicTitle })}>
+                      <Button size="sm" variant="secondary" className="hover:bg-rose-soft" aria-label={`Delete notes for ${n.topicTitle}`} onClick={() => setDeleteTarget({ id: n.id, title: n.topicTitle })}>
                         <Trash2 className="h-4 w-4 text-rose" aria-hidden="true" />
                       </Button>
                     </div>
@@ -650,8 +670,8 @@ function NewNote({ d, busy, onStart }: { d: StudioOverview; busy: boolean; onSta
   const [topic, setTopic] = useState("");
   const selectedTopic = d.topics.find((t) => t.id === topic);
   return (
-    <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
-      <div className="min-w-[240px] flex-1">
+    <Card className="flex flex-col gap-3 border-brand/20 bg-brand-soft/30 p-4 @2xl:flex-row @2xl:items-end">
+      <div className="min-w-0 flex-1">
         <Field label="Write notes for a topic" htmlFor="note-topic">
           <TopicSelect d={d} id="note-topic" value={topic} onChange={setTopic} allowNew={false} />
         </Field>

@@ -19,6 +19,7 @@ const compactHeaders: Record<string, { icon?: string; description?: string }> = 
 };
 
 const institutionHeaders: typeof compactHeaders = {
+  "exam-prep-studio": { icon: "magic-wand" },
   admissions: { icon: "graduation-cap", description: "Track applications from enquiry to enrolment and review each applicant’s progress." },
   users: { icon: "users-alt", description: "Manage accounts, roles and sign-in access for your college." },
   staff: { icon: "id-badge", description: "Find staff by name, employee ID or department and review their employment status." },
