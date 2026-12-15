@@ -1,13 +1,13 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { ConfirmDelete } from "@/components/crud/confirm-delete";
 import { Fi } from "@/components/ui/icon";
 import { LoadError } from "@/components/ui/load-error";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Field, inputClass, Skeleton, Spinner } from "@/components/ui/primitives";
-import { Segmented, Tabs } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/tabs";
 import { ApiError, apiFetch } from "@/lib/api/client";
 import { AUDIENCE_LABEL, NOTICE_CATEGORIES, NoticeBoard, type NoticeBody, type NoticeView } from "@/lib/api/notice-schemas";
 import { cn } from "@/lib/utils";
@@ -88,21 +88,35 @@ export function NoticeBoardModule() {
   if (q.isError) return <LoadError error={q.error} onRetry={() => void q.refetch()} />;
   const d = q.data;
   const sent = d.notices.filter((n) => n.mine);
-  const tabs: Array<{ id: Tab; label: string; count?: number; icon: React.ReactNode }> = [{ id: "inbox", label: "Notices", count: d.unread, icon: <Fi name="inbox" /> }];
-  if (d.compose) tabs.push({ id: "compose", label: "New notice", icon: <Fi name="megaphone" /> }, { id: "sent", label: "Sent by me", count: sent.length || undefined, icon: <Fi name="paper-plane" /> });
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs label="Notice board" tabs={tabs} value={tab} onChange={setTab} />
-        {d.pendingAck ? (
-          <button type="button" onClick={() => setTab("inbox")} className="inline-flex items-center gap-2 rounded-xl bg-rose-soft px-3 py-2 text-sm font-medium text-rose">
-            <Fi name="exclamation" /> {d.pendingAck} notice{d.pendingAck === 1 ? "" : "s"} need your acknowledgement
-          </button>
-        ) : null}
-      </div>
-      {tab === "inbox" ? <Inbox notices={d.notices} /> : null}
-      {tab === "compose" && d.compose ? <Composer compose={d.compose} onDone={() => setTab("sent")} /> : null}
-      {tab === "sent" ? <Sent notices={sent} /> : null}
+    <div className="@container space-y-4">
+      {d.compose && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <nav aria-label="Notice board" className="flex items-center gap-1 rounded-xl border border-line bg-surface p-1">
+            {([
+              ["inbox", "Inbox", "inbox", d.unread],
+              ["sent", "Sent by me", "paper-plane", sent.length],
+            ] as const).map(([key, label, icon, count]) => (
+              <button type="button" key={key} aria-pressed={tab === key} onClick={() => setTab(key)}
+                className={cn("inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  tab === key ? "bg-brand-soft text-brand" : "text-ink-2 hover:bg-surface-2")}>
+                <Fi name={icon} /> {label}
+                {count > 0 && <span className="text-xs tabular-nums">{count}</span>}
+              </button>
+            ))}
+          </nav>
+          {tab !== "compose" && (
+            <Button onClick={() => setTab("compose")} className="w-full @sm:w-auto">
+              <Fi name="plus" /> New notice
+            </Button>
+          )}
+        </div>
+      )}
+      {tab === "compose" && d.compose ? (
+        <Composer compose={d.compose} onDone={() => setTab("sent")} />
+      ) : (
+        <Inbox key={tab} sent={tab === "sent"} notices={tab === "sent" ? sent : d.notices} />
+      )}
     </div>
   );
 }
@@ -123,146 +137,122 @@ function useNoticeActions() {
   return { read, remove };
 }
 
-function Inbox({ notices }: { notices: NoticeView[] }) {
+function Inbox({ notices, sent }: { notices: NoticeView[]; sent: boolean }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
+  const [targetId, setTargetId] = useState(() =>
+    sent || typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("id"),
+  );
   const perPage = 5;
-  const [targetId] = useState<string | null>(() => {
-    if (typeof window === "undefined") return null;
-    return new URLSearchParams(window.location.search).get("id");
-  });
+  const [page, setPage] = useState(() =>
+    Math.max(1, Math.floor(notices.findIndex((n) => n.id === targetId) / perPage) + 1),
+  );
+  function resetPage() {
+    setPage(1);
+    setTargetId(null);
+  }
+  function clearFilters() {
+    setSearch("");
+    setCategory("");
+    setFilter("all");
+    resetPage();
+  }
 
   const needle = search.trim().toLowerCase();
-  const list = notices.filter(
-    (n) =>
-      (filter === "all" || (filter === "unread" && !n.read) || (filter === "important" && n.priority !== "Normal") || (filter === "ack" && n.requiresAck && !n.acknowledged && !n.mine)) &&
-      (!category || n.category === category) &&
-      (!needle || `${n.title} ${n.body}`.toLowerCase().includes(needle)),
+  const matches = notices.filter((n) =>
+    (!category || n.category === category) &&
+    (!needle || `${n.title} ${n.body} ${n.authorName}`.toLowerCase().includes(needle)),
   );
-
-  const jumpedTarget = useRef<string | null>(null);
-
-  useEffect(() => {
-    setPage(1);
-  }, [filter, category, search]);
-
-  useEffect(() => {
-    if (targetId && jumpedTarget.current !== targetId) {
-      const idx = list.findIndex((n) => n.id === targetId);
-      if (idx !== -1) {
-        jumpedTarget.current = targetId;
-        setPage(Math.floor(idx / perPage) + 1);
-      }
-    }
-  }, [targetId, list]);
-
+  const filters: { id: Filter; label: string; icon: string; items: NoticeView[] }[] = [
+    { id: "all", label: "All notices", icon: "list", items: matches },
+    { id: "important", label: "Important & urgent", icon: "star", items: matches.filter((n) => n.priority !== "Normal") },
+  ];
+  if (!sent) {
+    filters.splice(1, 0, { id: "unread", label: "Unread", icon: "envelope", items: matches.filter((n) => !n.read) });
+    filters.push({ id: "ack", label: "To acknowledge", icon: "check-circle",
+      items: matches.filter((n) => n.requiresAck && !n.acknowledged && !n.mine) });
+  }
+  const list = filters.find((f) => f.id === filter)?.items ?? matches;
   const totalPages = Math.max(1, Math.ceil(list.length / perPage));
   const safePage = Math.min(page, totalPages);
-  const paginated = list.slice((safePage - 1) * perPage, safePage * perPage);
+  const start = (safePage - 1) * perPage;
+  const active = filter !== "all" || category || search;
+  const paginated = list.slice(start, start + perPage);
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
-      <Card className="h-fit p-3 lg:sticky lg:top-4">
-        <label className="relative block">
-          <span className="sr-only">Search notices</span>
-          <Fi name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
-          <input className={cn(inputClass, "pl-9")} placeholder="Search…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </label>
-        <nav className="mt-3 space-y-0.5 text-sm" aria-label="Filter notices">
-          {(
-            [
-              ["all", "All notices", notices.length],
-              ["unread", "Unread", notices.filter((n) => !n.read).length],
-              ["important", "Important & urgent", notices.filter((n) => n.priority !== "Normal").length],
-              ["ack", "To acknowledge", notices.filter((n) => n.requiresAck && !n.acknowledged && !n.mine).length],
-            ] as Array<[Filter, string, number]>
-          ).map(([id, label, count]) => (
-            <button key={id} type="button" onClick={() => setFilter(id)} className={cn("flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left", filter === id ? "bg-brand-soft font-medium text-brand" : "text-ink-2 hover:bg-surface-2")}>
+    <div className="space-y-4">
+      <Card className="space-y-3 p-3 shadow-none! @xl:p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="relative min-w-0 flex-[3_1_17rem]">
+            <span className="sr-only">Search notices</span>
+            <Fi name="search" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-3" />
+            <input type="search" className={cn(inputClass, "pl-10!")} placeholder="Search notices or authors"
+              value={search} onChange={(e) => { setSearch(e.target.value); resetPage(); }} />
+          </label>
+          <select aria-label="Category" className={cn(inputClass, "min-w-0 flex-[1_1_12rem] cursor-pointer")}
+            value={category} onChange={(e) => { setCategory(e.target.value); resetPage(); }}>
+            <option value="">All categories</option>
+            {NOTICE_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+          </select>
+          {active && <Button size="sm" variant="ghost" onClick={clearFilters} className="text-brand">Clear filters</Button>}
+        </div>
+        <nav aria-label="Filter notices" className="grid grid-cols-2 gap-1.5 @xl:flex @xl:flex-wrap">
+          {filters.map(({ id, label, icon, items }) => (
+            <button key={id} type="button" aria-pressed={filter === id}
+              onClick={() => { setFilter(id); resetPage(); }}
+              className={cn("flex min-w-0 items-center justify-between gap-1 rounded-xl px-2 py-2 text-left text-xs font-medium transition-colors @xl:gap-2 @xl:rounded-full @xl:px-3 @2xl:text-sm",
+                filter === id ? "bg-brand text-white dark:text-slate-950" : "bg-surface-2/70 text-ink-2 hover:bg-brand-soft")}>
+              <Fi name={icon} className="hidden! @xl:inline-flex!" />
               {label}
-              <span className="text-xs text-ink-3">{count}</span>
+              <span className={cn("rounded-full px-1.5 text-xs font-semibold tabular-nums",
+                filter === id ? "bg-white/20" : id === "ack" && items.length ? "bg-rose-soft text-rose" : "bg-surface text-ink-2")}>
+                {items.length}
+              </span>
             </button>
           ))}
         </nav>
-        <p className="mb-1 mt-4 px-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">Category</p>
-        <div className="flex flex-wrap gap-1 px-1">
-          {["", ...NOTICE_CATEGORIES].map((c) => (
-            <button key={c || "all"} type="button" onClick={() => setCategory(c)} className={cn("rounded-full border px-2.5 py-1 text-xs", category === c ? "border-brand bg-brand text-white" : "border-line text-ink-2 hover:border-brand/40")}>
-              {c || "All"}
-            </button>
-          ))}
-        </div>
       </Card>
-      <div className="space-y-3">
-        {paginated.length ? (
-          <>
-            {paginated.map((n) => (
-              <NoticeCard key={n.id} n={n} isTarget={targetId === n.id} />
-            ))}
-            {list.length > perPage && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-3.5 text-xs text-ink-3 shadow-xs">
-                <span>
-                  Showing {(safePage - 1) * perPage + 1} to {Math.min(safePage * perPage, list.length)} of {list.length} notices
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={safePage <= 1}
-                    onClick={() => setPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
-                    className="gap-1 px-2.5 py-1 text-xs"
-                  >
-                    <Fi name="angle-left" /> Prev
-                  </Button>
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((pg) => (
-                    <button
-                      key={pg}
-                      type="button"
-                      onClick={() => setPage(pg)}
-                      className={cn(
-                        "size-7 rounded-lg text-xs font-semibold transition-colors",
-                        safePage === pg ? "bg-brand text-white shadow-xs" : "text-ink-2 hover:bg-surface-2",
-                      )}
-                    >
-                      {pg}
-                    </button>
-                  ))}
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={safePage >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="gap-1 px-2.5 py-1 text-xs"
-                  >
-                    Next <Fi name="angle-right" />
-                  </Button>
-                </div>
-              </div>
-            )}
-          </>
-        ) : (
-          <EmptyState
-            title={notices.length ? "Nothing matches" : "No notices yet"}
-            body={notices.length ? "Try another filter." : "Announcements from your college and the university will appear here."}
-          />
-        )}
-      </div>
+      {paginated.length ? (
+        <section aria-label={sent ? "Sent notices" : "Notices"} className="space-y-3">
+          {paginated.map((n) => <NoticeCard key={n.id} n={n} isTarget={targetId === n.id} />)}
+        </section>
+      ) : (
+        <EmptyState
+          title={active ? "No matching notices" : sent ? "You haven’t posted a notice yet" : "No notices yet"}
+          body={active ? "Try a different search or clear your filters." : sent ? "Your posts will appear here with read and acknowledgement counts." : "Campus announcements will appear here."}
+          action={active ? <Button variant="secondary" onClick={clearFilters}>Clear filters</Button> : undefined}
+        />
+      )}
+      {totalPages > 1 && (
+        <nav aria-label="Notice pages" className="flex flex-wrap items-center justify-between gap-3 text-sm text-ink-2">
+          <span aria-live="polite">{start + 1}–{start + paginated.length} of {list.length} notices</span>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" size="sm" disabled={safePage === 1} onClick={() => setPage(safePage - 1)}>
+              <Fi name="angle-left" /> Previous
+            </Button>
+            <select aria-label="Page" className="rounded-lg border border-line bg-surface p-1.5 text-sm"
+              value={safePage} onChange={(e) => setPage(Number(e.target.value))}>
+              {Array.from({ length: totalPages }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+            </select>
+            <Button variant="secondary" size="sm" disabled={safePage === totalPages} onClick={() => setPage(safePage + 1)}>
+              Next <Fi name="angle-right" />
+            </Button>
+          </div>
+        </nav>
+      )}
     </div>
   );
 }
 
 function NoticeCard({ n, preview = false, isTarget = false }: { n: NoticeView; preview?: boolean; isTarget?: boolean }) {
   const { read, remove } = useNoticeActions();
-  const [open, setOpen] = useState(n.priority !== "Normal" || n.pinned || isTarget);
+  const [open, setOpen] = useState(preview || isTarget || n.pinned || n.priority === "Urgent");
   const [showDelete, setShowDelete] = useState(false);
   const style = PRIORITY_STYLE[n.priority];
   const audience = [AUDIENCE_LABEL[n.audience], n.department, n.year ? `Year ${n.year}` : ""].filter(Boolean).join(" · ");
-  const long = n.body.length > 280;
-  const toggle = () => {
-    setOpen((o) => !o);
-    if (!preview && !n.read) read.mutate({ id: n.id, acknowledge: false });
-  };
+  const long = n.body.length > 240 || n.body.split("\n").length > 4;
+  const toggle = () => setOpen((o) => !o);
 
   useEffect(() => {
     if (isTarget) {
@@ -272,41 +262,53 @@ function NoticeCard({ n, preview = false, isTarget = false }: { n: NoticeView; p
   }, [isTarget, n.id]);
 
   return (
-    <Card id={`notice-card-${n.id}`} className={cn("relative overflow-hidden transition-all", isTarget && "ring-2 ring-brand shadow-lg", !n.read && !preview && !isTarget && "ring-1 ring-brand/30", n.expired && "opacity-70")}>
-      <span className={cn("absolute inset-y-0 left-0 w-1", style.bar)} aria-hidden />
-      <div className="p-4 pl-5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="flex min-w-0 items-start gap-3">
-            <span className={cn("mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl", n.priority === "Urgent" ? "bg-rose-soft text-rose" : n.priority === "Important" ? "bg-amber-soft text-amber" : "bg-brand-soft text-brand")}>
-              <Fi name={getCategoryIcon(n.category, n.title, n.body)} />
-            </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {n.pinned ? <Fi name="thumbtack" className="text-xs text-gold" /> : null}
-                {!n.read && !preview ? <span className="size-2 rounded-full bg-brand" aria-label="Unread" /> : null}
-                <h3 className="font-semibold text-ink">{renderTextWithFlaticons(n.title) || "Notice title"}</h3>
-              </div>
-              <p className="mt-0.5 text-xs text-ink-3">
-                {n.university ? "University" : (ROLE_LABEL[n.authorRole] ?? n.authorRole)} · {n.authorName} · {preview ? "now" : when(n.createdAt)} · {audience}
-              </p>
+    <Card id={`notice-card-${n.id}`} className={cn(
+      "relative scroll-mt-24 overflow-hidden shadow-none! transition-colors [overflow-wrap:anywhere]",
+      isTarget && "ring-2 ring-brand",
+      n.pinned && "border-gold/50!",
+      !n.read && !preview && !n.pinned && "border-brand/30!",
+    )}>
+      {n.priority !== "Normal" && <span className={cn("absolute inset-y-0 left-0 w-1", style.bar)} aria-hidden />}
+      <div className="p-4 @xl:p-5">
+        <div className="flex items-start gap-3">
+          <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl text-lg",
+            n.priority === "Urgent" ? "bg-rose-soft text-rose" : n.priority === "Important" ? "bg-amber-soft text-amber" :
+            n.category === "Event" ? "bg-violet-soft text-violet" : n.category === "Placement" ? "bg-teal-soft text-teal" : "bg-brand-soft text-brand")}>
+            <Fi name={getCategoryIcon(n.category, n.title, n.body)} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+              <span className="font-semibold text-ink-2">{n.category}</span>
+              {n.pinned && <Badge tone="gold"><Fi name="thumbtack" /> Pinned</Badge>}
+              {n.priority !== "Normal" && <Badge tone={style.tone}>{n.priority}</Badge>}
+              {n.expired && <Badge tone="neutral">Expired</Badge>}
+              {!n.read && !preview && <span className="inline-flex items-center gap-1.5 font-medium text-brand">
+                <span className="size-1.5 rounded-full bg-brand" /> Unread
+              </span>}
+              <time className="text-ink-3 @lg:ml-auto" dateTime={n.createdAt}>{preview ? "Just now" : when(n.createdAt)}</time>
             </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {n.university ? <Badge tone="gold">University</Badge> : null}
-            {n.priority !== "Normal" ? <Badge tone={style.tone}>{n.priority}</Badge> : null}
-            <Badge tone="neutral">{n.category}</Badge>
-            {n.expired ? <Badge tone="neutral">Expired</Badge> : null}
+            <h3 className="mt-1 text-base font-semibold leading-snug text-ink @xl:text-lg">{renderTextWithFlaticons(n.title) || "Notice title"}</h3>
           </div>
         </div>
-        <div className={cn("mt-3 whitespace-pre-line text-sm leading-relaxed text-ink-2", !open && long && "line-clamp-3")}>{renderTextWithFlaticons(n.body) || "Your notice text appears here."}</div>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-3 text-xs">
+        <div className="@xl:pl-[3.25rem]">
+          <p className="mt-1.5 text-xs leading-5 text-ink-2">
+            {[n.authorName, n.university ? "University" : ROLE_LABEL[n.authorRole] ?? n.authorRole, audience].filter(Boolean).join(" · ")}
+          </p>
+          <div className={cn("mt-3 whitespace-pre-line text-sm leading-relaxed text-ink", !open && long && "line-clamp-3")}>
+            {renderTextWithFlaticons(n.body) || "Your notice text appears here."}
+          </div>
+          {read.isError && <p role="alert" className="mt-2 text-sm text-rose">Could not update this notice. Please try again.</p>}
+        </div>
+        {(long || n.linkUrl || n.expiresOn || n.stats || (!preview && (!n.read || n.canDelete || (n.requiresAck && !n.mine)))) && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3">
+          <div className="flex flex-wrap items-center gap-3 text-xs @xl:pl-[3.25rem]">
             {long ? (
-              <button type="button" onClick={toggle} className="font-medium text-brand hover:underline">
+              <button type="button" aria-expanded={open} onClick={toggle} className="font-medium text-brand hover:underline">
                 {open ? "Show less" : "Read more"}
               </button>
-            ) : !n.read && !preview ? (
-              <button type="button" onClick={() => read.mutate({ id: n.id, acknowledge: false })} className="font-medium text-brand hover:underline">
+            ) : null}
+            {!n.read && !preview ? (
+              <button type="button" disabled={read.isPending} onClick={() => read.mutate({ id: n.id, acknowledge: false })} className="font-medium text-brand hover:underline">
                 Mark as read
               </button>
             ) : null}
@@ -323,7 +325,7 @@ function NoticeCard({ n, preview = false, isTarget = false }: { n: NoticeView; p
               </span>
             ) : null}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {n.requiresAck && !n.mine && !preview ? (
               n.acknowledged ? (
                 <Badge tone="teal">
@@ -331,7 +333,7 @@ function NoticeCard({ n, preview = false, isTarget = false }: { n: NoticeView; p
                 </Badge>
               ) : (
                 <Button size="sm" onClick={() => read.mutate({ id: n.id, acknowledge: true })} disabled={read.isPending}>
-                  {read.isPending ? <Spinner /> : <Fi name="check" />} I have read this
+                  {read.isPending ? <Spinner /> : <Fi name="check" />} Acknowledge
                 </Button>
               )
             ) : null}
@@ -342,7 +344,7 @@ function NoticeCard({ n, preview = false, isTarget = false }: { n: NoticeView; p
                   variant="ghost"
                   onClick={() => setShowDelete(true)}
                   disabled={remove.isPending}
-                  aria-label="Remove notice"
+                  aria-label={`Remove notice: ${n.title}`} title="Remove notice"
                 >
                   <Fi name="trash" />
                 </Button>
@@ -367,6 +369,7 @@ function NoticeCard({ n, preview = false, isTarget = false }: { n: NoticeView; p
             ) : null}
           </div>
         </div>
+        )}
       </div>
     </Card>
   );
@@ -394,12 +397,12 @@ function Composer({ compose, onDone }: { compose: NonNullable<NoticeBoard["compo
   const preview = useMemo<NoticeView>(() => ({ ...b, id: "preview", authorName: "You", authorRole: "", createdAt: new Date().toISOString(), university: compose.reach !== "This college", read: true, acknowledged: false, mine: true, canDelete: false, expired: false, stats: null }), [b, compose.reach]);
   const students = b.audience !== "staff";
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,460px)]">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-5 @min-[62rem]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
       <Card>
-        <CardHeader title="New notice" subtitle={`Goes to: ${compose.reach}`} />
+        <CardHeader title="New notice" subtitle={compose.reach} />
         <CardBody>
           <form
-            className="space-y-4"
+            className="@container/form space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
               setMessage(null);
@@ -409,10 +412,10 @@ function Composer({ compose, onDone }: { compose: NonNullable<NoticeBoard["compo
             <Field label="Title" htmlFor="nb-title" error={errors.title}>
               <input id="nb-title" className={inputClass} maxLength={140} value={b.title} onChange={(e) => set("title", e.target.value)} placeholder="e.g. Internal assessment II timetable" aria-invalid={!!errors.title} />
             </Field>
-            <Field label="Notice" htmlFor="nb-body" error={errors.body} hint={`${b.body.length}/3000 · plain text, line breaks are kept`}>
-              <textarea id="nb-body" className={cn(inputClass, "min-h-40")} maxLength={3000} value={b.body} onChange={(e) => set("body", e.target.value)} placeholder="What do students need to know, by when, and what should they do?" aria-invalid={!!errors.body} />
+            <Field label="Message" htmlFor="nb-body" error={errors.body} hint={`${b.body.length}/3000 · plain text, line breaks are kept`}>
+              <textarea id="nb-body" className={cn(inputClass, "min-h-40")} maxLength={3000} value={b.body} onChange={(e) => set("body", e.target.value)} placeholder="Include key dates and what readers need to do." aria-invalid={!!errors.body} />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 @min-[34rem]/form:grid-cols-2">
               <Field label="Category" htmlFor="nb-cat">
                 <select id="nb-cat" className={inputClass} value={b.category} onChange={(e) => set("category", e.target.value as NoticeBody["category"])}>
                   {NOTICE_CATEGORIES.map((c) => (
@@ -435,12 +438,12 @@ function Composer({ compose, onDone }: { compose: NonNullable<NoticeBoard["compo
               </div>
             </div>
             <div className="space-y-1.5">
-              <p className="text-sm font-medium text-ink">Who should see it</p>
+              <p className="text-sm font-medium text-ink">Audience</p>
               <Segmented label="Audience" value={b.audience} onChange={(v) => setB((x) => ({ ...x, audience: v, ...(v === "staff" ? { department: "", year: 0 } : {}) }))} options={compose.audiences.map((a) => ({ id: a, label: { everyone: "Everyone", students: "Students", staff: "Staff" }[a] }))} />
               {errors.audience ? <p className="text-xs text-rose">{errors.audience}</p> : null}
             </div>
             {students ? (
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 @min-[34rem]/form:grid-cols-2">
                 <Field label="Department" htmlFor="nb-dept" error={errors.department} hint={compose.departments.length ? undefined : "Applies to every department"}>
                   <select id="nb-dept" className={inputClass} value={b.department} onChange={(e) => set("department", e.target.value)} disabled={!compose.departments.length}>
                     <option value="">Every department</option>
@@ -461,15 +464,15 @@ function Composer({ compose, onDone }: { compose: NonNullable<NoticeBoard["compo
                 </Field>
               </div>
             ) : null}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Valid till (optional)" htmlFor="nb-exp" error={errors.expiresOn} hint="Hidden from readers after this date">
+            <div className="grid gap-4 @min-[34rem]/form:grid-cols-2">
+              <Field label="Expiry date (optional)" htmlFor="nb-exp" error={errors.expiresOn} hint="Hidden from readers after this date">
                 <input id="nb-exp" type="date" className={inputClass} value={b.expiresOn ?? ""} onChange={(e) => set("expiresOn", e.target.value || null)} />
               </Field>
-              <Field label="Link (optional)" htmlFor="nb-link" error={errors.linkUrl} hint="An https:// link, e.g. the circular PDF">
+              <Field label="Link (optional)" htmlFor="nb-link" error={errors.linkUrl} hint="Add a circular or supporting document">
                 <input id="nb-link" className={inputClass} value={b.linkUrl} onChange={(e) => set("linkUrl", e.target.value)} placeholder="https://" />
               </Field>
             </div>
-            <div className="flex flex-wrap gap-4 text-sm text-ink-2">
+            <div className="flex flex-wrap gap-4 rounded-xl bg-brand-soft/50 p-4 text-sm text-ink-2">
               <label className="inline-flex items-center gap-2">
                 <input type="checkbox" checked={b.requiresAck} onChange={(e) => set("requiresAck", e.target.checked)} className="size-4 accent-brand" /> Ask readers to acknowledge
               </label>
@@ -490,67 +493,11 @@ function Composer({ compose, onDone }: { compose: NonNullable<NoticeBoard["compo
           </form>
         </CardBody>
       </Card>
-      <div className="space-y-2">
-        <p className="text-sm font-medium text-ink-3">Preview: how readers will see it</p>
+      <div className="@container min-w-0 space-y-3 @min-[62rem]:sticky @min-[62rem]:top-24">
+        <p className="flex items-center gap-2 text-sm font-semibold text-ink"><Fi name="eye" /> Live preview</p>
         <NoticeCard n={preview} preview />
         <p className="text-xs text-ink-3">Unread notices also appear in each reader&apos;s notification bell. Urgent notices are shown first.</p>
       </div>
-    </div>
-  );
-}
-
-function Sent({ notices }: { notices: NoticeView[] }) {
-  const [page, setPage] = useState(1);
-  const perPage = 5;
-  if (!notices.length) return <EmptyState title="You haven't posted a notice yet" body="Notices you post appear here with how many people have read and acknowledged them." />;
-  const totalPages = Math.max(1, Math.ceil(notices.length / perPage));
-  const paginated = notices.slice((page - 1) * perPage, page * perPage);
-
-  return (
-    <div className="space-y-3">
-      {paginated.map((n) => (
-        <NoticeCard key={n.id} n={n} />
-      ))}
-      {notices.length > perPage && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-3.5 text-xs text-ink-3 shadow-xs">
-          <span>
-            Showing {(page - 1) * perPage + 1} to {Math.min(page * perPage, notices.length)} of {notices.length} notices
-          </span>
-          <div className="flex items-center gap-1.5">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="gap-1 px-2.5 py-1 text-xs"
-            >
-              <Fi name="angle-left" /> Prev
-            </Button>
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((pg) => (
-              <button
-                key={pg}
-                type="button"
-                onClick={() => setPage(pg)}
-                className={cn(
-                  "size-7 rounded-lg text-xs font-semibold transition-colors",
-                  page === pg ? "bg-brand text-white shadow-xs" : "text-ink-2 hover:bg-surface-2",
-                )}
-              >
-                {pg}
-              </button>
-            ))}
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="gap-1 px-2.5 py-1 text-xs"
-            >
-              Next <Fi name="angle-right" />
-            </Button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
