@@ -90,122 +90,122 @@ export function StudentFeesModule() {
   };
 
   return (
-    <div className="space-y-5">
-      <Card className="flex flex-wrap items-center gap-x-8 gap-y-3 p-5 text-sm">
-        <div>
-          <p className="text-xs text-ink-3">Academic year</p>
-          <p className="text-lg font-semibold text-ink">{d.academicYear}</p>
-        </div>
-        <div>
-          <p className="text-xs text-ink-3">App fee per student</p>
-          <p className="text-lg font-semibold text-ink">{money(d.fee, d.currency)}</p>
-        </div>
-        <div>
-          <p className="text-xs text-ink-3">Due by</p>
-          <p className="text-lg font-semibold text-ink">{day(d.dueDate)}</p>
-        </div>
-        <div className="flex-1 text-xs text-ink-3">
-          Students see a reminder on every page from {day(d.reminderFrom)}.{d.lockActive ? ` Unpaid student accounts are locked since ${day(d.lockDate)}.` : ` Unpaid accounts lock after ${day(d.lockDate)} if the University has locking on.`}
-        </div>
-      </Card>
-
-      <Card className="space-y-3 p-5">
-        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-          <div className="flex flex-wrap gap-x-8 gap-y-3">
-            <Money label="Collected" value={money(d.summary.collected, d.currency)} tone="text-teal" />
-            <Money label="Still to collect" value={money(d.summary.outstanding, d.currency)} tone={d.summary.outstanding ? "text-rose" : "text-ink"} />
+    <div className="@container space-y-4">
+      <div className="grid gap-4 @4xl:grid-cols-[1.3fr_1fr]">
+        <section className="rounded-2xl bg-brand-gradient p-5 text-white shadow-card">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 font-semibold"><Fi name="wallet" /> Fee collection</h2>
+            <span className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-medium">Academic year {d.academicYear}</span>
+          </div>
+          <div className="my-5 flex flex-wrap justify-between gap-4">
+            <Money label="Collected" value={money(d.summary.collected, d.currency)} tone="text-teal-200" />
+            <Money label="Still to collect" value={money(d.summary.outstanding, d.currency)} tone={d.summary.outstanding ? "text-amber-200" : "text-white"} />
             <Money label="Total payable" value={money(d.summary.expected, d.currency)} />
           </div>
-          <div className="flex items-center gap-3 text-xs text-ink-3">
+          <div className="mb-2 flex justify-between text-xs">
+            <span>Collection progress</span>
+            <strong>{d.summary.rate}%</strong>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-white/20" role="progressbar" aria-valuenow={d.summary.rate} aria-valuemin={0} aria-valuemax={100} aria-label="Share of payable fees collected">
+            <div className="h-full rounded-full bg-teal-300 transition-all" style={{ width: `${d.summary.rate}%` }} />
+          </div>
+        </section>
+        <Card className="flex flex-col justify-between gap-3 px-5 py-4">
+          <div className="flex flex-wrap gap-x-6 gap-y-3">
+            <div className="grow">
+              <p className="flex items-center gap-2 text-xs text-ink-2"><Fi name="credit-card" /> App fee per student</p>
+              <p className="mt-1 text-lg font-semibold text-ink">{money(d.fee, d.currency)}</p>
+            </div>
+            <div className="grow">
+              <p className="flex items-center gap-2 text-xs text-ink-2"><Fi name="calendar" /> Due by</p>
+              <p className="mt-1 text-lg font-semibold text-ink">{day(d.dueDate)}</p>
+            </div>
+          </div>
+          <p className="border-t border-line pt-3 text-xs leading-relaxed text-ink-2">Students see a reminder on every page from {day(d.reminderFrom)}.{d.lockActive ? ` Unpaid student accounts are locked since ${day(d.lockDate)}.` : ` Unpaid accounts lock after ${day(d.lockDate)} if the University has locking on.`}</p>
+          <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-ink-3">
             <span>Updated {new Date(q.dataUpdatedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
             <Button size="sm" variant="ghost" onClick={() => void q.refetch()} disabled={q.isFetching}>
               {q.isFetching ? <Spinner /> : <Fi name="refresh" />} Refresh
             </Button>
           </div>
-        </div>
-        <div>
-          <div className="mb-1 flex justify-between text-xs text-ink-3">
-            <span>Collection progress</span>
-            <span>{d.summary.rate}%</span>
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuenow={d.summary.rate} aria-valuemin={0} aria-valuemax={100} aria-label="Share of payable fees collected">
-            <div className="h-full rounded-full bg-teal transition-all" style={{ width: `${d.summary.rate}%` }} />
-          </div>
-        </div>
-      </Card>
-
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <Stat label="Students" value={d.students.length} onClick={() => { setFilter("all"); setPage(1); }} active={filter === "all"} />
-        <Stat label="Paid" value={paid} tone="teal" onClick={() => { setFilter("Paid"); setPage(1); }} active={filter === "Paid"} />
-        <Stat label="Waived" value={waived} onClick={() => { setFilter("Waived"); setPage(1); }} active={filter === "Waived"} />
-        <Stat label="Awaiting verification" value={pending} tone="sky" onClick={() => { setFilter("pending"); setPage(1); }} active={filter === "pending"} />
-        <Stat label="Due" value={due} tone="rose" onClick={() => { setFilter("Due"); setPage(1); }} active={filter === "Due"} />
+        </Card>
       </div>
 
-      <Card>
-        <CardHeader
-          title="Students"
-          subtitle="Fee status for this academic year. Offline payments are verified by the University."
-          action={
+      <div className="grid grid-cols-2 gap-2 @3xl:grid-cols-5 @3xl:gap-3" role="group" aria-label="Filter students by fee status">
+        <Stat icon="users-alt" label="Students" value={d.students.length} onClick={() => { setFilter("all"); setPage(1); }} active={filter === "all"} />
+        <Stat icon="check-circle" label="Paid" value={paid} tone="teal" onClick={() => { setFilter("Paid"); setPage(1); }} active={filter === "Paid"} />
+        <Stat icon="receipt" label="Waived" value={waived} onClick={() => { setFilter("Waived"); setPage(1); }} active={filter === "Waived"} />
+        <Stat icon="clock" label="Awaiting verification" value={pending} tone="sky" onClick={() => { setFilter("pending"); setPage(1); }} active={filter === "pending"} />
+        <Stat icon="bell" label="Due" value={due} tone="rose" onClick={() => { setFilter("Due"); setPage(1); }} active={filter === "Due"} />
+      </div>
+
+      <Card className="overflow-hidden">
+        <div className="space-y-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-semibold text-ink">Student fee records</h2>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="secondary" onClick={csv} disabled={!rows.length}>
+              <Button className="grow" size="sm" variant="secondary" onClick={csv} disabled={!rows.length}>
                 <Fi name="download" /> Export CSV
               </Button>
               {d.canRemind ? (
                 <>
-                  <Button size="sm" variant="secondary" disabled={!picked.size} onClick={() => setCompose("selected")}>
+                  <Button className="grow" size="sm" variant="secondary" disabled={!picked.size} onClick={() => setCompose("selected")}>
                     <Fi name="bell" /> Remind selected ({picked.size})
                   </Button>
-                  <Button size="sm" disabled={!due} onClick={() => setCompose("all")}>
+                  <Button className="grow" size="sm" disabled={!due} onClick={() => setCompose("all")}>
                     <Fi name="megaphone" /> Remind all unpaid ({due})
                   </Button>
                 </>
               ) : null}
             </div>
-          }
-        />
-        <div className="px-5 pb-4">
-          <input aria-label="Search students" placeholder="Search by name or email" className={`${inputClass} max-w-xs`} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative w-full @2xl:max-w-xs">
+              <Fi name="search" className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-3" />
+              <input aria-label="Search students" placeholder="Search by name or email" className={cn(inputClass, "pl-10")} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+            </div>
+            <p className="text-xs text-ink-2">The University verifies offline payments. Due includes students awaiting verification.</p>
+          </div>
         </div>
         {rows.length ? (
           <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-ink-3">
-                <tr>
-                  <th className="w-10 px-5 py-2">
-                    {d.canRemind ? <input type="checkbox" aria-label="Select every student with a fee due" checked={allPicked} disabled={!dueRows.length} onChange={() => setPicked(allPicked ? new Set() : new Set(dueRows.map((s) => s.userSub)))} /> : null}
+            <table className="block w-full text-sm @4xl:table">
+              <thead className="block bg-surface-2 text-left text-xs text-ink-2 @4xl:table-header-group">
+                <tr className="block @4xl:table-row">
+                  <th className="block font-medium @4xl:table-cell @4xl:w-10">
+                    {d.canRemind ? <label className="flex items-center gap-2 py-3 pl-4"><input type="checkbox" className="size-4 cursor-pointer accent-brand disabled:cursor-default" aria-label="Select every student with a fee due" checked={allPicked} disabled={!dueRows.length} onChange={() => setPicked(allPicked ? new Set() : new Set(dueRows.map((s) => s.userSub)))} /><span className="@4xl:hidden">Select all due students in these results</span></label> : null}
                   </th>
-                  <th className="px-3 py-2 font-medium">Student</th>
-                  <th className="px-3 py-2 font-medium">Fee</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-3 py-2 font-medium">Paid via</th>
-                  <th className="px-3 py-2 font-medium">Cleared on</th>
-                  <th className="px-3 py-2 font-medium">Last reminder</th>
-                  <th className="relative px-5 py-2 font-medium"><span className="sr-only">Details</span></th>
+                  <th className="hidden px-2 py-3 font-medium @4xl:table-cell">Student</th>
+                  <th className="hidden px-2 py-3 font-medium @4xl:table-cell">Fee</th>
+                  <th className="hidden px-2 py-3 font-medium @4xl:table-cell">Status</th>
+                  <th className="hidden px-2 py-3 font-medium @4xl:table-cell">Paid via</th>
+                  <th className="hidden px-2 py-3 font-medium @4xl:table-cell">Cleared on</th>
+                  <th className="hidden px-2 py-3 font-medium @4xl:table-cell">Last reminder</th>
+                  <th className="hidden @4xl:table-cell"><span className="sr-only">Details</span></th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="block @4xl:table-row-group">
                 {paginatedRows.map((s) => {
                   const st = statusOf(s);
                   return (
-                    <tr key={s.userSub} className="border-t border-line">
-                      <td className="px-5 py-3">{d.canRemind && s.status === "Due" ? <input type="checkbox" aria-label={`Select ${s.name}`} checked={picked.has(s.userSub)} onChange={() => toggle(s.userSub)} /> : null}</td>
-                      <td className="px-3 py-3">
+                    <tr key={s.userSub} className={cn("grid grid-cols-2 items-center gap-3 border-t border-line p-4 hover:bg-brand-soft/30 @4xl:table-row", picked.has(s.userSub) && "bg-brand-soft/50")}>
+                      <td className="relative z-10 col-start-2 row-start-1 justify-self-end @4xl:pl-4">{d.canRemind && s.status === "Due" ? <input type="checkbox" className="size-4 cursor-pointer accent-brand disabled:cursor-default" aria-label={`Select ${s.name}`} checked={picked.has(s.userSub)} onChange={() => toggle(s.userSub)} /> : null}</td>
+                      <td className="col-span-2 col-start-1 row-start-1 pr-7 [overflow-wrap:anywhere] @4xl:max-w-64 @4xl:px-2 @4xl:py-3">
                         <p className="font-medium text-ink">{s.name || "Student"}</p>
                         <p className="text-xs text-ink-3">
                           {s.email || "—"}
                           {!s.signedIn && s.status === "Due" ? " · not signed in this year" : ""}
                         </p>
                       </td>
-                      <td className="px-3 py-3 text-ink-2">{money(s.amount, d.currency)}</td>
-                      <td className="px-3 py-3">
-                        <Badge tone={st.tone}>{st.label}</Badge>
+                      <td className="font-semibold tabular-nums text-ink @4xl:px-2"><span className="block text-xs font-normal text-ink-3 @4xl:hidden">Fee</span>{money(s.amount, d.currency)}</td>
+                      <td className="@4xl:px-2">
+                        <Badge className="whitespace-normal" tone={st.tone}>{st.label}</Badge>
                       </td>
-                      <td className="px-3 py-3 capitalize text-ink-3">{s.method || "—"}</td>
-                      <td className="px-3 py-3 text-ink-3">{day(s.clearedAt)}</td>
-                      <td className="px-3 py-3 text-ink-3">{s.status === "Due" ? day(s.lastReminder) : "—"}</td>
-                      <td className="px-5 py-3 text-right">
-                        <Button size="sm" variant="ghost" onClick={() => setOpen(s.userSub)} aria-label={`Payment details for ${s.name || "student"}`}>
+                      <td className="capitalize text-ink-2 @4xl:px-2"><span className="block text-xs text-ink-3 normal-case @4xl:hidden">Paid via</span>{s.method || "—"}</td>
+                      <td className="text-ink-2 @4xl:px-2"><span className="block text-xs text-ink-3 normal-case @4xl:hidden">Cleared on</span>{day(s.clearedAt)}</td>
+                      <td className="text-ink-2 @4xl:px-2"><span className="block text-xs text-ink-3 normal-case @4xl:hidden">Last reminder</span>{s.status === "Due" ? day(s.lastReminder) : "—"}</td>
+                      <td className="text-right @4xl:pr-3">
+                        <Button size="sm" variant="secondary" onClick={() => setOpen(s.userSub)} aria-label={`Payment details for ${s.name || "student"}`}>
                           Details
                         </Button>
                       </td>
@@ -216,11 +216,11 @@ export function StudentFeesModule() {
             </table>
           </div>
         ) : (
-          <p className="px-5 pb-5 text-sm text-ink-3">No students match.</p>
+          <p className="border-t border-line p-8 text-center text-sm text-ink-2">No students match.</p>
         )}
 
         {rows.length > 0 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-line px-5 py-3.5 text-xs text-ink-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3.5 text-xs text-ink-3">
             <div className="flex flex-wrap items-center gap-3">
               <span>
                 Showing <strong className="text-ink">{(currentPage - 1) * pageSize + 1}</strong> to{" "}
@@ -246,7 +246,7 @@ export function StudentFeesModule() {
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="mr-2 text-ink-3">
                 Page {currentPage} of {totalPages}
               </span>
@@ -338,11 +338,11 @@ export function StudentFeesModule() {
   );
 }
 
-function Money({ label, value, tone = "text-ink" }: { label: string; value: string; tone?: string }) {
+function Money({ label, value, tone = "text-white" }: { label: string; value: string; tone?: string }) {
   return (
     <div>
-      <p className="text-xs text-ink-3">{label}</p>
-      <p className={`text-xl font-semibold ${tone}`}>{value}</p>
+      <p className="text-xs text-white/85">{label}</p>
+      <p className={`mt-1 text-xl font-semibold tabular-nums ${tone}`}>{value}</p>
     </div>
   );
 }
@@ -356,7 +356,7 @@ function Detail({ data: d, sub, onClose }: { data: CollegeFees; sub: string; onC
   const st = statusOf(s);
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label={`Fee details for ${s.name}`}>
-      <Card className="max-h-[85vh] w-full max-w-lg space-y-4 overflow-y-auto p-6">
+      <Card className="[overflow-wrap:anywhere] max-h-[85vh] w-full max-w-lg space-y-4 overflow-y-auto p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-lg font-semibold text-ink">{s.name || "Student"}</p>
@@ -419,12 +419,18 @@ function Detail({ data: d, sub, onClose }: { data: CollegeFees; sub: string; onC
   );
 }
 
-function Stat({ label, value, tone, active, onClick }: { label: string; value: number; tone?: "teal" | "sky" | "rose"; active: boolean; onClick: () => void }) {
-  const color = tone === "teal" ? "text-teal" : tone === "sky" ? "text-sky" : tone === "rose" ? "text-rose" : "text-ink";
+function Stat({ icon, label, value, tone, active, onClick }: { icon: string; label: string; value: number; tone?: "teal" | "sky" | "rose"; active: boolean; onClick: () => void }) {
+  const color = tone === "teal" ? "bg-teal/10 text-teal" : tone === "sky" ? "bg-sky/10 text-sky" : tone === "rose" ? "bg-rose/10 text-rose" : "bg-brand-soft text-brand";
   return (
-    <button type="button" onClick={onClick} aria-pressed={active} className={`rounded-2xl border bg-surface p-4 text-left transition hover:bg-surface-2 ${active ? "border-brand ring-1 ring-brand" : "border-line"}`}>
-      <p className="text-xs text-ink-3">{label}</p>
-      <p className={`text-2xl font-semibold ${color}`}>{value.toLocaleString("en-IN")}</p>
+    <button type="button" onClick={onClick} aria-pressed={active} className={cn(
+      "flex items-center gap-2 rounded-2xl border p-3 text-left transition-colors first:col-span-2 @3xl:first:col-span-1 focus-visible:ring-2 focus-visible:ring-brand",
+      active ? "border-brand bg-brand-soft ring-1 ring-brand" : "border-line bg-surface hover:border-brand/50"
+    )}>
+      <span className={cn("grid size-8 shrink-0 place-items-center rounded-xl", active ? "bg-brand-gradient text-white" : color)}><Fi name={icon} /></span>
+      <span className="min-w-0">
+        <span className="block text-xs font-medium text-ink-2">{label}</span>
+        <span className="block text-xl font-semibold tabular-nums text-ink">{value.toLocaleString("en-IN")}</span>
+      </span>
     </button>
   );
 }
@@ -439,7 +445,7 @@ function Compose({ data: d, students, count, onClose, onSent }: { data: CollegeF
   });
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Send fee reminder">
-      <Card className="w-full max-w-lg space-y-4 p-6">
+      <Card className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto p-5">
         <div>
           <p className="text-lg font-semibold text-ink">Send fee reminder</p>
           <p className="text-sm text-ink-3">

@@ -10,10 +10,12 @@ import { usePrefs } from "@/components/providers";
 import { tGroup, tModule } from "@/lib/i18n/dict";
 
 const compactHeaders: Record<string, { icon?: string; description?: string }> = {
+  "student-fees": { icon: "credit-card", description: "Track app fee payments and review outstanding balances for the academic year." },
   "early-warning": {},
   "notice-board": { icon: "megaphone", description: "Campus announcements, deadlines and updates." },
   events: { icon: "calendar", description: "Browse workshops, celebrations and academic dates." },
   "college-website": { icon: "globe", description: "Edit your college homepage and preview changes before publishing." },
+  "roles-permissions": { icon: "shield-check", description: "Compare role permissions and review account and module access." },
 };
 
 export function ModuleHeader({
@@ -42,7 +44,9 @@ export function ModuleHeader({
     ...crumbs,
   ];
 
-  const compact = compactHeaders[mod.slug];
+  const compact = mod.slug === "users" && role === "institution"
+    ? { icon: "users-alt", description: "Manage accounts, roles and sign-in access for your college." }
+    : compactHeaders[mod.slug];
   if (compact && !crumbs.length) {
     return (
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">

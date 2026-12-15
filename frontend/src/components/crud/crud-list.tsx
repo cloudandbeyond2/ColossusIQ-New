@@ -36,6 +36,8 @@ export function CrudList({
   /** University Super Admin viewing every college: show a College column and filter. */
   allColleges?: boolean;
 }) {
+  const userDirectory = resource.key === "users" && role === "institution";
+  const StatusFilter = userDirectory ? UserStatusFilter : StatusChip;
   const showCollege = allColleges && Boolean(resource.scoped);
   const [college, setCollege] = useState("");
   const collegeOptions = useQuery({
@@ -93,6 +95,8 @@ export function CrudList({
   });
 
   const columns = useMemo(() => resource.fields.filter((f) => f.column), [resource]);
+  // The directory displays the masked email with the name. Export still uses all columns.
+  const tableColumns = userDirectory ? columns.filter((c) => c.name !== "email") : columns;
   const primaryColName = useMemo(() => {
     return columns.some((c) => c.name === resource.titleField)
       ? resource.titleField
@@ -209,7 +213,7 @@ export function CrudList({
   };
 
   return (
-    <div>
+    <div className={userDirectory ? "@container" : undefined}>
       <ModuleHeader
         mod={mod}
         role={role}
@@ -217,10 +221,10 @@ export function CrudList({
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="secondary"
-              size="lg"
+              size={userDirectory ? "md" : "lg"}
               onClick={() => void handleExport()}
               disabled={exporting || !data || data.total === 0}
-              className="border-none bg-white/15 text-white hover:bg-white/25"
+              className={userDirectory ? "px-3! text-xs! @xl:text-sm!" : "border-none bg-white/15 text-white hover:bg-white/25"}
             >
               {exporting ? <Spinner /> : <Fi name="download" />} Export CSV
             </Button>
@@ -231,12 +235,12 @@ export function CrudList({
                     <Fi name="sparkles" /> Generate with AI
                   </Button>
                 ) : null}
-                <LinkButton href={`${base}/new`} variant="gold" size="lg">
+                <LinkButton href={`${base}/new`} variant={userDirectory ? "primary" : "gold"} size={userDirectory ? "md" : "lg"} className={userDirectory ? "px-3! text-xs! @xl:text-sm!" : undefined}>
                   <Fi name="plus" /> Add {resource.singular.toLowerCase()}
                 </LinkButton>
               </>
             ) : (
-              <span className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-3 py-2 text-sm text-white/85">
+              <span className={cn("inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm", userDirectory ? "bg-surface-2 text-ink-2" : "bg-white/15 text-white/85")}>
                 <Fi name="lock" /> View only
               </span>
             )}
@@ -257,25 +261,25 @@ export function CrudList({
 
       {/* Status summary chips double as filters */}
       {resource.statusField && data ? (
-        <div className="mb-4 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Filter by status">
-          <StatusChip label="All" count={totalAll} active={status === ""} onClick={() => { setStatus(""); setPage(1); }} />
+        <div className={userDirectory ? "mb-5 grid grid-cols-2 gap-3 @min-[44rem]:grid-cols-4" : "mb-4 flex gap-2 overflow-x-auto pb-1"} role="tablist" aria-label="Filter by status">
+          <StatusFilter label="All" count={totalAll} active={status === ""} onClick={() => { setStatus(""); setPage(1); }} />
           {statusOptions.map((s) => (
-            <StatusChip key={s} label={s} count={data.counts[s] ?? 0} active={status === s} onClick={() => { setStatus(s); setPage(1); }} />
+            <StatusFilter key={s} label={s} count={data.counts[s] ?? 0} active={status === s} onClick={() => { setStatus(s); setPage(1); }} />
           ))}
         </div>
       ) : null}
 
-      <Card className="overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
+      <Card className={cn("overflow-hidden", userDirectory && "shadow-none!")}>
+        <div className={cn("flex gap-3 border-b border-line p-4", userDirectory ? "flex-wrap items-center" : "flex-col sm:flex-row sm:items-center")}>
+          <div className={userDirectory ? "relative min-w-0 flex-[2_1_16rem]" : "relative flex-1"}>
             <Fi name="search" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-ink-3" />
             <label htmlFor="crud-search" className="sr-only">
               Search {resource.title}
             </label>
-            <input id="crud-search" value={q} maxLength={80} onChange={(e) => setQ(e.target.value)} placeholder={`Search by name, ID or ${columns.find((c, i) => i > 0 && c.column !== "masked")?.label.replace(/ \(.*\)$/, "").toLowerCase() ?? "details"}…`} className={cn(inputClass, "pl-10")} />
+            <input id="crud-search" value={q} maxLength={80} onChange={(e) => setQ(e.target.value)} placeholder={`Search by name, ID or ${columns.find((c, i) => i > 0 && c.column !== "masked")?.label.replace(/ \(.*\)$/, "").toLowerCase() ?? "details"}…`} className={cn(inputClass, userDirectory ? "pl-10!" : "pl-10")} />
           </div>
           {filterFields.map((f) => (
-            <div key={f.name} className="sm:w-56">
+            <div key={f.name} className={userDirectory ? "min-w-0 flex-[1_1_12rem] @xl:max-w-60" : "sm:w-56"}>
               <label htmlFor={`crud-filter-${f.name}`} className="sr-only">
                 Filter by {f.label.toLowerCase()}
               </label>
@@ -326,7 +330,7 @@ export function CrudList({
               </select>
             </div>
           ) : null}
-          <p className="text-sm text-ink-3" aria-live="polite">
+          <p className={userDirectory ? "text-xs font-medium tabular-nums text-ink-2" : "text-sm text-ink-3"} aria-live="polite">
             {isFetching ? "Loading…" : data ? `${data.total} ${data.total === 1 ? "record" : "records"}` : ""}
           </p>
         </div>
@@ -355,23 +359,23 @@ export function CrudList({
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-line bg-surface-2/60 text-left text-[11px] uppercase tracking-wider text-ink-3">
-                    <th scope="col" className="px-4 py-3 font-semibold">ID</th>
+                  <tr className={cn("border-b border-line text-left", userDirectory ? "bg-surface-2/70 text-xs text-ink-2" : "bg-surface-2/60 text-[11px] uppercase tracking-wider text-ink-3")}>
+                    {!userDirectory && <th scope="col" className="px-4 py-3 font-semibold">ID</th>}
                     {showCollege ? (
                       <th scope="col" className="px-4 py-3 font-semibold">
                         College
                       </th>
                     ) : null}
-                    {columns.map((c) => (
+                    {tableColumns.map((c) => (
                       <th
                         key={c.name}
                         scope="col"
                         className={cn(
                           "px-4 py-3 font-semibold",
-                          getHeaderClass(c)
+                          !userDirectory && getHeaderClass(c)
                         )}
                       >
-                        {c.label.replace(/ \(.*\)$/, "")}
+                        {userDirectory && c.name === primaryColName ? "User" : c.label.replace(/ \(.*\)$/, "")}
                       </th>
                     ))}
                     {stats.map((st) => (
@@ -386,7 +390,7 @@ export function CrudList({
                 <tbody>
                   {data.items.map((r) => (
                     <tr key={r.id} className="group border-b border-line last:border-0 hover:bg-brand-soft/40">
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-ink-3">{r.id}</td>
+                      {!userDirectory && <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-ink-3">{r.id}</td>}
                       {showCollege ? (
                         <td className="max-w-[180px] px-4 py-3">
                           <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-violet-soft px-2 py-1 text-xs font-medium text-violet">
@@ -395,7 +399,7 @@ export function CrudList({
                           </span>
                         </td>
                       ) : null}
-                      {columns.map((c) => {
+                      {tableColumns.map((c) => {
                         const isPrimary = c.name === primaryColName;
                         const isExpanded = Boolean(expandedRows[r.id]);
                         const valStr = String(r[c.name] ?? "");
@@ -405,14 +409,15 @@ export function CrudList({
                             key={c.name}
                             className={cn(
                               "px-4 py-3 align-middle",
-                              getCellClass(c)
+                              userDirectory ? "px-2.5! first:pl-4! [overflow-wrap:anywhere]" : getCellClass(c)
                             )}
                           >
                             {isPrimary ? (
-                              <div className="space-y-1">
+                              <div className={userDirectory ? "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3" : "space-y-1"}>
+                                {userDirectory && <span className="row-span-2"><UserAvatar name={valStr} /></span>}
                                 <Link
                                   href={`${base}/${encodeURIComponent(r.id)}`}
-                                  className="block hover:text-brand transition-colors"
+                                  className={cn("block hover:text-brand transition-colors", userDirectory && "text-ink hover:underline")}
                                   title={valStr}
                                 >
                                   <span
@@ -424,6 +429,12 @@ export function CrudList({
                                     {valStr || "—"}
                                   </span>
                                 </Link>
+                                {userDirectory && (
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs text-ink-3">
+                                    <span>{r.id}</span>
+                                    <span className="text-ink-2">{maskedValue(r.email)}</span>
+                                  </div>
+                                )}
                                 {isLong && (
                                   <button
                                     type="button"
@@ -432,7 +443,7 @@ export function CrudList({
                                       e.stopPropagation();
                                       setExpandedRows((prev) => ({ ...prev, [r.id]: !isExpanded }));
                                     }}
-                                    className="text-[11px] font-semibold text-brand hover:underline inline-flex items-center gap-0.5"
+                                    className={cn("text-[11px] font-semibold text-brand hover:underline inline-flex items-center gap-0.5", userDirectory && "col-start-2")}
                                   >
                                     {isExpanded ? "Show less" : "…more"}
                                   </button>
@@ -452,7 +463,7 @@ export function CrudList({
                               </span>
                             ) : c.column === "masked" ? (
                               // Contact details stay masked in lists (shoulder-surfing, screenshots); full value only on the detail page.
-                              <span className="font-mono text-xs text-ink-2">{r[c.name] ? (String(r[c.name]).includes("•") ? String(r[c.name]) : mask(String(r[c.name]))) : "—"}</span>
+                              <span className="font-mono text-xs text-ink-2">{maskedValue(r[c.name])}</span>
                             ) : (
                               <ValueView field={c} value={r[c.name]} inTable />
                             )}
@@ -466,7 +477,7 @@ export function CrudList({
                       ))}
                       <td className="hidden whitespace-nowrap px-4 py-3 text-xs text-ink-3 2xl:table-cell">{formatDate(r.updatedAt)}</td>
                       <td className="px-4 py-3">
-                        <RowActions base={base} record={r} canManage={canManage} onDelete={() => { del.reset(); setToDelete(r); }} />
+                        <RowActions directory={userDirectory} base={base} record={r} canManage={canManage} onDelete={() => { del.reset(); setToDelete(r); }} />
                       </td>
                     </tr>
                   ))}
@@ -479,6 +490,7 @@ export function CrudList({
               {data.items.map((r) => (
                 <li key={r.id} className="p-4">
                   <div className="flex items-start justify-between gap-3">
+                    {userDirectory && <UserAvatar name={String(r[resource.titleField] ?? "")} />}
                     <Link href={`${base}/${encodeURIComponent(r.id)}`} className="min-w-0 flex-1">
                       <p className="font-semibold text-ink leading-snug break-words" title={String(r[resource.titleField] ?? r.id)}>
                         {String(r[resource.titleField] ?? r.id)}
@@ -506,14 +518,14 @@ export function CrudList({
                       ))}
                   </div>
                   <div className="mt-3">
-                    <RowActions base={base} record={r} canManage={canManage} onDelete={() => { del.reset(); setToDelete(r); }} />
+                    <RowActions directory={userDirectory} base={base} record={r} canManage={canManage} onDelete={() => { del.reset(); setToDelete(r); }} />
                   </div>
                 </li>
               ))}
             </ul>
 
             {/* Pagination */}
-            <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm">
+            <div className={cn("flex items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm", userDirectory && "flex-wrap bg-surface-2/30")}>
               <span className="text-ink-3">
                 Page {data.page} of {pages}
               </span>
@@ -560,7 +572,48 @@ function StatView({ kind, label, value }: { kind: "number" | "progress"; label: 
   );
 }
 
-function StatusChip({ label, count, active, onClick }: { label: string; count: number; active: boolean; onClick: () => void }) {
+function maskedValue(value: unknown) {
+  return value ? (String(value).includes("•") ? String(value) : mask(String(value))) : "—";
+}
+
+type StatusProps = { label: string; count: number; active: boolean; onClick: () => void };
+
+function UserAvatar({ name }: { name: string }) {
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+  return (
+    <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand">
+      {initials || <Fi name="user" />}
+    </span>
+  );
+}
+
+function UserStatusFilter({ label, count, active, onClick }: StatusProps) {
+  const style = label === "Active" ? "bg-teal-soft text-teal"
+    : label === "Suspended" ? "bg-rose-soft text-rose"
+    : label === "Invited" ? "bg-amber-soft text-amber" : "bg-brand-soft text-brand";
+  const icon = label === "Active" ? "user-check" : label === "Suspended" ? "user-lock"
+    : label === "Invited" ? "envelope" : "users-alt";
+  return (
+    <button role="tab" aria-selected={active} onClick={onClick}
+      className={cn("relative flex min-w-0 items-center gap-2.5 rounded-2xl border p-3 text-left transition-colors @3xl:gap-3 @3xl:p-4",
+        active ? "border-transparent bg-linear-to-br from-[#252b60] to-[#484598] text-white shadow-md shadow-brand/15"
+          : "border-line bg-surface text-ink hover:border-brand/50 hover:bg-brand-soft/20")}>
+      <span className={cn("grid size-8 shrink-0 place-items-center rounded-xl @3xl:size-10",
+        active ? "bg-white/15 text-[#ffdc88]" : style)}>
+        <Fi name={icon} />
+      </span>
+      <span className="min-w-0">
+        <span className={cn("block text-xs font-medium @3xl:text-sm", active ? "text-indigo-100" : "text-ink-2")}>
+          {label === "All" ? "All users" : label}
+        </span>
+        <span className="mt-0.5 block text-xl font-semibold leading-tight tabular-nums @3xl:text-2xl">{count}</span>
+      </span>
+      {active && <Fi name="check-circle" className="absolute bottom-3 right-3 text-xs text-[#ffdc88] @3xl:bottom-auto @3xl:right-4 @3xl:text-base" />}
+    </button>
+  );
+}
+
+function StatusChip({ label, count, active, onClick }: StatusProps) {
   return (
     <button
       role="tab"
@@ -577,9 +630,9 @@ function StatusChip({ label, count, active, onClick }: { label: string; count: n
   );
 }
 
-function RowActions({ base, record, canManage, onDelete }: { base: string; record: ResourceRecord; canManage: boolean; onDelete: () => void }) {
+function RowActions({ directory, base, record, canManage, onDelete }: { directory: boolean; base: string; record: ResourceRecord; canManage: boolean; onDelete: () => void }) {
   const href = `${base}/${encodeURIComponent(record.id)}`;
-  const btn = "flex size-8 items-center justify-center rounded-lg text-ink-3 transition-colors";
+  const btn = cn("flex items-center justify-center rounded-lg transition-colors", directory ? "size-9 border border-line bg-surface text-ink-2" : "size-8 text-ink-3");
   return (
     <div className="flex items-center justify-end gap-1">
       <Link href={href} className={cn(btn, "hover:bg-sky-soft hover:text-sky")} aria-label={`View ${record.id}`} title="View">
