@@ -35,7 +35,7 @@ export function ModuleHeader({
     ...crumbs,
   ];
 
-  if ((mod.slug === "early-warning" || mod.slug === "notice-board") && !crumbs.length) {
+  if ((mod.slug === "early-warning" || mod.slug === "notice-board" || mod.slug === "events") && !crumbs.length) {
     return (
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -45,15 +45,15 @@ export function ModuleHeader({
             {localizedGroup}
           </nav>
           <div className="flex items-center gap-3">
-            {mod.slug === "notice-board" && (
+            {(mod.slug === "notice-board" || mod.slug === "events") && (
               <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-brand-gradient text-xl text-white shadow-sm">
-                <Fi name="megaphone" />
+                <Fi name={mod.slug === "events" ? "calendar" : "megaphone"} />
               </span>
             )}
             <div>
               <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">{localizedTitle}</h1>
               <p className="mt-1 text-sm text-ink-2">
-                {mod.notice ?? description ?? (mod.slug === "notice-board" ? "Campus announcements, deadlines and updates." : mod.description)}
+                {mod.notice ?? description ?? (mod.slug === "notice-board" ? "Campus announcements, deadlines and updates." : mod.slug === "events" ? "Browse workshops, celebrations and academic dates." : mod.description)}
               </p>
             </div>
           </div>
