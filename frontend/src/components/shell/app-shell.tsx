@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Star } from "lucide-react";
+import { Building2, Landmark, Layers, Star, UserRound } from "lucide-react";
 import { Logo } from "@/components/ui/logo";
 import { Fi, ModuleIcon } from "@/components/ui/icon";
 import type { IconName } from "@/config/modules";
@@ -250,26 +250,39 @@ function SidebarContent({
 
   return (
     <>
-      <div className="px-5 pb-4 pt-5">
+      <div className="sidebar-scroll max-h-[55dvh] shrink-0 overflow-y-auto px-5 pb-4 pt-5">
         <Link href={home} onNavigate={onNavigate} aria-label="ColossusIQ home">
           <Logo light />
         </Link>
-        <div className="mt-4 flex items-center gap-3 rounded-xl bg-white/[0.08] p-3 ring-1 ring-white/10">
-          {logoUrl ? (
-            <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={logoUrl} alt="" className="size-full object-contain" referrerPolicy="no-referrer" />
-            </span>
-          ) : (
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/10 text-gold">
-              <Fi name={collegeName === "All colleges" ? "building" : "school"} />
-            </span>
+        <div className="relative -mx-2 mt-4 isolate overflow-hidden rounded-2xl border border-white/15 bg-linear-to-br from-[#40417c] to-[#2d2e59] p-3.5 shadow-sm [overflow-wrap:anywhere]">
+          <span aria-hidden className="pointer-events-none absolute -right-12 -top-16 -z-10 size-32 rounded-full border border-white/10 ring-12 ring-white/[0.035]" />
+          <div className="flex items-center gap-2.5">
+            {logoUrl ? (
+              <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-white p-1">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={logoUrl} alt="" className="size-full object-contain" referrerPolicy="no-referrer" />
+              </span>
+            ) : (
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-linear-to-br from-[#ffe5a3] to-[#efbb50] text-[#23234d] shadow-sm">
+                {collegeName === "All colleges" ? <Building2 aria-hidden className="size-5" /> : <Landmark aria-hidden className="size-5" />}
+              </span>
+            )}
+            <p className="min-w-0 text-balance text-sm font-semibold leading-snug text-white">{collegeName}</p>
+          </div>
+          {universityName && universityName !== collegeName && (
+            <p className="mt-2 text-xs leading-relaxed text-indigo-100">{universityName}</p>
           )}
-          <div className="min-w-0">
-            <p className="break-words text-sm font-semibold text-white">{collegeName}</p>
-            <p className="mt-0.5 text-xs text-white/75">{universityName}</p>
-            <p className="mt-1 text-xs font-medium text-gold">{tRole(role, lang, roleLabel)}</p>
-            {departmentName ? <p className="mt-0.5 text-xs text-white/75">{departmentName}</p> : null}
+          <div className="mt-3 space-y-1.5 border-t border-white/15 pt-2.5 text-xs leading-4">
+            <p className="flex items-start gap-2 font-semibold text-[#ffdc88]">
+              <UserRound aria-hidden className="mt-px size-3.5 shrink-0" />
+              {tRole(role, lang, roleLabel)}
+            </p>
+            {departmentName && (
+              <p className="flex items-start gap-2 text-indigo-100">
+                <Layers aria-hidden className="mt-px size-3.5 shrink-0" />
+                {departmentName}
+              </p>
+            )}
           </div>
         </div>
       </div>
