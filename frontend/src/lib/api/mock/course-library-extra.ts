@@ -1,4 +1,5 @@
 import "server-only";
+import type { Figure } from "@/lib/api/figure-schemas";
 
 /*
  * Teaching material for each library topic, keyed by the topic title in course-library.ts.
@@ -8,23 +9,157 @@ import "server-only";
 
 export interface TopicExtra {
   intro: string;
+  explanation?: string;
   terms: Array<[term: string, meaning: string]>;
   example: string;
-  mistakes: [string, string];
+  mistakes: string[];
   practice: Array<[question: string, answer: string]>;
+  figures?: Figure[];
 }
 
 export const TOPIC_EXTRA: Record<string, TopicExtra> = {
+  "Binary place value": {
+    intro: "A bit is a digit that can be 0 or 1. When several bits represent an unsigned number, the position of each bit decides how much it contributes.",
+    explanation: [
+      "## Build the place values",
+      "Decimal and binary are both positional systems. In decimal, the positions have weights 1, 10, 100, and so on. In binary, start at the right with weight 1. Moving left doubles the weight each time, so a four-bit pattern has weights 8, 4, 2, and 1. The rightmost bit is the least significant bit because changing it changes the value by just one.",
+      "## Convert a bit pattern",
+      "Write the weights above the digits and add only the weights with a 1 beneath them. In 0110, the middle two bits contribute 4 and 2, so the value is 6. In 1001, the first and last bits contribute 8 and 1, giving 9. The position of a zero still matters. Removing the internal zero from 1001 shifts the other bits and gives a different number.",
+      "## Check an interpretation",
+      "Adding a zero on the left does not change an unsigned value. For example, 00101 and 101 both represent 5. The width can still matter when a device expects a five-bit field. Also check whether the field is unsigned before using this method. A signed representation can give the leftmost bit a different meaning.",
+    ].join("\n\n"),
+    terms: [
+      ["Bit", "One base-two digit with a value of zero or one."],
+      ["Place value", "The numerical weight assigned to a digit's position."],
+      ["Leading zero", "A zero written to the left of the first nonzero digit."],
+      ["Least significant bit", "The rightmost bit, which has weight one in an unsigned integer."],
+    ],
+    example: [
+      "**Scenario.** A four-bit counter reports 1011. Find the unsigned count and determine what happens to the count if only the bit in the 4s position changes.",
+      "1. Write the weights 8, 4, 2, and 1 above the four digits. Read the weights from left to right, with 1 at the right edge.",
+      "2. Multiply each bit by its weight: 1 × 8, 0 × 4, 1 × 2, and 1 × 1. The contributions are 8, 0, 2, and 1. Their sum is 11.",
+      "3. The bit at weight 4 is currently 0. Flipping that bit produces 1111 and adds exactly 4 because no other bit changes. The new count is 15.",
+      "**Check.** With all four bits set, the weights add to 8 + 4 + 2 + 1 = 15, the largest value a four-bit unsigned counter can represent. By comparison, flipping the rightmost bit in the original pattern would subtract 1, producing 1010 and a count of 10.",
+    ].join("\n\n"),
+    mistakes: ["Reading weights from the wrong end. Start with 1 at the rightmost bit.", "Dropping zeros from inside a pattern. A zero contributes nothing but still occupies a place."],
+    practice: [
+      ["Convert 0101 to decimal. Show the contributing weights.", "The 4s and 1s positions contain 1, so 0101 is 4 + 1 = 5."],
+      ["Convert 11010 to decimal.", "The weights are 16, 8, 4, 2, and 1. The set bits contribute 16 + 8 + 2 = 26."],
+      ["What changes when 00110 is shortened to 110?", "Its written width drops from five bits to three. The set bits still have weights 4 and 2, so the unsigned value remains 6."],
+      ["Which bit can you flip to change 0010 to decimal 10?", "Flip the leftmost bit, which has weight 8. The result is 1010, worth 8 + 2 = 10."],
+    ],
+  },
+  "Decimal and binary notation": {
+    intro: "Converting a decimal integer into binary tells you which powers of two sum to it. The method also helps you decide whether a result fits in a fixed-width field.",
+    explanation: [
+      "## Why dividing by two works",
+      "Any non-negative integer is either even or odd. Dividing by two produces a remainder of 0 for an even number and 1 for an odd number. That remainder is the rightmost bit. The quotient is the remaining number with its rightmost bit removed. Repeating the operation reveals the other bits one at a time.",
+      "## Record and reverse the remainders",
+      "Start with the original decimal integer. Divide the current number by two, write the remainder, and use the integer quotient for the next division. Stop when the quotient reaches zero. The first remainder belongs at the right, so read the remainders from last to first. Starting with zero is a special case where the representation is simply 0.",
+      "## Fit the result to a width",
+      "Four bits can store values from 0 to 15. To write 6 in this field, pad 110 on the left to obtain 0110. Padding on the right would double the value for each zero added. The value 16 needs five bits, so truncating its leading 1 to fit a four-bit field loses the information. Check whether the question expects a mathematical value or a result constrained to a particular width.",
+    ].join("\n\n"),
+    figures: [{
+      kind: "flow",
+      title: "Convert 13 to binary",
+      caption: "Each remainder is a bit. Read the remainders from last to first after the quotient reaches zero.",
+      steps: [
+        { label: "Divide 13 by 2", detail: "Quotient 6, remainder 1." },
+        { label: "Divide 6 by 2", detail: "Quotient 3, remainder 0." },
+        { label: "Divide 3 by 2", detail: "Quotient 1, remainder 1." },
+        { label: "Divide 1 by 2", detail: "Quotient 0, remainder 1. Read the remainders in reverse to get 1101." },
+      ],
+    }],
+    terms: [
+      ["Quotient", "The whole-number part of a division."],
+      ["Remainder", "The amount left after taking all whole multiples of the divisor."],
+      ["Overflow", "A result outside the range that a fixed-width field can represent."],
+    ],
+    example: [
+      "**Scenario.** An event counter must store the decimal value 13 in a four-bit unsigned field.",
+      "1. Divide 13 by 2 to get quotient 6 and remainder 1. Divide 6 by 2 to get quotient 3 and remainder 0.",
+      "2. Divide 3 by 2 to get quotient 1 and remainder 1. Divide 1 by 2 to get quotient 0 and remainder 1. The quotient is now zero, so stop.",
+      "3. Read the remainders in reverse order, giving 1101. Check the result with place values: 8 + 4 + 1 = 13.",
+      "**Variation.** Three bits can represent at most 7. Keeping only the low three bits would produce 101, which represents 5. Use four or more bits if the counter must preserve the value 13.",
+    ].join("\n\n"),
+    mistakes: ["Copying the remainders in the order they appear. The first remainder is the rightmost digit.", "Padding on the right. To preserve an unsigned value, pad on the left."],
+    practice: [
+      ["Convert 18 to binary and check it by addition.", "18 = 16 + 2, so the binary pattern is 10010. The set positions have weights 16 and 2, confirming 18."],
+      ["How many bits are needed to store 32 as an unsigned integer?", "Six bits. Five bits can represent at most 31, while six bits store 32 as 100000."],
+      ["Write decimal 7 as an eight-bit unsigned value.", "Seven is 111 in binary. Add five leading zeros to meet the required width, giving 00000111."],
+      ["Why does reading the first remainder as the leftmost bit sometimes seem to work?", "Some bit patterns read the same in both directions. The method still produces the rightmost bit first. A pattern such as 110 exposes the error because reversing it gives 011."],
+    ],
+  },
+  "Truth tables": {
+    intro: "A truth table lists an output for every possible combination of Boolean inputs. Boolean algebra is named after George Boole. A truth table lets you compare Boolean rules and test small logic circuits systematically.",
+    explanation: [
+      "## List every input combination",
+      "A Boolean input has two possible values. With two inputs A and B there are four rows: 00, 01, 10, and 11. Keep the same row order as you work. Writing the combinations as unsigned binary numbers from 0 through 3 gives you a quick way to check that none are missing.",
+      "## Distinguish the operators",
+      "AND returns 1 only when both inputs are 1. OR returns 1 when at least one input is 1, including the row where both are 1. XOR returns 1 only when exactly one input is 1. The fastest way to distinguish OR from XOR is to check the row A = 1 and B = 1. NOT has a single input and reverses its value.",
+      "## Evaluate an expression in stages",
+      "For an expression with several operators, add a column for each intermediate result. In NOT (A AND B), compute A AND B before taking NOT. For A = 1 and B = 0, the AND result is 0 and the final result is 1. Reusing the intermediate column makes it easier to inspect an unexpected result and locate the exact operation that caused it.",
+      "## Compare two rules",
+      "Two rules are equivalent if their output columns agree on every row. A single differing row is enough to disprove equivalence. For example, A OR B and A XOR B agree on three rows. They disagree on 11, so one rule cannot be substituted for the other in a circuit.",
+    ].join("\n\n"),
+    figures: [{
+      kind: "compare",
+      title: "AND, OR and XOR truth table",
+      caption: "Compare the outputs in row 11. Inclusive OR gives 1, while XOR gives 0.",
+      columns: ["AND", "OR", "XOR"],
+      rows: [
+        { label: "A = 0, B = 0", cells: ["0", "0", "0"] },
+        { label: "A = 0, B = 1", cells: ["0", "1", "1"] },
+        { label: "A = 1, B = 0", cells: ["0", "1", "1"] },
+        { label: "A = 1, B = 1", cells: ["1", "1", "0"] },
+      ],
+    }],
+    terms: [
+      ["Truth table", "A table that gives the output for each possible set of input values."],
+      ["Inclusive OR", "An operation that is true if one input or both inputs are true."],
+      ["Exclusive OR", "An operation that is true when exactly one of its two inputs is true."],
+      ["Negation", "An operation that reverses a truth value."],
+    ],
+    example: [
+      "**Scenario.** Two switches A and B report whether their lamps are on. Design one indicator for at least one lamp being on and a second indicator for exactly one lamp being on.",
+      "1. List the input rows in order: 00, 01, 10, 11. For the first indicator, apply OR. Its output column is 0, 1, 1, 1.",
+      "2. For the second indicator, apply XOR. Its output column is 0, 1, 1, 0. In rows 01 and 10 the indicators agree because only one lamp is on.",
+      "3. Check row 11 independently. Both lamps are on, so OR produces 1. The exactly-one requirement fails, so XOR produces 0.",
+      "**Variation.** To flag that both lamps are off, negate the OR result. The output becomes 1, 0, 0, 0. Test both extremes: when neither lamp is on the flag is raised, and when both lamps are on it is clear.",
+    ].join("\n\n"),
+    mistakes: ["Treating inclusive OR as exactly one. Test the row where both inputs are 1 to distinguish it from XOR.", "Applying NOT to the wrong value. Write an intermediate column for the parenthesized expression first."],
+    practice: [
+      ["What do OR and XOR output when both inputs are 1?", "OR produces 1 because at least one input is 1. XOR produces 0 because the inputs are equal."],
+      ["Give the output column for A AND B in row order 00, 01, 10, 11.", "The column is 0, 0, 0, 1. Only the final row has two inputs equal to 1."],
+      ["Evaluate NOT (A AND B) for A = 0 and B = 1.", "The AND output is 0 because A is 0. Negating that intermediate output gives 1."],
+      ["How can you prove that two Boolean rules are not equivalent?", "Find one row where the outputs differ. For OR and XOR the row 11 is a counterexample because OR produces 1 and XOR produces 0."],
+    ],
+  },
   /* ───────────── Database Management Systems ───────────── */
   "Introduction to database systems": {
     intro: "A database system stores related data centrally and lets many users query and update it safely through a DBMS.",
+    explanation: [
+      "## Separate the design from the data",
+      "A schema defines tables, columns, relationships, and constraints. The instance is the collection of values stored at a particular time. Adding a new student changes the instance, while adding a new column changes the schema. The DBMS keeps a catalog describing the schema so applications and the query engine can use the same definitions.",
+      "## Share data with different responsibilities",
+      "The library and exam office may need the same student identity but different details. A shared STUDENT table can hold the identity once. The library can read names and borrowing eligibility from a restricted view, while the exam office can manage exam records through different permissions. This reduces conflicting copies and prevents a read-only user from changing a record.",
+      "## Keep applications independent of storage",
+      "A query describes what information is needed. The DBMS decides how to get it from files and indexes. Adding an index on roll number can change the query plan without changing the columns or the meaning of the query. This is physical data independence. Changing a column name or removing a table changes the logical interface and may require application changes.",
+      "## Understand where transactions matter",
+      "When two applications update shared data, the database must coordinate their work. Group changes that belong together in one transaction. If a transaction fails before committing, recovery prevents its incomplete changes from becoming the permanent result.",
+    ].join("\n\n"),
     terms: [
       ["DBMS", "Software that creates, stores, secures and queries databases for many users."],
       ["Schema", "The overall logical design of a database, which changes rarely."],
       ["Instance", "The data stored in the database at a particular moment."],
     ],
-    example:
-      "**University records.** Without a DBMS, the exam cell and the library keep separate student files. A new phone number is updated in one file but not the other — *data inconsistency*.\n\nWith a DBMS, both departments read one `STUDENT` table. The number is stored once, access is controlled by user roles, and a crash during an update is rolled back automatically.",
+    example: [
+      "**Scenario.** The exam office and library keep separate spreadsheets. A student updates their phone number at the exam office, but the library's file still shows the old number.",
+      "1. Identify the shared fact and how to find it. The phone number belongs to the student, and the roll number identifies the student consistently across both systems.",
+      "2. Store the number once in the STUDENT table. Give authorized staff permission to update it. Let applications that only display contact details read it through a view.",
+      "3. Update the row by roll number and commit. Confirm that both applications show the new value after refreshing their reads. If the update never commits, both should continue to see the prior committed value.",
+      "**Variation.** Add an index on roll number. The lookup may become faster, but both applications can still ask for the same row using the same query. The index changes how the database finds the data without changing the data returned.",
+    ].join("\n\n"),
     mistakes: ["Confusing the schema (the design) with the instance (the current data).", "Assuming a spreadsheet gives the same concurrency and recovery guarantees as a DBMS."],
     practice: [
       ["Name two problems of file-processing systems that a DBMS solves.", "Data redundancy and inconsistency; also concurrent-access anomalies, integrity and security problems, and difficult data access."],
@@ -33,6 +168,14 @@ export const TOPIC_EXTRA: Record<string, TopicExtra> = {
   },
   "ER modelling": {
     intro: "Entity–Relationship (ER) modelling designs a database visually before any table is created: entities, their attributes and the relationships between them.",
+    explanation: [
+      "## Identify entities and relationships",
+      "Look for objects the institution needs to identify over time. A student and a course each have their own identity, so they belong in separate entity sets. An enrolment links particular instances of those entities. Its grade belongs to that student-course pairing, because the same student can receive different grades in different courses.",
+      "## Ask in both directions",
+      "Ask how many courses one student can take. Then ask how many students can take one course. If both answers can be many, record an M:N relationship. Ask a separate question about participation. A new course can exist before any student enrols, so its participation is optional even though its maximum cardinality is many.",
+      "## Map the design to tables",
+      "Use a linking table with foreign keys back to STUDENT and COURSE. If the institution permits only one enrolment per student per course, the two identifiers together can be the key. If a student can repeat a course in a different term, include the term or an attempt identifier in the design. The key should reflect the rule that distinguishes two valid enrolments.",
+    ].join("\n\n"),
     terms: [
       ["Entity set", "A collection of similar real-world objects, such as all students of a college."],
       ["Relationship set", "An association among two or more entity sets, such as ENROLS between student and course."],
@@ -108,6 +251,14 @@ export const TOPIC_EXTRA: Record<string, TopicExtra> = {
   },
   "Normalization (1NF–BCNF)": {
     intro: "Normalization splits tables step by step through the normal forms to remove redundancy and update anomalies.",
+    explanation: [
+      "## Start with a business rule",
+      "A functional dependency describes a rule that must hold across all valid data. If a roll number identifies one student, then the roll number determines the student name. Check the intended rule before splitting a table. Equal values in today's small sample can be a coincidence rather than evidence of a dependency.",
+      "## Spot the cause of repeated facts",
+      "In an enrolment table keyed by student and course, the grade belongs to the combination. The student name depends only on the student identifier, and the course title depends only on the course identifier. Those partial dependencies cause repetition. Move each fact to a table whose key determines it, and keep the enrolment table for the relationship and grade.",
+      "## Verify the decomposition",
+      "Join back using the identifiers and compare with the original rows. A sound decomposition preserves all valid original rows when joined and does not create extra pairings. Also check whether dependencies can be enforced separately in the new tables. BCNF requires every determinant of a nontrivial dependency to be a superkey. A BCNF decomposition can make some dependencies harder to enforce without joining tables.",
+    ].join("\n\n"),
     terms: [
       ["Partial dependency", "A non-key attribute that depends on only part of a composite key."],
       ["Transitive dependency", "A non-key attribute that depends on another non-key attribute."],

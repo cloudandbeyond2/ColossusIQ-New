@@ -89,7 +89,8 @@ export interface CourseStore {
   list(scope: Scope): Promise<LearningCourse[]>;
   get(id: string): Promise<LearningCourse | undefined>;
   /** Insert or replace the whole course (units, lessons, videos, images, outcomes). */
-  save(course: LearningCourse): Promise<void>;
+  /** Saves the learning course and returns the public ID of its Course Management record. */
+  save(course: LearningCourse): Promise<string>;
   delete(id: string): Promise<void>;
 }
 

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { dispatch } from "@/lib/api/mock/router";
-import { courseQuestions, parseSyllabus } from "@/lib/api/mock/course-builder";
+import { buildUnits, courseQuestions, parseSyllabus } from "@/lib/api/mock/course-builder";
 import { learningCourses } from "@/lib/api/mock/course-state";
 import { publicCertificate, quizzes } from "@/lib/api/mock/learning";
 import type { SessionPayload } from "@/lib/auth/session";
@@ -74,11 +74,22 @@ describe("course generation (HOD)", () => {
     const reviewed = c.quiz.questions.map((x) => ({ ...x, review: false }));
     const saved = (await call("PUT", `learning-courses/${c.id}/quiz`, as("hod", "COL-1001"), { version: c.version, passMark: 60, durationMin: 40, questions: reviewed }));
     expect(saved.status).toBe(200);
-    const pub = (await call("POST", `learning-courses/${c.id}/publish`, as("hod", "COL-1001")));
+    const principal = as("institution", "COL-1001");
+    const listCourseRecords = () =>
+      dispatch("GET", ["records", "courses"], undefined, principal, new URLSearchParams({ q: c.title }));
+    const beforePublish = await listCourseRecords();
+    expect(beforePublish.body).toMatchObject({ items: [{ status: "Draft" }], total: 1 });
+    const draftRecord = (beforePublish.body as { items: Array<{ id: string }> }).items[0]!;
+    const pub = await call("POST", `learning-courses/${c.id}/publish`, principal);
     expect(pub.status).toBe(200);
     const recId = (pub.body as StaffDetail).courseRecordId!;
     expect(recId).toMatch(/^CRS-/);
+    expect((await listCourseRecords()).body).toMatchObject({ items: [{ id: recId, status: "Active" }], total: 1 });
+    expect(recId).toBe(draftRecord.id);
     expect(((await call("GET", `records/courses/${recId}`, as("hod", "COL-1001"))).body as { record: { status: string } }).record.status).toBe("Active");
+    const retry = await call("POST", `learning-courses/${c.id}/publish`, principal);
+    expect(retry.body).toMatchObject({ status: "Published", courseRecordId: recId });
+    expect((await listCourseRecords()).body).toMatchObject({ total: 1 });
     // published courses are read-only
     expect((await call("PUT", `learning-courses/${c.id}/quiz`, as("hod", "COL-1001"), { version: 99, passMark: 60, durationMin: 40, questions: reviewed })).status).toBe(409);
   });
@@ -123,6 +134,28 @@ describe("course generation (HOD)", () => {
 });
 
 describe("rich lessons", () => {
+  it("teaches recognized syllabus topics with offline notes, a solved example, and model answers", () => {
+    const { units } = buildUnits({
+      ...brief,
+      title: "Binary and Boolean Basics",
+      mode: "syllabus",
+      syllabus: "Unit I: Binary numbers\nBinary place value\nDecimal and binary notation\nUnit II: Boolean logic\nTruth tables",
+    }, "engineering");
+    const [,, boolean] = units;
+    const [concepts, example, practice] = boolean!.lessons;
+    expect(concepts).toMatchObject({ title: "Truth tables", layout: "concepts" });
+    expect(concepts!.body).toContain("four rows");
+    expect(concepts!.body).toContain("at least one input");
+    expect(concepts!.figures).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "portrait", person: "george-boole", title: "George Boole" }),
+      expect.objectContaining({ kind: "compare", title: "AND, OR and XOR truth table" }),
+    ]));
+    const conversion = units[1]!.lessons.find((lesson) => lesson.title === "Decimal and binary notation");
+    expect(conversion?.figures).toEqual([expect.objectContaining({ kind: "flow", title: "Convert 13 to binary" })]);
+    expect(example?.body).toContain("OR produces 1");
+    expect(practice?.practice?.some(({ a }) => a.includes("XOR produces 0"))).toBe(true);
+  });
+
   it("each library chapter has concepts, a worked example and practice with media links", async () => {
     const c = (await call("POST", "learning-courses/generate", as("hod", "COL-1006"), { ...brief, department: "Pathology", title: "General Pathology", semester: "Phase II" })).body as unknown as {
       units: Array<{ title: string; part?: string; lessons: Array<{ layout?: string; terms?: unknown[]; practice?: unknown[]; links?: Array<{ url: string }> }> }>;

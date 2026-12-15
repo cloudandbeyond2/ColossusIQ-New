@@ -1,11 +1,12 @@
 import { z } from "zod";
+import { LEARNING_PORTRAITS, PORTRAIT_IDS } from "@/lib/learning-portraits";
 
 /*
  * Lesson figures: labelled diagrams the course author (or the AI, for faculty to review) attaches to a lesson. They are
  * stored as plain data and drawn by our own renderer, so every label is exact text and nothing can carry script.
  */
 
-export const FIGURE_KINDS = ["flow", "cycle", "layers", "tree", "compare", "timeline", "parts"] as const;
+export const FIGURE_KINDS = ["flow", "cycle", "layers", "tree", "compare", "timeline", "parts", "portrait"] as const;
 export type FigureKind = (typeof FIGURE_KINDS)[number];
 export const MAX_FIGURES = 4;
 
@@ -18,6 +19,7 @@ const Leaf = z.object({ label: t(60) });
 const Branch = z.object({ label: t(60), children: z.array(Leaf).max(5).default([]) });
 
 const FigureShapes = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("portrait"), ...common, person: z.enum(PORTRAIT_IDS) }).strict(),
   z.object({ kind: z.literal("flow"), ...common, steps: z.array(step).min(3).max(7) }),
   z.object({ kind: z.literal("cycle"), ...common, steps: z.array(step).min(3).max(6) }),
   /** Top of the picture first (for example the application layer above the network layer). */
@@ -38,6 +40,14 @@ const FigureShapes = z.discriminatedUnion("kind", [
 export const Figure = FigureShapes.refine((f) => f.kind !== "compare" || f.rows.every((r) => r.cells.length === f.columns.length), { message: "Every row needs one cell per column", path: ["rows"] });
 export type Figure = z.infer<typeof FigureShapes>;
 
+export function lessonPortraits(text: string): Array<Extract<Figure, { kind: "portrait" }>> {
+  const words = ` ${text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+  return PORTRAIT_IDS.flatMap((person) => {
+    const title = LEARNING_PORTRAITS[person].name;
+    return words.includes(` ${title.toLowerCase()} `) ? [{ kind: "portrait", person, title, caption: "" }] : [];
+  });
+}
+
 export const KIND_LABEL: Record<FigureKind, string> = {
   flow: "Process",
   cycle: "Cycle",
@@ -46,6 +56,7 @@ export const KIND_LABEL: Record<FigureKind, string> = {
   compare: "Comparison",
   timeline: "Timeline",
   parts: "Components",
+  portrait: "Portrait",
 };
 
 /** Runs `fn` over every piece of text in a figure (used to clean model or author text). */
@@ -53,6 +64,8 @@ export function mapFigureText(f: Figure, fn: (s: string) => string): Figure {
   const s = (v: { label: string; detail: string }) => ({ label: fn(v.label), detail: fn(v.detail) });
   const base = { title: fn(f.title), caption: fn(f.caption) };
   switch (f.kind) {
+    case "portrait":
+      return { kind: f.kind, person: f.person, title: LEARNING_PORTRAITS[f.person].name, caption: base.caption };
     case "flow":
     case "cycle":
       return { kind: f.kind, ...base, steps: f.steps.map(s) };
@@ -73,6 +86,8 @@ export function mapFigureText(f: Figure, fn: (s: string) => string): Figure {
 export function describeFigure(f: Figure): string {
   const join = (xs: string[]) => xs.join("; ");
   switch (f.kind) {
+    case "portrait":
+      return `Portrait of ${LEARNING_PORTRAITS[f.person].name}`;
     case "flow":
       return `${f.title}. Steps in order: ${join(f.steps.map((x, i) => `${i + 1}. ${x.label}`))}`;
     case "cycle":

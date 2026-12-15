@@ -17,7 +17,7 @@ import { ConfirmDelete } from "@/components/crud/confirm-delete";
 import { LessonContent } from "@/components/learning/lesson-content";
 import { ImageField } from "@/components/crud/image-field";
 import { LessonFigure } from "@/components/learning/figure";
-import { KIND_LABEL, type Figure } from "@/lib/api/figure-schemas";
+import { KIND_LABEL, MAX_FIGURES, lessonPortraits, type Figure } from "@/lib/api/figure-schemas";
 import { parseVideoUrl } from "@/lib/video";
 import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
@@ -256,7 +256,7 @@ function NewCourse({ ctx, go }: { ctx: LearningContext; go: (q: string) => void 
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   const create = useMutation({
-    mutationFn: () => apiFetch("/api/v1/learning-courses/generate", StaffCourseDetail, { method: "POST", timeoutMs: 150_000, body: { ...form, syllabus: form.mode === "syllabus" ? form.syllabus : undefined } }),
+    mutationFn: () => apiFetch("/api/v1/learning-courses/generate", StaffCourseDetail, { method: "POST", timeoutMs: 300_000, body: { ...form, syllabus: form.mode === "syllabus" ? form.syllabus : undefined } }),
     onSuccess: (c) => {
       qc.setQueryData(["studio-course", c.id], c);
       qc.invalidateQueries({ queryKey: ["studio-courses"] });
@@ -352,7 +352,7 @@ function NewCourse({ ctx, go }: { ctx: LearningContext; go: (q: string) => void 
               </p>
             ) : null}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-              {create.isPending ? <p role="status" className="text-sm text-ink-3">AI is drafting your chapters, lessons and 30 questions — this can take up to a minute. Please keep this page open.</p> : <AiLabel />}
+              {create.isPending ? <p role="status" className="text-sm text-ink-3">Drafting teaching notes, worked examples and 30 assessment questions. This can take a few minutes. Please keep this page open.</p> : <AiLabel />}
               <Button type="submit" size="lg" disabled={!valid || create.isPending}>
                 {create.isPending ? <Spinner /> : <Fi name="sparkles" />} Generate course & continue <Fi name="arrow-right" />
               </Button>
@@ -715,27 +715,27 @@ function shortTitle(title: string, chapter: string): string {
   return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 
-/** The diagrams the AI drew for a lesson: faculty check each one, fix its title or caption, or remove it. */
+/** Review, caption, or remove a generated diagram or sourced portrait. */
 function FiguresEditor({ figures, onChange }: { figures: Figure[]; onChange: (f: Figure[]) => void }) {
   if (!figures.length) return null;
   const set = (i: number, p: Partial<Pick<Figure, "title" | "caption">>) => onChange(figures.map((f, j) => (j === i ? { ...f, ...p } : f)));
   return (
     <div>
       <p className="flex items-center gap-2 text-sm font-semibold text-ink">
-        <Fi name="chart-network" className="text-brand" /> Diagrams
+        <Fi name="chart-network" className="text-brand" /> Lesson visuals
       </p>
-      <p className="mt-1 text-xs text-ink-3">Drawn for this lesson by the AI. Check that every label is correct before you publish; remove any diagram that is wrong.</p>
+      <p className="mt-1 text-xs text-ink-3">Check diagram labels and confirm each portrait matches the person discussed before publishing.</p>
       <div className="mt-3 space-y-3">
         {figures.map((f, i) => (
           <div key={i} className="rounded-xl bg-surface-2/60 p-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-medium text-brand">{KIND_LABEL[f.kind]}</span>
-              <input aria-label={`Diagram ${i + 1} title`} className={cn(inputClass, "min-w-48 flex-1")} maxLength={80} value={f.title} onChange={(e) => set(i, { title: e.target.value })} />
-              <Button size="sm" variant="ghost" aria-label={`Remove diagram ${i + 1}`} onClick={() => onChange(figures.filter((_, j) => j !== i))}>
+              <input aria-label={`Visual ${i + 1} title`} className={cn(inputClass, "min-w-48 flex-1")} maxLength={80} value={f.title} readOnly={f.kind === "portrait"} onChange={(e) => set(i, { title: e.target.value })} />
+              <Button size="sm" variant="ghost" aria-label={`Remove visual ${i + 1}`} onClick={() => onChange(figures.filter((_, j) => j !== i))}>
                 <Fi name="trash" />
               </Button>
             </div>
-            <textarea aria-label={`Diagram ${i + 1} caption`} className={cn(inputClass, "mt-2 min-h-16")} maxLength={300} value={f.caption} placeholder="Caption: how to read this diagram" onChange={(e) => set(i, { caption: e.target.value })} />
+            <textarea aria-label={`Visual ${i + 1} caption`} className={cn(inputClass, "mt-2 min-h-16")} maxLength={300} value={f.caption} placeholder={f.kind === "portrait" ? "Explain this person's connection to the lesson" : "Explain how to read this diagram"} onChange={(e) => set(i, { caption: e.target.value })} />
             <details className="mt-2">
               <summary className="cursor-pointer text-xs font-medium text-brand">Preview</summary>
               <LessonFigure figure={f} className="mt-2" />
@@ -751,11 +751,26 @@ function FiguresEditor({ figures, onChange }: { figures: Figure[]; onChange: (f:
 function MediaEditor({ lesson, patch }: { lesson: Lesson; patch: (p: Partial<Lesson>) => void }) {
   const videos = lesson.videos ?? [];
   const images = lesson.images ?? [];
+  const figures = lesson.figures ?? [];
+  const suggestions = lessonPortraits(`${lesson.title}\n${lesson.body}`)
+    .filter((portrait) => !figures.some((f) => f.kind === "portrait" && f.person === portrait.person));
   const setVideo = (i: number, v: Partial<{ title: string; url: string }>) => patch({ videos: videos.map((x, j) => (j === i ? { ...x, ...v } : x)) });
   const setImage = (i: number, v: Partial<{ ref: string; caption: string }>) => patch({ images: images.map((x, j) => (j === i ? { ...x, ...v } : x)) });
   return (
     <div className="space-y-5 rounded-2xl border border-line p-4 sm:p-5">
-      <FiguresEditor figures={lesson.figures ?? []} onChange={(figures) => patch({ figures })} />
+      <FiguresEditor figures={figures} onChange={(next) => patch({ figures: next })} />
+      {suggestions.length ? (
+        <div>
+          <p className="text-sm font-semibold text-ink">Portraits for people mentioned</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {suggestions.map((portrait) => (
+              <Button key={portrait.person} size="sm" variant="secondary" disabled={figures.length >= MAX_FIGURES} onClick={() => patch({ figures: [...figures, portrait] })}>
+                <Fi name="plus" /> Add portrait of {portrait.title}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <div>
         <div className="flex items-center justify-between gap-2">
           <p className="flex items-center gap-2 text-sm font-semibold text-ink">

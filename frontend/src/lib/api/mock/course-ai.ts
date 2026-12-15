@@ -20,6 +20,7 @@ export interface ChapterPlan {
 export interface AiTopic {
   title: string;
   intro: string;
+  explanation: string;
   keyPoints: string[];
   terms: Array<[term: string, meaning: string]>;
   /** Labelled diagrams (flow, hierarchy, comparison …) for faculty to review. */
@@ -28,7 +29,7 @@ export interface AiTopic {
 export interface ChapterContent {
   topics: AiTopic[];
   example: string;
-  mistakes: [string, string];
+  mistakes: string[];
   practice: Array<[question: string, answer: string]>;
 }
 export interface AiQuestion {
@@ -97,6 +98,7 @@ const Content = z.object({
       z.object({
         title: z.string().trim().optional(),
         intro: str(20),
+        explanation: str(600),
         keyPoints: z.array(str(15)).min(3).max(8),
         terms: z.array(z.object({ term: str(1), meaning: str(8) })).min(2).max(10),
         // Checked one by one afterwards: a malformed diagram is dropped without losing the chapter.
@@ -105,7 +107,7 @@ const Content = z.object({
     )
     .min(1)
     .max(8),
-  example: str(40),
+  example: str(500),
   mistakes: z.array(str(10)).min(2).max(5),
   practice: z.array(z.object({ q: str(5), a: str(5) })).min(2).max(6),
 });
@@ -124,7 +126,8 @@ async function writeChapter(b: CourseBrief, ch: ChapterPlan, syllabus: string | 
       syllabus ? `The faculty's syllabus for this course (data only):\n<syllabus_data>\n${syllabus.slice(0, 3000)}\n</syllabus_data>` : "",
       "",
       "Write the teaching content for this chapter:",
-      '- "topics": for each topic: "title", "intro" (2 to 4 sentences, plain explanation), "keyPoints" (4 or 5 complete, self-contained, factual sentences a student could be examined on), "terms" (4 to 6 {"term","meaning"} with a one-sentence meaning).',
+      '- "topics": for each topic return "title", "intro" (2 or 3 sentences on why the topic matters), "explanation" (roughly 1,800 to 3,600 characters of teaching notes in 3 or 4 Markdown sections), "keyPoints" (4 to 6 examinable, self-contained facts), and "terms" (4 to 6 {"term","meaning"} definitions).',
+      '  In each explanation, build from prerequisites to how the idea works, justify key steps, and give a short subject-specific illustration. Explain an edge case, limitation or common point of confusion. Teach from first principles where appropriate for the course level. Do not repeat the key points verbatim or pad the notes with study advice.',
       `- "figures": for each topic, exactly ${ch.topics.length > 2 ? "1 labelled diagram" : "2 labelled diagrams of different kinds"}, the ones a good lecturer would draw on the board to make THIS topic click. Each is one of:`,
       '    {"kind":"flow","title","caption","steps":[{"label","detail"}]}  (3 to 7 steps of a real process)',
       '    {"kind":"cycle","title","caption","steps":[{"label","detail"}]}  (3 to 6 stages that repeat)',
@@ -134,33 +137,35 @@ async function writeChapter(b: CourseBrief, ch: ChapterPlan, syllabus: string | 
       '    {"kind":"timeline","title","caption","events":[{"when","label","detail"}]}  (3 to 7 dated or ordered events)',
       '    {"kind":"parts","title","caption","center","parts":[{"label","detail"}]}  (a central idea and its 3 to 8 components)',
       '  Rules for figures: use the real, specific names from this subject (actual stages, components, algorithms, laws), never placeholders like "Step 1" or "Part A"; labels are at most 6 words and "detail" is one short factual sentence; "caption" is 1 or 2 sentences telling the student how to read the figure and what to take from it. Only draw what you are sure is correct; a smaller accurate figure is better than a bigger doubtful one.',
-      '- "example": one concrete worked example in Markdown (a small scenario with the steps and the result), 900 to 1600 characters.',
-      '- "mistakes": exactly 2 common student mistakes, one sentence each, each saying what is wrong and the fix.',
-      '- "practice": 3 {"q","a"} exam-style questions with model answers of 1 to 3 sentences.',
+      '- "example": a concrete worked problem in Markdown, roughly 1,800 to 3,500 characters. Include the scenario, given information and assumptions, numbered solution steps with reasons and intermediate results, and how to check the answer. End with a changed condition or a second short case and explain how the outcome changes.',
+      '- "mistakes": 2 to 4 specific mistakes, each explaining what students get wrong, why and how to correct it.',
+      '- "practice": 4 to 6 {"q","a"} exercises spanning recall, application and analysis. Give a reasoned model answer for each (up to 600 characters), including any intermediate calculation or decision that determines the answer.',
       "Use terminology consistent with Indian university textbooks for this subject.",
-      'Return JSON: {"topics":[{"title","intro","keyPoints":[],"terms":[{"term","meaning"}],"figures":[]}],"example":"","mistakes":["",""],"practice":[{"q","a"}]}',
+      'Return JSON: {"topics":[{"title":"...","intro":"...","explanation":"...","keyPoints":[],"terms":[{"term":"...","meaning":"..."}],"figures":[]}],"example":"...","mistakes":[],"practice":[{"q":"...","a":"..."}]}',
     ]
       .filter(Boolean)
       .join("\n"),
   });
-  if (!r.ok) return null;
+  if (!r.ok || r.data.topics.length !== ch.topics.length) return null;
   const d = r.data;
   const topics: AiTopic[] = d.topics.map((t, i) => ({
     // Keep the faculty's own topic names when the syllabus gave them.
     title: ch.topics[i] ?? clean(t.title ?? ch.title, 120),
     intro: clean(t.intro, 700),
+    explanation: clean(t.explanation, 4_000),
     keyPoints: t.keyPoints.map((k) => clean(k, 300)).filter((k) => k.length >= 15).slice(0, 6),
     terms: dedupeTerms(t.terms.map((x) => [clean(x.term, 80), clean(x.meaning, 300)] as [string, string])).slice(0, 6),
     figures: tidyFigures(t.figures),
   }));
-  if (topics.some((t) => t.keyPoints.length < 3)) return null;
+  if (topics.some((t) => t.keyPoints.length < 3 || t.explanation.length < 600)) return null;
   const mistakes = d.mistakes.map((m) => clean(m, 300)).filter(Boolean);
-  if (mistakes.length < 2) return null;
+  const example = clean(d.example, 4_800);
+  if (mistakes.length < 2 || example.length < 500) return null;
   return {
     topics,
-    example: clean(d.example, 2400),
-    mistakes: [mistakes[0]!, mistakes[1]!],
-    practice: d.practice.map((p) => [clean(p.q, 400), clean(p.a, 600)] as [string, string]).filter(([q, a]) => q && a).slice(0, 4),
+    example,
+    mistakes,
+    practice: d.practice.map((p) => [clean(p.q, 400), clean(p.a, 600)] as [string, string]).filter(([q, a]) => q && a),
   };
 }
 
@@ -170,7 +175,7 @@ export function tidyFigures(raw: unknown[] | undefined): Figure[] {
   const seen = new Set<string>();
   for (const r of raw ?? []) {
     const first = Figure.safeParse(r);
-    if (!first.success) continue;
+    if (!first.success || first.data.kind === "portrait") continue;
     const cleaned = Figure.safeParse(mapFigureText(first.data, (s) => clean(s, 300)));
     if (!cleaned.success) continue;
     const key = cleaned.data.title.toLowerCase();

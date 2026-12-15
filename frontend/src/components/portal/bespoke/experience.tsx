@@ -33,28 +33,30 @@ export function ExperienceModule() {
 function Tiles({ s, labels }: { s: ExperienceOverview["summary"]; labels: [string, string, string, string] }) {
   const v = [s.total, s.verified, s.pending, s.rejected];
   const meta = [
-    { label: labels[0], count: v[0], icon: Award, tone: "text-brand", bg: "bg-brand/10 border-brand/20" },
-    { label: labels[1], count: v[1], icon: ShieldCheck, tone: "text-teal", bg: "bg-teal/10 border-teal/20" },
-    { label: labels[2], count: v[2], icon: Clock, tone: "text-amber", bg: "bg-amber/10 border-amber/20" },
-    { label: labels[3], count: v[3], icon: RotateCcw, tone: "text-rose", bg: "bg-rose/10 border-rose/20" },
+    { label: labels[0], count: v[0], icon: Award, tone: "text-brand", bg: "bg-brand/10" },
+    { label: labels[1], count: v[1], icon: ShieldCheck, tone: "text-teal", bg: "bg-teal/10" },
+    { label: labels[2], count: v[2], icon: Clock, tone: "text-amber", bg: "bg-amber/10" },
+    { label: labels[3], count: v[3], icon: RotateCcw, tone: "text-rose", bg: "bg-rose/10" },
   ];
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {meta.map((m) => {
-        const Icon = m.icon;
-        return (
-          <Card key={m.label} className="p-5 transition-shadow hover:shadow-xs">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-ink-3">{m.label}</p>
-              <div className={cn("flex size-9 items-center justify-center rounded-xl border", m.bg)}>
-                <Icon className={cn("size-4.5", m.tone)} />
+    <Card className="overflow-hidden border-line/70 bg-gradient-to-br from-surface via-surface to-brand/[0.02] shadow-sm">
+      <div className="grid grid-cols-2 divide-y divide-line/60 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+        {meta.map((m) => {
+          const Icon = m.icon;
+          return (
+            <div key={m.label} className="flex items-center gap-3.5 px-5 py-4">
+              <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", m.bg)}>
+                <Icon className={cn("size-5", m.tone)} />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-[11px] font-medium uppercase tracking-wider text-ink-3">{m.label}</p>
+                <p className="mt-0.5 text-xl font-bold tracking-tight text-ink tabular-nums">{m.count}</p>
               </div>
             </div>
-            <p className="mt-2 text-2xl font-bold tracking-tight text-ink">{m.count}</p>
-          </Card>
-        );
-      })}
-    </div>
+          );
+        })}
+      </div>
+    </Card>
   );
 }
 
@@ -315,32 +317,45 @@ function Review({ data }: { data: ExperienceOverview }) {
   return (
     <div className="space-y-6">
       <Tiles s={data.summary} labels={["Activities in college", "Verified", "Waiting for you", "Sent back"]} />
-      <Card>
-        <div className="flex flex-col gap-3 border-b border-line p-4 lg:flex-row lg:items-center">
-          <div className="flex flex-wrap gap-1" role="tablist" aria-label="Status">
-            {tabs.map(([t, n, label]) => (
-              <button
-                key={t}
-                role="tab"
-                aria-selected={tab === t}
-                onClick={() => setTab(t)}
-                className={cn(
-                  "rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
-                  tab === t ? "bg-brand text-white shadow-xs" : "text-ink-3 hover:bg-surface-2 hover:text-ink"
-                )}
-              >
-                {label} · {n}
-              </button>
-            ))}
+      <Card className="overflow-hidden border-line/70 bg-surface">
+        <div className="flex flex-col gap-3 border-b border-line/70 px-5 pt-2 pb-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar -mb-3 pb-0" role="tablist" aria-label="Status">
+            {tabs.map(([t, n, label]) => {
+              const isActive = tab === t;
+              return (
+                <button
+                  key={t}
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setTab(t)}
+                  className={cn(
+                    "flex items-center gap-2 border-b-2 px-3 py-3 text-xs font-medium transition-colors whitespace-nowrap",
+                    isActive
+                      ? "border-brand text-brand font-semibold"
+                      : "border-transparent text-ink-3 hover:border-line hover:text-ink"
+                  )}
+                >
+                  <span>{label}</span>
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                      isActive ? "bg-brand/10 text-brand" : "bg-surface-2 text-ink-3"
+                    )}
+                  >
+                    {n}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="flex flex-1 flex-wrap items-center gap-2">
-            <div className="relative min-w-50 flex-1">
+          <div className="flex flex-wrap items-center gap-2.5 lg:pb-0">
+            <div className="relative min-w-[210px] flex-1 sm:flex-initial">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
               <input
                 aria-label="Search"
-                className={cn(inputClass, "pl-9 text-xs")}
-                placeholder="Search student, roll number, activity, club…"
+                className="h-9 w-full rounded-xl border border-line/80 bg-surface-2/40 pl-9 pr-3 text-xs text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 sm:w-64"
+                placeholder="Search student, roll number, activity..."
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />
@@ -350,7 +365,7 @@ function Review({ data }: { data: ExperienceOverview }) {
               <Filter className="size-3.5 text-ink-3" aria-hidden="true" />
               <select
                 aria-label="Filter by Category"
-                className={cn(inputClass, "w-auto text-xs py-1.5")}
+                className="h-9 rounded-xl border border-line/80 bg-surface-2/40 px-3 text-xs font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
               >
