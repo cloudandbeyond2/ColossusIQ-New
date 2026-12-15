@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowRight, RotateCcw } from "lucide-react";
 import { describeFigure, KIND_LABEL, type Figure } from "@/lib/api/figure-schemas";
+import { LEARNING_PORTRAITS } from "@/lib/learning-portraits";
 import { cn } from "@/lib/utils";
 
 /* Fills that stay legible under white text in light and dark themes (same family as the chapter banners). */
@@ -175,8 +176,26 @@ function Parts({ center, parts }: { center: string; parts: Array<{ label: string
   );
 }
 
-/** One lesson figure: a labelled diagram with a caption saying how to read it. */
+/** One lesson visual with a caption or a source credit. */
 export function LessonFigure({ figure: f, className }: { figure: Figure; className?: string }) {
+  if (f.kind === "portrait") {
+    const portrait = LEARNING_PORTRAITS[f.person];
+    return (
+      <figure className={cn("flex flex-col items-start gap-4 rounded-2xl border border-line bg-surface p-5 sm:flex-row sm:items-center", className)}>
+        <a href={portrait.src} target="_blank" rel="noopener noreferrer" aria-label={`Open full-size portrait of ${portrait.name}`} className="shrink-0 rounded-lg">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={portrait.src} alt={`Portrait of ${portrait.name}`} loading="lazy" className="h-40 w-32 rounded-lg bg-surface-2 object-contain" />
+        </a>
+        <figcaption className="min-w-0 space-y-2">
+          <span className="eyebrow block">Historical portrait</span>
+          <span className="display block text-lg leading-snug text-ink">{portrait.name}</span>
+          {f.caption ? <p className="text-sm text-ink-2">{f.caption}</p> : null}
+          <p className="text-xs leading-relaxed text-ink-3">{portrait.credit} · {portrait.rights}</p>
+          <a href={portrait.source} target="_blank" rel="noopener noreferrer" className="block text-xs font-medium text-brand underline">Wikimedia Commons source</a>
+        </figcaption>
+      </figure>
+    );
+  }
   return (
     <figure className={cn("rounded-2xl border border-line bg-surface p-5 sm:p-6", className)}>
       <figcaption className="mb-4">

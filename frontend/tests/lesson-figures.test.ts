@@ -19,15 +19,21 @@ vi.mock("@/lib/ai/gemini", async (orig) => {
         const title = /Chapter \d+ of \d+: (.+)/.exec(p)![1]!;
         const listed = /Topics to cover[^:]*: (.+)/.exec(p);
         const names = listed ? [...listed[1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!) : [title];
+        const walkthrough = [
+          "Start by comparing two plans that return the same rows. In the first plan the database reads every row. In the second it uses an index to find matching rows. Before comparing speed, check that the same filter and projection apply to both plans.",
+          "Choose a small table and count how many records each plan must inspect when the filter matches a single row. Now change the filter so that it matches nearly every row. The full scan may become cheaper because the indexed plan still has to fetch many separate table rows.",
+          "Explain why the amount of data returned matters alongside the number of rows inspected. Check the conclusion by rerunning the comparison with a different distribution of values.",
+        ].join("\n\n");
         data = {
           topics: names.map((name) => ({
             title: name,
             intro: `${name} explained in a few plain sentences for first-year students.`,
+            explanation: walkthrough,
             keyPoints: [1, 2, 3, 4].map((n) => `${name} fact number ${n} that a student can be examined on.`),
             terms: [1, 2, 3, 4].map((n) => ({ term: `${name} term ${n}`, meaning: `The meaning of term ${n} in ${name}.` })),
             figures: model.figures ?? samples(name),
           })),
-          example: `## Example\nA worked example of ${title} with steps and a result, long enough to be a real example for students to follow.`,
+          example: walkthrough,
           mistakes: [`Confusing ${title} with a similar idea; check the definition.`, `Skipping the assumptions of ${title}; state them first.`],
           practice: [1, 2, 3].map((n) => ({ q: `Practice question ${n} on ${title}?`, a: `Model answer ${n} for ${title}.` })),
         };
@@ -40,7 +46,7 @@ vi.mock("@/lib/ai/gemini", async (orig) => {
   };
 });
 
-import { Figure, describeFigure, mapFigureText, FIGURE_KINDS } from "@/lib/api/figure-schemas";
+import { Figure, describeFigure, lessonPortraits, mapFigureText, FIGURE_KINDS } from "@/lib/api/figure-schemas";
 import { tidyFigures } from "@/lib/api/mock/course-ai";
 import { dispatch } from "@/lib/api/mock/router";
 import type { SessionPayload } from "@/lib/auth/session";
@@ -53,6 +59,7 @@ function samples(name: string): unknown[] {
   ];
 }
 const ALL: Record<string, unknown> = {
+  portrait: { kind: "portrait", person: "george-boole", title: "George Boole", caption: "Historical context" },
   flow: { kind: "flow", title: "Query processing", caption: "", steps: [s("Parse"), s("Optimise"), s("Execute")] },
   cycle: { kind: "cycle", title: "Transaction life cycle", caption: "", steps: [s("Begin"), s("Run"), s("Commit"), s("Next transaction")] },
   layers: { kind: "layers", title: "DBMS architecture", caption: "", layers: [s("Application"), s("Query processor"), s("Storage manager")] },
@@ -66,7 +73,7 @@ const hod: SessionPayload = { sub: "hod-COL-1001", role: "hod", name: "Test hod"
 const q = new URLSearchParams();
 const call = (method: string, path: string, body?: unknown) => dispatch(method, path.split("/"), body, hod, q);
 const brief = { department: "Computer Science & Engineering", title: "Database Management Systems (figures)", level: "Intermediate (UG Year 2–3)", semester: "4", credits: 4, faculty: "Dr. Test", mode: "title" };
-interface Lesson { id: string; title: string; layout?: string; figures?: Array<{ kind: string; title: string; caption: string }> }
+interface Lesson { id: string; title: string; layout?: string; figures?: Figure[] }
 interface Detail { id: string; version: number; title: string; faculty: string; summary: string; units: Array<{ title: string; part?: string; lessons: Lesson[] }> }
 
 beforeEach(() => {
@@ -103,6 +110,15 @@ describe("figure schema", () => {
       expect(out).toContain("«");
       expect(out).not.toMatch(/"label":"[A-Za-z]/);
     }
+  });
+
+  it("matches full names once and only accepts portraits from the catalogue", () => {
+    expect(lessonPortraits("George **Boole** and George Boole. Ada Lovelace studied the engine.").map((f) => f.person))
+      .toEqual(["george-boole", "ada-lovelace"]);
+    expect(lessonPortraits("Boole and Adalovelace")).toEqual([]);
+    expect(Figure.safeParse({ ...(ALL.portrait as object), person: "unknown-person" }).success).toBe(false);
+    expect(Figure.safeParse({ ...(ALL.portrait as object), src: "https://example.com/photo.jpg" }).success).toBe(false);
+    expect(tidyFigures([ALL.portrait])).toEqual([]);
   });
 });
 
@@ -189,6 +205,24 @@ describe("editing diagrams in the studio", () => {
     });
     expect(r.status).toBe(200);
     expect(firstConcept((r.body as Detail).units).figures).toHaveLength(1);
+  });
+
+  it("saves a sourced portrait with its catalogue identity and allows removal", async () => {
+    const course = await fresh("DBMS portrait");
+    const saved = await save(course, (units) => {
+      firstConcept(units).figures!.push({ kind: "portrait", person: "ada-lovelace", title: "Wrong name", caption: "Discussed in the intro" });
+    });
+    expect(saved.status).toBe(200);
+    const updated = saved.body as Detail;
+    expect(firstConcept(updated.units).figures).toContainEqual({
+      kind: "portrait", person: "ada-lovelace", title: "Ada Lovelace", caption: "Discussed in the intro",
+    });
+    const removed = await save(updated, (units) => {
+      const lesson = firstConcept(units);
+      lesson.figures = lesson.figures!.filter((f) => f.kind !== "portrait");
+    });
+    expect(removed.status).toBe(200);
+    expect(firstConcept((removed.body as Detail).units).figures?.some((f) => f.kind === "portrait")).toBe(false);
   });
 
   it("refuses a malformed diagram and more than four", async () => {

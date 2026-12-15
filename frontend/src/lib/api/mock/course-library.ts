@@ -22,6 +22,24 @@ export interface LibraryCourse {
 
 export const COURSE_LIBRARY: LibraryCourse[] = [
   {
+    match: /\bbinary\b.*\bboolean\b/i,
+    units: [
+      {
+        title: "Number systems",
+        lessons: [
+          { title: "Binary place value", facts: ["A base-two digit contributes either zero or the power of two for its position.", "Moving one place to the left doubles a bit's weight.", "A leading zero changes the written width without changing an unsigned value."] },
+          { title: "Decimal and binary notation", facts: ["Repeated division by two produces the least significant bit first.", "An unsigned field of n bits represents the integers from 0 to 2ⁿ − 1.", "Overflow occurs when an unsigned result exceeds the available field width."] },
+        ],
+      },
+      {
+        title: "Boolean logic",
+        lessons: [
+          { title: "Truth tables", facts: ["Two Boolean inputs produce four distinct input combinations.", "Inclusive OR returns 1 when at least one input is 1.", "XOR returns 1 exactly when the inputs differ."] },
+        ],
+      },
+    ],
+  },
+  {
     match: /database|dbms|\bsql\b/i,
     units: [
       {

@@ -9,7 +9,7 @@ import { apiFetch } from "@/lib/api/client";
 import { Notification } from "@/lib/api/schemas";
 import { signOut } from "@/lib/auth/client";
 import type { Role } from "@/lib/auth/roles";
-import { LANG_LABEL, LANGS, isLang } from "@/lib/i18n/dict";
+import { LANG_LABEL, LANGS, isLang, tRole } from "@/lib/i18n/dict";
 import { cn } from "@/lib/utils";
 import { toneBar } from "@/components/ui/primitives";
 import { CommandPalette } from "./command-palette";
@@ -19,6 +19,7 @@ export function Topbar({
   role,
   name,
   roleLabel,
+  collegeName,
   departmentName = null,
   canChat,
   onMentor,
@@ -29,6 +30,7 @@ export function Topbar({
   role: Role;
   name: string;
   roleLabel: string;
+  collegeName: string;
   departmentName?: string | null;
   canChat: boolean;
   onMenu?: () => void;
@@ -60,24 +62,29 @@ export function Topbar({
 
   return (
     <header className="sticky top-0 z-30 border-b border-line/70 bg-surface/80 backdrop-blur-xl supports-[backdrop-filter]:bg-surface/70 print:hidden">
-      <div className="flex h-16 items-center gap-2 px-4 sm:px-6 lg:px-8">
+      <div className="flex min-h-16 flex-wrap items-center gap-x-2 gap-y-0 px-3 py-2 sm:px-6 lg:px-8">
         {menuButton}
+        <div className="mr-2 min-w-0 max-w-44 flex-1 lg:flex-none">
+          {!collegeSwitcher ? <p className="truncate text-sm font-semibold text-ink" title={collegeName}>{collegeName}</p> : null}
+          <p className="truncate text-xs text-ink-3">{tRole(role, lang, roleLabel)}</p>
+        </div>
+        {collegeSwitcher ? <div className="order-3 mt-1 w-full sm:order-none sm:mt-0 sm:w-auto">{collegeSwitcher}</div> : null}
         <button
+          type="button"
           onClick={() => setPaletteOpen(true)}
-          className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-line bg-bg px-3.5 text-left text-sm text-ink-3 transition-colors hover:border-brand/40 sm:max-w-md"
-          aria-label="Search"
+          className="flex size-10 shrink-0 items-center justify-center gap-2.5 rounded-lg border border-line bg-bg text-left text-sm text-ink-3 transition-colors hover:border-brand/40 xl:ml-3 xl:w-auto xl:min-w-0 xl:max-w-md xl:flex-1 xl:justify-start xl:px-3"
+          aria-label={t("nav.search")}
         >
           <Fi name="search" className="shrink-0 text-sm" />
-          <span className="truncate">{t("nav.search")}</span>
-          <kbd className="ml-auto hidden rounded border border-line px-1.5 text-[10px] font-medium sm:inline">Ctrl K</kbd>
+          <span className="hidden truncate xl:inline">{t("nav.search")}</span>
+          <kbd className="ml-auto hidden shrink-0 rounded border border-line px-1.5 text-[10px] font-medium xl:inline">Ctrl K</kbd>
         </button>
 
-        {collegeSwitcher}
         <div className="ml-auto flex items-center gap-1">
           {canChat ? (
-            <button onClick={onMentor} className="hidden h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-gold to-amber px-4 text-sm font-medium text-white shadow-md shadow-gold/25 hover:brightness-105 md:inline-flex">
+            <button onClick={onMentor} aria-label={t("nav.mentor")} className="hidden h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm font-medium text-brand hover:bg-brand-soft md:inline-flex">
               <Fi name="sparkles" />
-              {t("nav.mentor")}
+              <span className="hidden 2xl:inline">{t("nav.mentor")}</span>
             </button>
           ) : null}
 

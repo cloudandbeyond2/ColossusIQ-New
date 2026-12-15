@@ -32,6 +32,7 @@ export default async function PortalLayout({ children, params }: { children: Rea
         role={role}
         roleLabel={ROLE_META[role].label}
         name={session.name}
+        userId={session.sub}
         departmentName={ctx.departmentName}
         universityName={UNIVERSITY.name}
         collegeName={brand.customised && brand.name ? brand.name : ctx.collegeName}

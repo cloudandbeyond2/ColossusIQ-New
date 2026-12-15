@@ -1,7 +1,7 @@
 import "server-only";
 import { randomInt } from "node:crypto";
 import { z } from "zod";
-import { MEDIA_REF_RE, RESOURCES, emptyValues } from "@/config/resources";
+import { MEDIA_REF_RE } from "@/config/resources";
 import { streamOptions, type Stream } from "@/config/streams";
 import { ALL_COLLEGES } from "@/config/tenancy";
 import { can } from "@/lib/auth/roles";
@@ -15,13 +15,13 @@ import { TOPIC_EXTRA, type TopicExtra } from "./course-library-extra";
 import { allLessons, completedLessons, courseCompleted, type CourseUnit, type LearningCourse, type Lesson } from "./course-state";
 import { aiQuestions, planChapters, writeChapters, type AiTopic, type ChapterContent, type ChapterPlan, type CourseBrief } from "./course-ai";
 import { geminiEnabled } from "@/lib/ai/gemini";
-import { Figure, MAX_FIGURES, mapFigureText } from "@/lib/api/figure-schemas";
+import { Figure, MAX_FIGURES, lessonPortraits, mapFigureText } from "@/lib/api/figure-schemas";
 import { rateLimit } from "./rate-limit";
 import { getStore, withRequestContext } from "@/lib/data";
 import { recordFacultyEvent } from "./faculty-activity";
 import { bankFor, templateQuestions, type BankQuestion } from "./learning-content";
 import { courseCode, newId, shuffleOptions, type Quiz } from "./learning";
-import { collegeIndex, collegeName, collegeStream, createRecord, getCollege } from "./records";
+import { collegeIndex, collegeName, collegeStream, getCollege } from "./records";
 import type { MockResult } from "./router";
 
 const ok = (body: unknown, status = 200): MockResult => ({ status, body });
@@ -101,9 +101,6 @@ const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"
 const ORIENTATION = "Getting started";
 const REVISION = "Course revision";
 
-/** What the template lessons take, plus the diagrams the AI drew for the topic. */
-type LessonExtra = TopicExtra & { figures?: Figure[] };
-
 interface GenCtx {
   course: string;
   department: string;
@@ -149,7 +146,7 @@ function overviewLesson(ctx: GenCtx, chapters: string[]): Lesson {
   };
 }
 
-function conceptsLesson(ctx: GenCtx, topic: string, facts: readonly string[], extra?: LessonExtra): Lesson {
+function conceptsLesson(ctx: GenCtx, topic: string, facts: readonly string[], extra?: TopicExtra): Lesson {
   const keyPoints = facts.length
     ? [...facts]
     : [
@@ -158,36 +155,48 @@ function conceptsLesson(ctx: GenCtx, topic: string, facts: readonly string[], ex
         `Most mistakes in ${topic} come from skipping assumptions — state them first.`,
       ];
   const intro =
-    extra?.intro ?? `${topic} is part of ${ctx.course}. This lesson introduces the idea, the vocabulary used with it and where it is applied in ${ctx.department}. Your faculty will add detailed notes for your syllabus.`;
+    extra?.intro ?? (facts.length
+      ? `This lesson introduces ${topic} in ${ctx.course}. Start with the key points, then explain how they relate to each other before attempting the chapter exercises.`
+      : `Use this reading guide alongside your prescribed material for ${topic}. Your faculty can add the course-specific explanation and examples during review.`);
+  const notes = extra?.explanation ?? (facts.length ? "" : [
+    "## Guided reading",
+    "Find the definition in your assigned text or lecture notes. Write it in your own words and record which conditions must be true for the definition or method to apply.",
+    "Choose one example from that source. Identify the starting information, track what changes at each step, and explain what the result means in the original problem.",
+    "Compare it with a case where a condition is missing. Decide whether the method still applies and explain which observation or reference supports your decision.",
+  ].join("\n\n"));
+  const body = [
+    "## Introduction",
+    intro,
+    "",
+    ...(notes ? [notes, ""] : []),
+    "## The key points",
+    ...keyPoints.map((point, i) => `${i + 1}. ${point}`),
+    "",
+    "## Making it stick",
+    "Close the notes and explain one of the key points aloud. Give a concrete example, state the condition it depends on, and compare your explanation with the lesson.",
+  ].join("\n");
+  const figures = [...lessonPortraits(`${topic}\n${body}`), ...(extra?.figures ?? [])].slice(0, MAX_FIGURES);
   return {
     id: ctx.next(),
     title: `${topic} — key concepts`,
     layout: "concepts",
-    minutes: 20,
+    minutes: extra?.explanation ? 30 : 20,
     objectives: [`Explain what ${topic} is and why it matters`, `State the key points of ${topic}`, extra ? `Use the key terms of ${topic} correctly` : `Relate ${topic} to ${ctx.department}`],
-    body: [
-      `## Introduction`,
-      intro,
-      ``,
-      `## The key points`,
-      ...keyPoints.map((p, i) => `${i + 1}. ${p}`),
-      ``,
-      `## Making it stick`,
-      `The concept map above shows how these points connect. For each one, ask yourself **why** it is true and what would go wrong if it were not — being able to give the reason is what separates understanding from memorising. The worked example in the next lesson puts these ideas to use.`,
-    ].join("\n"),
+    body,
     keyPoints,
     terms: extra?.terms.map(([term, meaning]) => ({ term, meaning })) ?? [],
     links: referenceLinks(topic, ctx.course),
-    ...(extra?.figures?.length ? { figures: extra.figures } : {}),
+    ...(figures.length ? { figures } : {}),
   };
 }
 
 function exampleLesson(ctx: GenCtx, topic: string, extra: TopicExtra): Lesson {
+  const figures = lessonPortraits(`${topic}\n${extra.example}`);
   return {
     id: ctx.next(),
     title: `${topic} — worked example`,
     layout: "example",
-    minutes: 20,
+    minutes: extra.example.length >= 500 ? 25 : 20,
     objectives: [`Follow a worked example of ${topic}`, `Recognise the most common mistakes`, `Apply ${topic} to a new problem`],
     body: [
       `## Worked example`,
@@ -201,10 +210,11 @@ function exampleLesson(ctx: GenCtx, topic: string, extra: TopicExtra): Lesson {
     ].join("\n"),
     keyPoints: [...extra.mistakes],
     links: referenceLinks(topic, ctx.course),
+    ...(figures.length ? { figures } : {}),
   };
 }
 
-function practiceLesson(ctx: GenCtx, topic: string, facts: readonly string[], extra?: TopicExtra): Lesson {
+function practiceLesson(ctx: GenCtx, topic: string, facts: readonly string[], extra?: Pick<TopicExtra, "practice">): Lesson {
   const practice = extra
     ? extra.practice.map(([q, a]) => ({ q, a }))
     : [
@@ -215,16 +225,19 @@ function practiceLesson(ctx: GenCtx, topic: string, facts: readonly string[], ex
     id: ctx.next(),
     title: `${topic} — practice & recap`,
     layout: "practice",
-    minutes: 15,
+    minutes: practice.length > 3 ? 25 : 15,
     objectives: [`Check your understanding of ${topic}`, `Recall the key points without notes`],
     body: [
       `## Recap`,
       `Before moving on, make sure you can explain every item in the checklist without looking back.`,
       ``,
       `## Practice`,
-      `Write or say your answer first, then reveal the model answer and compare. If you missed something, reopen the concepts lesson of this chapter.`,
+      `Attempt each question before revealing its answer. For an application problem, include the starting information, the rule you used, and the reason your conclusion follows.`,
+      ``,
+      `## Check your reasoning`,
+      `Compare the model answer with your reasoning as well as your result. Mark the first step where they differ, then retry the problem from that step without looking at the answer.`,
     ].join("\n"),
-    keyPoints: facts.length ? [...facts] : [`Explain ${topic} in your own words`, `Give an example of ${topic} from ${ctx.department}`],
+    keyPoints: facts.length ? facts.slice(0, 6) : [`Explain ${topic} in your own words`, `Give an example of ${topic} from ${ctx.department}`],
     practice,
   };
 }
@@ -293,10 +306,7 @@ export function buildUnits(input: { title: string; department: string; mode: "ti
   const ctx: GenCtx = { course: input.title, department: input.department, stream, next: () => "L0" };
 
   if (input.mode === "syllabus") {
-    const chapters = parseSyllabus(input.syllabus ?? "").map((u) => {
-      const lessons = u.lessons.map((t) => ({ ...conceptsLesson(ctx, t, []), title: t })); // syllabus topics keep their own names
-      return { title: u.title, lessons: [...lessons, practiceLesson(ctx, u.title, u.lessons.map((t) => `Explain ${t} in your own words.`))] };
-    });
+    const chapters = parseSyllabus(input.syllabus ?? "").map((u) => templateChapter(ctx, { title: u.title, topics: u.lessons }, "syllabus"));
     return { curated: false, units: renumber(outline(ctx, chapters)) };
   }
 
@@ -319,22 +329,36 @@ export function buildUnits(input: { title: string; department: string; mode: "ti
 
   const t = input.title;
   const topics = [`Introduction to ${t}`, "Basic concepts & terminology", `Core principles of ${t}`, "Methods & techniques", "Tools & applications", "Problem solving", `Case studies in ${input.department}`, "Current trends"];
-  const chapters = topics.map((topic) => ({ title: topic, lessons: [conceptsLesson(ctx, topic, []), practiceLesson(ctx, topic, [])] }));
+  const chapters = topics.map((topic) => templateChapter(ctx, { title: topic, topics: [topic] }, "title"));
   return { curated: false, units: renumber(outline(ctx, chapters)) };
 }
 
 /* ───────────────────────────── AI drafting (Gemini) ─────────────────────────── */
-/** A chapter the model could not write: the same generic draft the templates produce. */
+/** Use curated notes for matching topics, otherwise give faculty an editable reading guide. */
 function templateChapter(ctx: GenCtx, ch: ChapterPlan, mode: "title" | "syllabus"): CourseUnit {
-  if (mode === "syllabus") {
-    const lessons = ch.topics.map((t) => ({ ...conceptsLesson(ctx, t, []), title: t }));
-    return { title: ch.title, lessons: [...lessons, practiceLesson(ctx, ch.title, ch.topics.map((t) => `Explain ${t} in your own words.`))] };
+  const library = libraryFor(ctx.course)?.units.flatMap((part) => part.lessons) ?? [];
+  const topics = ch.topics.map((title) => {
+    const match = library.find((lesson) => lesson.title.toLowerCase() === title.toLowerCase());
+    return { title, facts: match?.facts ?? [], extra: match ? TOPIC_EXTRA[match.title] : undefined };
+  });
+  const lessons = topics.map(({ title, facts, extra }) => {
+    const lesson = conceptsLesson(ctx, title, facts, extra);
+    return mode === "syllabus" ? { ...lesson, title } : lesson;
+  });
+  const example = topics.find((topic) => topic.extra);
+  if (example?.extra && lessons.length < 14) {
+    lessons.push(exampleLesson(ctx, example.title, example.extra));
   }
-  return { title: ch.title, part: ch.part, lessons: [conceptsLesson(ctx, ch.title, []), practiceLesson(ctx, ch.title, [])] };
+  if (lessons.length < 15) {
+    const recap = topics.flatMap(({ title, facts }) => facts.length ? facts : [`Explain ${title} in your own words.`]);
+    const practice = topics.flatMap(({ extra }) => extra?.practice ?? []).slice(0, 6);
+    lessons.push(practiceLesson(ctx, ch.title, recap, practice.length ? { practice } : undefined));
+  }
+  return { title: ch.title, part: ch.part, lessons };
 }
 
 function aiChapter(ctx: GenCtx, ch: ChapterPlan, c: ChapterContent, mode: "title" | "syllabus", part: string | undefined): CourseUnit {
-  const extra = (t: AiTopic): LessonExtra => ({ intro: t.intro, terms: t.terms, example: c.example, mistakes: c.mistakes, practice: c.practice, figures: t.figures });
+  const extra = (t: AiTopic): TopicExtra => ({ intro: t.intro, explanation: t.explanation, terms: t.terms, example: c.example, mistakes: c.mistakes, practice: c.practice, figures: t.figures });
   const lead = c.topics[0]!;
   if (mode === "syllabus") {
     // Syllabus topics keep their own lesson names; one worked example and one practice lesson close the unit.
@@ -645,7 +669,7 @@ async function createCourse(
     faculty: input.faculty,
     source: input.mode,
     syllabus: input.mode === "syllabus" ? (input.syllabus ?? "").slice(0, 6000) : "",
-    summary: `${input.title} for ${input.department} students: ${lessonCount} lessons in ${units.filter((u) => u.title !== "Getting started" && u.title !== "Course revision").length} chapters, followed by a ${FINAL_QUIZ_SIZE}-question final assessment and a mark-based certificate.${curated ? "" : aiUnits ? " Drafted by AI from the course title and syllabus — check the facts in each lesson and the assessment before publishing." : " Generated from a generic outline — review and enrich each lesson before publishing."}`,
+    summary: `${input.title} for ${input.department} students: ${lessonCount} lessons in ${units.filter((u) => u.title !== "Getting started" && u.title !== "Course revision").length} chapters, followed by a ${FINAL_QUIZ_SIZE}-question final assessment and a mark-based certificate.${curated ? "" : aiUnits ? " Drafted by AI. Check the facts in each lesson and the assessment before publishing." : " Review the generated notes and add course-specific material where needed."}`,
     units,
     outcomes: outcomesFor(units, input.level, input.title),
     finalQuizId: quizId,
@@ -673,7 +697,7 @@ async function createCourse(
     createdAt: at,
   };
   // The course row comes first: the final assessment references it.
-  await getStore().courses.save(course);
+  course.courseRecordId = await getStore().courses.save(course);
   await getStore().quizzes.save(quiz);
   return { course, quiz };
 }
@@ -1016,27 +1040,8 @@ export async function dispatchCourses(method: string, segs: string[], rawBody: u
     course.status = "Published";
     course.publishedAt = new Date().toISOString();
     quiz.status = "Published";
-    if (!course.courseRecordId && stream && streamOptions("semester", stream).includes(course.semester)) {
-      const rec = await createRecord(
-        RESOURCES.courses!,
-        {
-          ...emptyValues(RESOURCES.courses!),
-          code: course.code,
-          title: course.title,
-          department: course.department,
-          semester: course.semester,
-          credits: course.credits,
-          courseType: "Theory",
-          faculty: course.faculty,
-          status: "Active",
-          description: course.outcomes.map((o) => `${o.code} (${o.bloom}): ${o.text}`).join("\n").slice(0, 1500),
-        },
-        course.collegeId,
-      );
-      course.courseRecordId = rec.id;
-    }
     course.version++;
-    await store.courses.save(course);
+    course.courseRecordId = await store.courses.save(course);
     await store.quizzes.save(quiz);
     await audit(session.name, "Course published to students", `${course.id} · ${course.title}`, auditOpts(course));
     await recordFacultyEvent(session.sub, "course_published", 1, course.collegeId);

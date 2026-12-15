@@ -2,158 +2,222 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { ArrowRight, Calendar, CalendarClock, Flame, GraduationCap, Sparkles, Target, Trophy } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarClock, Flame, GraduationCap, Sparkles, Target, Trophy } from "lucide-react";
+import { z } from "zod";
 import { apiFetch } from "@/lib/api/client";
+import { AssignmentList } from "@/lib/api/assignments-schemas";
+import { StudentCourseSummary } from "@/lib/api/learning-schemas";
 import { StudentDashboard } from "@/lib/api/schemas";
 import { usePrefs } from "@/components/providers";
+import { usePortalNavigation } from "@/components/shell/app-shell";
 import { SafeMarkdown } from "@/components/ui/safe-markdown";
 import { AiLabel } from "@/components/ui/notices";
+import { LoadError } from "@/components/ui/load-error";
 import { Badge, Card, CardBody, CardHeader, LinkButton, Progress, toneForScore } from "@/components/ui/primitives";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { cn } from "@/lib/utils";
+import { dueText, LIST_KEY } from "./bespoke/assignments-shared";
 import { NoticeStrip } from "./notice-strip";
 
+const COURSE_PATH = "/student/courses";
+const ASSIGNMENT_PATH = "/student/assignments";
 const KIND_TONE: Record<string, string> = { class: "bg-brand", study: "bg-sky", project: "bg-gold", career: "bg-teal" };
 
 export function StudentHome() {
-  const { t } = usePrefs();
-  const { data, isLoading } = useQuery({
+  const { t, lang } = usePrefs();
+  const enabledModules = new Set(usePortalNavigation().flatMap(({ items }) => items.map(({ slug }) => slug)));
+  const canOpenCourses = enabledModules.has("courses");
+  const canOpenAssignments = enabledModules.has("assignments");
+  const { data, isPending, error, refetch } = useQuery({
     queryKey: ["student-dashboard"],
     queryFn: () => apiFetch("/api/v1/students/me/dashboard", StudentDashboard),
   });
+  const courses = useQuery({
+    queryKey: ["my-courses"],
+    queryFn: () => apiFetch("/api/v1/learning-courses", z.array(StudentCourseSummary)),
+    enabled: canOpenCourses,
+  });
+  const assignments = useQuery({
+    queryKey: LIST_KEY,
+    queryFn: () => apiFetch("/api/v1/assignments", AssignmentList),
+    enabled: canOpenAssignments,
+  });
 
-  if (isLoading || !data) return <TemplateSkeleton />;
+  if (isPending) return <TemplateSkeleton />;
+  if (!data) return <LoadError error={error} onRetry={() => void refetch()} />;
 
-  const hour = new Date().getHours();
+  const now = new Date();
+  const hour = now.getHours();
   const greet = hour < 12 ? t("home.morning") : hour < 17 ? t("home.afternoon") : t("home.evening");
+  const academicContext = [data.degree, data.department, data.semester ? t("home.semester", { n: data.semester }) : data.year].filter(Boolean);
+  const date = now.toLocaleDateString(`${lang}-IN`, { weekday: "long", day: "numeric", month: "long" });
+  const unfinished = courses.data?.filter((item) => item.completedLessons < item.lessons) ?? [];
+  const course = unfinished.find((item) => item.completedLessons > 0) ?? unfinished[0];
+  const courseHref = course ? `${COURSE_PATH}?course=${encodeURIComponent(course.id)}` : COURSE_PATH;
+  const dueNext = (assignments.data ?? [])
+    .filter((assignment) => assignment.status === "Open" && !assignment.mine)
+    .sort((a, b) => (a.dueAt ?? "9").localeCompare(b.dueAt ?? "9"))
+    .slice(0, 4);
 
   return (
-    <div className="space-y-6">
-      {/* Hero — personal AI command center */}
-      <section className="bg-notebook relative overflow-hidden rounded-2xl border border-line bg-surface p-6 sm:p-8">
-        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="max-w-2xl">
-            <p className="text-sm font-medium text-ink-3">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</p>
-            <h1 className="mt-1 text-3xl font-semibold text-ink sm:text-4xl">
-              {greet}, {data.name} 👋
-            </h1>
-
-            {/* Department and Academic Year information */}
-            <div className="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-ink-2">
-              <span className="inline-flex items-center gap-1.5 font-medium text-ink">
-                <GraduationCap className="size-4 text-brand" aria-hidden />
-                <span>{data.department || "Computer Science & Engineering"}</span>
-              </span>
-              <span className="text-line-2" aria-hidden>•</span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-xs font-semibold text-ink">
-                <Calendar className="size-3 text-ink-3" aria-hidden />
-                <span>{data.year || "3rd Year"}</span>
-                {data.semester ? (
-                  <span className="font-normal text-ink-3">· Sem {data.semester}</span>
-                ) : null}
-              </span>
-              {data.degree && (
-                <>
-                  <span className="hidden text-line-2 sm:inline" aria-hidden>•</span>
-                  <span className="hidden text-xs text-ink-3 sm:inline">{data.degree}</span>
-                </>
-              )}
-              {data.rollNo && (
-                <>
-                  <span className="hidden text-line-2 md:inline" aria-hidden>•</span>
-                  <span className="hidden rounded bg-surface-3 px-1.5 py-0.5 font-mono text-[11px] text-ink-3 md:inline">
-                    {data.rollNo}
-                  </span>
-                </>
-              )}
-            </div>
-            <div className="mt-4 rounded-xl border border-gold/30 bg-gold-soft/60 p-4">
-              <p className="flex items-center gap-2 text-sm font-semibold text-amber">
-                <Sparkles className="size-4" aria-hidden /> Your AI Mentor · {t("home.priorities", { n: data.priorities })}
-              </p>
-              <div className="mt-1 text-ink">
-                <SafeMarkdown>{data.recommendation}</SafeMarkdown>
-              </div>
-              <AiLabel />
-            </div>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <LinkButton href="/student/courses">
-                {t("home.continue")} <ArrowRight className="size-4" />
-              </LinkButton>
-              <LinkButton href="/student/daily-plan" variant="secondary">
-                {t("home.plan")}
-              </LinkButton>
-            </div>
-          </div>
-          <div className="grid grid-cols-3 gap-3 lg:w-80 lg:grid-cols-1">
-            <Stat icon={<Flame className="size-4" />} label="Learning streak" value={`${data.streak} days`} tone="text-rose" />
-            <Stat icon={<Trophy className="size-4" />} label="XP" value={data.xp.toLocaleString("en-IN")} tone="text-amber" />
-            <Stat icon={<CalendarClock className="size-4" />} label={data.examCountdown.exam} value={`${data.examCountdown.days} days`} tone="text-brand" />
-          </div>
-        </div>
-      </section>
+    <div className="space-y-5">
+      <header className="space-y-1">
+        <p className="text-sm font-medium text-ink-3">{date}</p>
+        <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{greet}, {data.name}</h1>
+        {academicContext.length ? (
+          <p className="flex items-start gap-2 text-sm text-ink-2">
+            <GraduationCap className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
+            <span>{academicContext.join(" · ")}</span>
+          </p>
+        ) : null}
+      </header>
 
       <NoticeStrip role="student" />
 
-      {/* Readiness */}
-      <div className="grid gap-6 md:grid-cols-3">
+      <div className={cn("grid gap-4", canOpenCourses && "lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]")}>
+        {canOpenCourses ? (
+          <section aria-labelledby="student-continue" className="flex min-w-0 flex-col rounded-2xl border border-brand/20 bg-brand-soft p-5 sm:p-6">
+            <h2 id="student-continue" className="flex items-center gap-2 text-sm font-semibold text-brand">
+              <BookOpen className="size-4 shrink-0" aria-hidden /> {t("home.continue")}
+            </h2>
+            {course ? (
+              <div className="mt-3">
+                <p className="break-words text-xl font-semibold leading-snug text-ink sm:text-2xl">{course.title}</p>
+                <p className="mt-2 text-sm tabular-nums text-ink-2">
+                  {t("home.lessonProgress", { done: course.completedLessons, total: course.lessons })}
+                </p>
+                <Progress
+                  value={Math.round((course.completedLessons / course.lessons) * 100)}
+                  label={t("home.lessonProgress", { done: course.completedLessons, total: course.lessons })}
+                  className="mt-2 max-w-sm"
+                />
+              </div>
+            ) : (
+              <p className="mt-3 text-sm text-ink-2" aria-live="polite">
+                {courses.isPending ? t("common.loading") : courses.isError ? t("home.courseUnavailable") : t("home.noLessons")}
+              </p>
+            )}
+            <div className="mt-auto pt-5">
+              <LinkButton
+                href={courseHref}
+                className="max-w-full whitespace-normal rounded-lg bg-brand bg-none text-on-brand shadow-none hover:bg-brand-strong"
+              >
+                {course ? t(course.completedLessons > 0 ? "home.resumeLesson" : "home.startCourse") : t("home.myCourses")}
+                <ArrowRight className="size-4 shrink-0" aria-hidden />
+              </LinkButton>
+            </div>
+          </section>
+        ) : null}
+
+        <section aria-labelledby="student-today" className="min-w-0 rounded-2xl border border-line bg-surface p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="student-today" className="text-base font-semibold text-ink">{t("home.today")}</h2>
+            {enabledModules.has("daily-plan") ? <LinkButton href="/student/daily-plan" variant="ghost" size="sm">{t("home.plan")}</LinkButton> : null}
+          </div>
+          {data.today.length ? (
+            <ol className="mt-2 divide-y divide-line">
+              {data.today.map((item, i) => (
+                <li key={`${item.time}-${i}`} className="flex min-w-0 items-start gap-3 py-2 text-sm">
+                  <span className="min-w-11 shrink-0 font-medium tabular-nums text-ink-2">{item.time}</span>
+                  <span className={cn("mt-2 size-2 shrink-0 rounded-full", KIND_TONE[item.kind] ?? "bg-ink-3")} aria-hidden />
+                  <span className="min-w-0 break-words text-ink">{item.title}</span>
+                </li>
+              ))}
+            </ol>
+          ) : <p className="mt-3 text-sm text-ink-3">No activities scheduled for today.</p>}
+        </section>
+      </div>
+
+      {canOpenAssignments ? (
+        <section aria-labelledby="student-due-next" className="rounded-2xl border border-line bg-surface p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="student-due-next" className="text-base font-semibold text-ink">{t("home.dueNext")}</h2>
+            <LinkButton href={ASSIGNMENT_PATH} variant="ghost" size="sm">{t("home.allAssignments")}</LinkButton>
+          </div>
+          {dueNext.length > 0 ? (
+            <ul className="mt-2 divide-y divide-line">
+              {dueNext.map((assignment) => {
+                const deadline = dueText(assignment, now.getTime());
+                const due = assignment.due || deadline.text;
+                return (
+                  <li key={assignment.id}>
+                    <Link
+                      href={`${ASSIGNMENT_PATH}?id=${encodeURIComponent(assignment.id)}`}
+                      className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 rounded-lg py-2.5 text-sm hover:text-brand"
+                    >
+                      <span className="min-w-0 break-words font-medium">{assignment.title}</span>
+                      <span className={cn("flex flex-wrap items-center gap-2 text-xs text-ink-2", deadline.overdue && "text-rose")}>
+                        {deadline.overdue ? <span className="font-semibold">{t("home.overdue")}</span> : null}
+                        {assignment.dueAt ? <time dateTime={assignment.dueAt}>{due}</time> : due}
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mt-3 text-sm text-ink-3" aria-live="polite">
+              {assignments.isPending ? t("common.loading") : assignments.isError ? t("home.assignmentsUnavailable") : t("home.noAssignments")}
+            </p>
+          )}
+        </section>
+      ) : null}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="shadow-none">
+          <CardHeader title={<span className="flex items-center gap-2"><Sparkles className="size-4 text-brand" aria-hidden /> Your AI Mentor</span>} subtitle={t("home.priorities", { n: data.priorities })} />
+          <CardBody className="pt-3">
+            <SafeMarkdown>{data.recommendation}</SafeMarkdown>
+            <AiLabel />
+          </CardBody>
+        </Card>
+        <Card className="shadow-none">
+          <CardHeader title="Upcoming" action={enabledModules.has("academic-calendar") ? <LinkButton href="/student/academic-calendar" variant="ghost" size="sm">Calendar</LinkButton> : null} />
+          <CardBody className="pt-3">
+            {data.upcoming.length ? (
+              <ul className="divide-y divide-line">
+                {data.upcoming.map((item, i) => (
+                  <li key={`${item.title}-${i}`} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 text-sm">
+                    <span className="text-ink">{item.title}</span>
+                    <span className="text-ink-3">{item.when}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="text-sm text-ink-3">No upcoming events.</p>}
+          </CardBody>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-3">
         <MeterCard title="Academic" items={[["Semester progress", data.academic.semesterProgress], ["Exam readiness", data.academic.examReadiness]]} href="/student/academic-tracker" />
         <MeterCard title="Skills" items={[["Technical", data.skills.technical], ["Communication", data.skills.communication], ["Interview", data.skills.interview]]} href="/student/skill-graph" />
         <MeterCard title="Career" items={[["Career readiness", data.careerReadiness]]} href="/student/readiness" footer="Readiness is shown per dimension — see the full breakdown." />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
-        <Card>
-          <CardHeader title="Today" subtitle="Synced from your timetable and study plan" action={<LinkButton href="/student/daily-plan" variant="ghost" size="sm">Open planner</LinkButton>} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="shadow-none">
+          <CardHeader title="Project" action={<Badge tone="gold">AI Review</Badge>} />
           <CardBody>
-            {data.today.length === 0 ? (
-              <p className="py-6 text-center text-sm text-ink-3">No classes scheduled for today.</p>
-            ) : (
-              <ol className="space-y-2">
-                {data.today.map((it, i) => (
-                  <li key={`${it.time}-${i}`} className="flex items-center gap-4 rounded-lg border border-line px-4 py-3">
-                    <span className="w-12 text-sm font-semibold tabular-nums text-ink-2">{it.time}</span>
-                    <span className={cn("h-7 w-1 rounded-full", KIND_TONE[it.kind] ?? "bg-ink-3")} aria-hidden />
-                    <span className="text-sm text-ink">{it.title}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
+            <p className="font-medium text-ink">{data.project.name}</p>
+            <div className="mt-3 flex items-center gap-3">
+              <Progress value={data.project.progress} tone="gold" label="Project progress" />
+              <span className="text-sm tabular-nums text-ink-2">{data.project.progress}%</span>
+            </div>
+            {enabledModules.has("projects") ? (
+              <Link href="/student/projects" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">
+                Open Project Hub <ArrowRight className="size-3.5" aria-hidden />
+              </Link>
+            ) : null}
           </CardBody>
         </Card>
-
-        <div className="space-y-6">
-          <Card>
-            <CardHeader title="Project" action={<Badge tone="gold">AI Review</Badge>} />
-            <CardBody>
-              <p className="font-medium text-ink">{data.project.name}</p>
-              <div className="mt-3 flex items-center gap-3">
-                <Progress value={data.project.progress} tone="gold" label="Project progress" />
-                <span className="text-sm tabular-nums text-ink-2">{data.project.progress}%</span>
-              </div>
-              <Link href="/student/projects" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">
-                Open Project Hub <ArrowRight className="size-3.5" />
-              </Link>
-            </CardBody>
-          </Card>
-          <Card>
-            <CardHeader title="Upcoming" />
-            <CardBody className="pt-3">
-              {data.upcoming.length === 0 ? (
-                <p className="py-4 text-center text-xs text-ink-3">No upcoming events or deadlines scheduled.</p>
-              ) : (
-                <ul className="divide-y divide-line">
-                  {data.upcoming.map((u, i) => (
-                    <li key={`${u.title}-${i}`} className="flex items-center justify-between py-2.5 text-sm">
-                      <span className="text-ink">{u.title}</span>
-                      <span className="text-ink-3">{u.when}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardBody>
-          </Card>
-        </div>
+        <Card className="shadow-none">
+          <CardHeader title="Activity and exams" />
+          <CardBody className="grid grid-cols-3 gap-3">
+            <Stat icon={<Flame className="size-4 text-rose" aria-hidden />} label="Learning streak" value={`${data.streak} days`} />
+            <Stat icon={<Trophy className="size-4 text-amber" aria-hidden />} label="XP" value={data.xp.toLocaleString(`${lang}-IN`)} />
+            <Stat icon={<CalendarClock className="size-4 text-brand" aria-hidden />} label={data.examCountdown.exam} value={`${data.examCountdown.days} days`} />
+          </CardBody>
+        </Card>
       </div>
 
       <Card>
@@ -189,14 +253,12 @@ export function StudentHome() {
   );
 }
 
-function Stat({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone: string }) {
+function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-line bg-surface p-3">
-      <p className={cn("flex items-center gap-1.5 text-xs font-medium", tone)}>
-        {icon}
-        <span className="truncate text-ink-3">{label}</span>
-      </p>
-      <p className="mt-1 font-serif text-xl font-semibold text-ink">{value}</p>
+    <div className="min-w-0 space-y-1">
+      {icon}
+      <p className="text-lg font-semibold tabular-nums text-ink">{value}</p>
+      <p className="break-words text-xs text-ink-3">{label}</p>
     </div>
   );
 }

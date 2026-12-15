@@ -169,12 +169,12 @@ export const pgCourses: CourseStore = {
     const college = await collegeByPublic(course.collegeId);
     if (!college) throw new Error(`Unknown college ${course.collegeId}`);
     let courseRecord = course.courseRecordId
-      ? await t.course.findUnique({ where: { publicId: course.courseRecordId }, select: { id: true } })
+      ? await t.course.findUnique({ where: { publicId: course.courseRecordId, collegeId: college.id }, select: { id: true, publicId: true } })
       : null;
     if (!courseRecord) {
       courseRecord = await t.course.findFirst({
         where: { collegeId: college.id, code: course.code },
-        select: { id: true },
+        select: { id: true, publicId: true },
       });
     }
     const deptId = await lookupId("departments", college.stream, course.department);
@@ -195,7 +195,7 @@ export const pgCourses: CourseStore = {
           status: published ? "Active" : "Draft",
           description: clip(course.summary, 600),
         },
-        select: { id: true },
+        select: { id: true, publicId: true },
       });
     } else {
       await t.course.update({
@@ -236,6 +236,7 @@ export const pgCourses: CourseStore = {
       select: { id: true },
     });
     await saveLessons(t, row.id, course);
+    return courseRecord.publicId;
   },
   async delete(id) {
     const t = db();

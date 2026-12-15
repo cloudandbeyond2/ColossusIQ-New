@@ -18,7 +18,7 @@ const Options = z.object({
  * University Super Admin only: switch between "All colleges" and a single college.
  * The server re-issues the session with the new scope; every list, form and dashboard follows it.
  */
-export function CollegeSwitcher({ scope }: { scope: string }) {
+export function CollegeSwitcher({ scope, collegeName }: { scope: string; collegeName: string }) {
   const router = useRouter();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -41,23 +41,26 @@ export function CollegeSwitcher({ scope }: { scope: string }) {
   };
 
   return (
-    <div className="hidden items-center md:flex">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
       <label htmlFor="college-scope" className="sr-only">
         College scope
       </label>
-      <div className={cn("relative flex h-10 items-center rounded-xl border px-3 transition-colors", scope === ALL_COLLEGES ? "border-violet/30 bg-violet-soft" : "border-gold/40 bg-gold-soft")}>
+      <div className={cn("relative flex h-9 min-w-0 items-center rounded-lg border px-3 transition-colors", scope === ALL_COLLEGES ? "border-violet/30 bg-violet-soft" : "border-gold/40 bg-gold-soft")}>
         <Fi name={scope === ALL_COLLEGES ? "building" : "school"} className={scope === ALL_COLLEGES ? "text-violet" : "text-amber"} />
         <select
           id="college-scope"
           value={scope}
           disabled={busy || !data}
           onChange={(e) => void change(e.target.value)}
-          className="h-full max-w-[220px] cursor-pointer appearance-none truncate bg-transparent pl-2 pr-6 text-sm font-medium text-ink outline-none"
+          className="h-full min-w-0 max-w-[220px] cursor-pointer appearance-none truncate bg-transparent pl-2 pr-6 text-sm font-medium text-ink"
           title="Switch college"
         >
           <option value={ALL_COLLEGES} className="bg-surface text-ink">
             All colleges (university)
           </option>
+          {scope !== ALL_COLLEGES && !data?.colleges.some((college) => college.id === scope) ? (
+            <option value={scope} className="bg-surface text-ink">{collegeName}</option>
+          ) : null}
           {data?.colleges.map((c) => (
             <option key={c.id} value={c.id} className="bg-surface text-ink">
               {c.name}
