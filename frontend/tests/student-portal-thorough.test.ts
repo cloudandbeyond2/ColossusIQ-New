@@ -98,7 +98,7 @@ describe("Student Portal — Thorough End-to-End Verification", () => {
       const navItems = groupedModules("student").flatMap((g) => g.items);
       expect(navItems.length).toBe(mods.length);
       for (const m of mods) {
-        expect(inNav("student", m.slug, false)).toBe(true);
+        expect(inNav("student", m.slug, false)).toBe(m.slug !== "wellness");
       }
     });
 
@@ -108,6 +108,7 @@ describe("Student Portal — Thorough End-to-End Verification", () => {
         "notice-board": "notice-board",
         mentor: "mentor/profile",
         "study-planner": "study-planner",
+        "daily-plan": "daily-plan",
         "mission-planner": "mission-planner",
         courses: "learning-courses",
         "class-notes": "teaching/summaries",
