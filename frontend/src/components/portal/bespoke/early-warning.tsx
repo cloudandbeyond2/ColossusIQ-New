@@ -1,16 +1,13 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FC, useMemo, useState } from "react";
 import { z } from "zod";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import {
   CreateSupportActionInput,
   EarlyWarningData,
-  type EarlyWarningIntervention,
-  type EarlyWarningSignal,
   type EarlyWarningStudent,
-  type Tone,
   UpdateReviewStatusInput,
   UpdateReviewStatusResponse,
 } from "@/lib/api/schemas";
@@ -24,17 +21,19 @@ import {
   Card,
   CardBody,
   EmptyState,
-  Progress,
   Spinner,
   inputClass,
-  toneForScore,
 } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/lib/auth/roles";
 
 type TabKey = "roster" | "analytics" | "interventions";
 
-export function EarlyWarningModule({ role }: { role: Role }) {
+const reviewStatuses = ["Pending review", "In progress", "Resolved"] as const;
+const filterClass = cn(inputClass, "h-10 min-w-0 flex-[1_1_9rem] cursor-pointer py-2! text-xs!");
+const rowClass = "grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 @min-[56rem]:grid-cols-[minmax(0,1.25fr)_6rem_5rem_minmax(0,1fr)_9rem_9rem]";
+
+export const EarlyWarningModule: FC<{ role: Role }> = () => {
   const qc = useQueryClient();
   const [activeTab, setActiveTab] = useState<TabKey>("roster");
   const [selectedDept, setSelectedDept] = useState<string>("All Departments");
@@ -69,6 +68,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
 
   const q = useQuery({
     queryKey: ["early-warning", selectedDept, selectedRiskLevel, searchQuery],
+    placeholderData: keepPreviousData,
     queryFn: () => apiFetch(`/api/v1/early-warning${queryParams}`, EarlyWarningData),
   });
 
@@ -232,14 +232,22 @@ export function EarlyWarningModule({ role }: { role: Role }) {
     insights,
   } = q.data;
 
-  // Filter roster by selected status if needed
+  const hasFilters = Boolean(searchQuery || selectedDept !== "All Departments" ||
+    selectedRiskLevel !== "All Levels" || selectedStatus !== "All Statuses");
+  function clearFilters() {
+    setSearchQuery("");
+    setSelectedDept("All Departments");
+    setSelectedRiskLevel("All Levels");
+    setSelectedStatus("All Statuses");
+  }
+
   const displayStudents = students.filter((s) => {
     if (selectedStatus !== "All Statuses" && s.reviewStatus !== selectedStatus) return false;
     return true;
   });
 
   return (
-    <div className="space-y-4 pb-10">
+    <div className="@container space-y-4 pb-10">
       {/* Flash message */}
       {flashMessage && (
         <div className="rounded-xl border border-teal/30 bg-teal-soft/80 p-3.5 text-sm font-medium text-teal backdrop-blur animate-in fade-in slide-in-from-top-2">
@@ -250,375 +258,138 @@ export function EarlyWarningModule({ role }: { role: Role }) {
         </div>
       )}
 
-      {/* KPI Cards Grid */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        {kpis.map((kpi, idx) => (
-          <Card key={idx} className="relative overflow-hidden transition-all hover:shadow-card">
-            <CardBody className="p-3.5">
-              <div className="flex items-start justify-between gap-2">
-                <span className="text-xs font-medium text-ink-2 leading-snug">{kpi.label}</span>
-                {kpi.tone && <Badge tone={kpi.tone as Tone} className="shrink-0">{kpi.delta || "Live"}</Badge>}
-              </div>
-              <div className="mt-1.5 text-2xl font-bold tracking-tight text-ink">{kpi.value}</div>
-              {kpi.hint && <div className="mt-1 text-[11px] leading-snug text-ink-3">{kpi.hint}</div>}
-            </CardBody>
-          </Card>
-        ))}
-      </div>
-
-      {/* Top Controls Bar */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Department Filter */}
-          <div className="relative">
-            <select
-              value={selectedDept}
-              onChange={(e) => setSelectedDept(e.target.value)}
-              className={cn(inputClass, "h-10 py-2 leading-normal text-xs pr-8 font-medium cursor-pointer")}
-              aria-label="Filter Department"
-            >
-              {availableDepartments.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Risk Level Filter */}
-          <div className="relative">
-            <select
-              value={selectedRiskLevel}
-              onChange={(e) => setSelectedRiskLevel(e.target.value)}
-              className={cn(inputClass, "h-10 py-2 leading-normal text-xs pr-8 font-medium cursor-pointer")}
-              aria-label="Filter Risk Level"
-            >
-              {availableRiskLevels.map((lvl) => (
-                <option key={lvl} value={lvl}>
-                  {lvl}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Review Status Filter */}
-          <div className="relative">
-            <select
-              value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-              className={cn(inputClass, "h-10 py-2 leading-normal text-xs pr-8 font-medium cursor-pointer")}
-              aria-label="Filter Review Status"
-            >
-              <option value="All Statuses">All Statuses</option>
-              <option value="Pending review">Pending review</option>
-              <option value="In progress">In progress</option>
-              <option value="Resolved">Resolved</option>
-            </select>
-          </div>
-
-          {/* Search Box */}
-          <div className="relative w-full sm:w-auto sm:min-w-55">
-            <input
-              type="text"
-              placeholder="Search student or roll no..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className={cn(inputClass, "h-10 py-2 pl-8 text-xs leading-normal")}
-            />
-            <Fi name="search" className="absolute left-2.5 top-3 size-3.5 text-ink-3" />
-          </div>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => void handleRefresh()}
-            disabled={isRefreshing}
-            className="h-10 gap-1.5 text-xs"
-          >
-            <Fi name="refresh" className={cn("size-3.5", isRefreshing && "animate-spin")} />
-            Refresh
-          </Button>
-
-          <Button size="sm" variant="secondary" onClick={handleExportCsv} className="h-10 gap-1.5 text-xs">
-            <Fi name="download" className="size-3.5" />
-            Audit CSV
-          </Button>
-
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => handleOpenActionModal()}
-            className="h-10 gap-1.5 text-xs"
-          >
-            <Fi name="plus" className="size-3.5" />
-            Log Support Plan
-          </Button>
-        </div>
-      </div>
-
-      {/* Tab Navigation */}
-      <div className="flex overflow-x-auto border-b border-line">
-        <button
-          onClick={() => setActiveTab("roster")}
-          className={cn(
-            "flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors",
-            activeTab === "roster"
-              ? "border-brand text-brand"
-              : "border-transparent text-ink-2 hover:border-line hover:text-ink"
-          )}
-        >
-          <Fi name="users" className="size-4" />
-          At-Risk Students Roster
-          <span className="ml-1 rounded-full bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-ink-2">
-            {displayStudents.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("analytics")}
-          className={cn(
-            "flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors",
-            activeTab === "analytics"
-              ? "border-brand text-brand"
-              : "border-transparent text-ink-2 hover:border-line hover:text-ink"
-          )}
-        >
-          <Fi name="chart-histogram" className="size-4" />
-          Cohort Risk Analytics & Trends
-        </button>
-
-        <button
-          onClick={() => setActiveTab("interventions")}
-          className={cn(
-            "flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors",
-            activeTab === "interventions"
-              ? "border-brand text-brand"
-              : "border-transparent text-ink-2 hover:border-line hover:text-ink"
-          )}
-        >
-          <Fi name="clipboard-list" className="size-4" />
-          Support Plans & Case Log
-          <span className="ml-1 rounded-full bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-ink-2">
-            {interventions.length}
-          </span>
-        </button>
-      </div>
-
-      {/* Tab 1: Students Roster */}
-      {activeTab === "roster" && (
-        <Card className="overflow-hidden border-line">
-          <div className="flex flex-col gap-1 border-b border-line bg-surface-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-base font-semibold text-ink">Flagged Students Requiring Advisory Attention</h2>
-              <p className="text-xs text-ink-2">
-                Real-time algorithmic risk indicators across continuous assessments, verified credentials, and interview benchmarks.
-              </p>
+      <Card className="grid grid-cols-2 gap-px overflow-hidden bg-line! shadow-none! @min-[48rem]:grid-cols-5">
+        {kpis.map((kpi, index) => (
+          <div key={kpi.label} title={kpi.hint} className="bg-surface px-4 py-3 last:col-span-2 @min-[48rem]:last:col-span-1">
+            <div className="flex items-center gap-2 text-xs font-medium text-ink-2">
+              <Fi name={["users", "triangle-warning", "clipboard-list", "check-circle", "chart-histogram"][index] ?? "chart-histogram"}
+                className={cn("size-4 shrink-0", ["text-brand", "text-rose", "text-sky", "text-teal", "text-brand"][index])} />
+              {kpi.label}
             </div>
-            <div className="text-xs text-ink-3">Showing {displayStudents.length} student(s)</div>
+            <div className="mt-1.5 text-2xl font-semibold tabular-nums tracking-tight text-ink">{kpi.value}</div>
           </div>
-          <CardBody className="p-0">
-            {displayStudents.length === 0 ? (
-              <div className="p-8 text-center">
-                <Fi name="check-circle" className="mx-auto size-10 text-teal/80" />
-                <h4 className="mt-3 text-sm font-medium text-ink">No At-Risk Students Found</h4>
-                <p className="mt-1 text-xs text-ink-3">
-                  All students in this filter range are progressing satisfactorily without critical risk flags.
-                </p>
+        ))}
+      </Card>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav aria-label="Early warning views" className="flex flex-wrap gap-1 rounded-xl border border-line bg-surface p-1">
+          {([
+            ["roster", "Students", displayStudents.length],
+            ["analytics", "Analytics", null],
+            ["interventions", "Support plans", interventions.length],
+          ] as const).map(([key, label, count]) => (
+            <button key={key} type="button" onClick={() => setActiveTab(key)}
+              aria-pressed={activeTab === key}
+              className={cn("flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors sm:px-3 sm:text-sm",
+                activeTab === key ? "bg-brand text-white" : "text-ink-2 hover:bg-surface-2")}>
+              {label}
+              {count !== null && <span className="text-xs tabular-nums opacity-80">{count}</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="ghost" aria-label="Refresh data" title="Refresh data"
+            onClick={() => void handleRefresh()} disabled={isRefreshing || q.isFetching} className="size-9 px-0!">
+            <Fi name="refresh" className={cn("size-4", (isRefreshing || q.isFetching) && "animate-spin")} />
+          </Button>
+          <Button size="sm" variant="secondary" onClick={handleExportCsv} disabled={q.isPlaceholderData} className="h-9 text-xs!">
+            <Fi name="download" className="size-4" /> Audit CSV
+          </Button>
+          <Button size="sm" onClick={() => handleOpenActionModal()} disabled={!students.length || q.isPlaceholderData} className="h-9 text-xs!">
+            <Fi name="plus" className="size-4" /> Log support plan
+          </Button>
+        </div>
+      </div>
+
+      <Card className="overflow-hidden shadow-none!">
+        <div className="flex flex-wrap items-center gap-2 p-3">
+          <div className="relative min-w-0 flex-[2_1_15rem]">
+            <Fi name="search" className="pointer-events-none absolute left-3 top-3 size-4 text-ink-3" />
+            <input type="search" aria-label="Search by student name or roll number" placeholder="Search by name or roll no."
+              value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+              className={cn(inputClass, "h-10 py-2! pl-9! text-sm")} />
+          </div>
+          <select aria-label="Filter department" value={selectedDept} onChange={(e) => setSelectedDept(e.target.value)}
+            className={cn(filterClass, "basis-44")}>
+            {availableDepartments.map((d) => <option key={d}>{d}</option>)}
+          </select>
+          <select aria-label="Filter risk level" value={selectedRiskLevel} onChange={(e) => setSelectedRiskLevel(e.target.value)}
+            className={filterClass}>
+            {availableRiskLevels.map((level) => <option key={level} value={level}>{level === "All Levels" ? "All risk levels" : level}</option>)}
+          </select>
+          {activeTab === "roster" && (
+            <select aria-label="Filter review status" value={selectedStatus} onChange={(e) => setSelectedStatus(e.target.value)}
+              className={filterClass}>
+              <option value="All Statuses">All statuses</option>
+              {reviewStatuses.map((status) => <option key={status}>{status}</option>)}
+            </select>
+          )}
+          {hasFilters && <Button size="sm" variant="ghost" onClick={clearFilters} className="text-xs text-brand">Clear filters</Button>}
+        </div>
+
+        {activeTab === "roster" && (
+          <section aria-label="Student reviews" aria-busy={q.isFetching} className="border-t border-line">
+            <div aria-hidden="true" className={cn(rowClass, "hidden bg-surface-2 py-2.5 text-xs font-medium text-ink-2 @min-[56rem]:grid")}>
+              <span>Student</span><span>Risk level</span><span>Readiness</span>
+              <span>Signals</span><span>Review status</span><span className="text-right">Actions</span>
+            </div>
+            {q.isPlaceholderData ? (
+              <p role="status" className="p-8 text-center text-sm text-ink-2">Updating results…</p>
+            ) : displayStudents.length === 0 ? (
+              <div role="status" className="p-8 text-center text-sm text-ink-2">
+                {hasFilters ? "No students match these filters." : "No students to review."}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-line bg-surface-2/60 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
-                    <tr>
-                      <th className="px-4 py-3">Student & Roll No</th>
-                      <th className="px-3 py-3">Department</th>
-                      <th className="px-3 py-3 text-center">Quiz Avg</th>
-                      <th className="px-3 py-3 text-center">Certs</th>
-                      <th className="px-3 py-3 text-center">Interview</th>
-                      <th className="px-3 py-3 text-center">Resume</th>
-                      <th className="px-3 py-3 text-center">Overall</th>
-                      <th className="px-3 py-3">Risk Tier</th>
-                      <th className="px-4 py-3">Signals Observed</th>
-                      <th className="px-3 py-3">Review Status</th>
-                      <th className="px-4 py-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {displayStudents.map((st) => (
-                      <tr key={st.id} className="transition-colors hover:bg-surface-2">
-                        <td className="px-4 py-3">
-                          <button
-                            type="button"
-                            onClick={() => setInspectStudent(st)}
-                            className="text-left font-semibold text-ink hover:text-brand transition-colors block"
-                          >
-                            {st.studentName}
-                          </button>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="font-mono text-[10px] text-ink-3">{st.rollNo}</span>
-                            <span className="text-[10px] text-ink-4">·</span>
-                            <span className="text-[10px] text-ink-3">{st.batch}</span>
-                          </div>
-                        </td>
-
-                        <td className="px-3 py-3 text-ink-2">{st.department}</td>
-
-                        <td className="px-3 py-3 text-center font-medium">
-                          <span
-                            className={cn(
-                              st.quizAverage < 50 ? "text-rose font-semibold" : "text-ink-2"
-                            )}
-                          >
-                            {st.quizAverage}%
-                          </span>
-                        </td>
-
-                        <td className="px-3 py-3 text-center font-medium">
-                          <span
-                            className={cn(
-                              st.certificatesCount === 0 ? "text-amber font-semibold" : "text-ink-2"
-                            )}
-                          >
-                            {st.certificatesCount}
-                          </span>
-                        </td>
-
-                        <td className="px-3 py-3 text-center font-medium">
-                          <span
-                            className={cn(
-                              st.interviewScore < 50 ? "text-amber font-semibold" : "text-ink-2"
-                            )}
-                          >
-                            {st.interviewScore}
-                          </span>
-                        </td>
-
-                        <td className="px-3 py-3 text-center font-medium">
-                          <span
-                            className={cn(
-                              st.resumeScore < 50 ? "text-amber font-semibold" : "text-ink-2"
-                            )}
-                          >
-                            {st.resumeScore}
-                          </span>
-                        </td>
-
-                        <td className="px-3 py-3 text-center">
-                          <span
-                            className={cn(
-                              "rounded-md px-1.5 py-0.5 text-[11px] font-bold",
-                              st.overallScore >= 70
-                                ? "bg-teal-soft text-teal"
-                                : st.overallScore >= 55
-                                ? "bg-sky-soft text-sky"
-                                : "bg-rose-soft text-rose"
-                            )}
-                          >
-                            {st.overallScore}
-                          </span>
-                        </td>
-
-                        <td className="px-3 py-3">
-                          <Badge
-                            tone={
-                              st.riskLevel === "Critical"
-                                ? "rose"
-                                : st.riskLevel === "Moderate"
-                                ? "amber"
-                                : st.riskLevel === "Watchlist"
-                                ? "sky"
-                                : "teal"
-                            }
-                          >
-                            {st.riskLevel}
-                          </Badge>
-                        </td>
-
-                        <td className="px-4 py-3 max-w-65">
-                          <div className="flex flex-wrap gap-1">
-                            {st.signals.map((sig) => (
-                              <span
-                                key={sig.id}
-                                title={sig.detail}
-                                className={cn(
-                                  "rounded px-1.5 py-0.5 text-[10px] font-medium leading-tight cursor-help",
-                                  sig.severity === "critical"
-                                    ? "bg-rose-soft text-rose border border-rose/20"
-                                    : sig.severity === "moderate"
-                                    ? "bg-amber-soft text-amber border border-amber/20"
-                                    : "bg-surface-2 text-ink-2"
-                                )}
-                              >
-                                {sig.title}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-
-                        <td className="px-3 py-3">
-                          <select
-                            value={st.reviewStatus}
-                            onChange={(e) =>
-                              updateStatusMut.mutate({
-                                studentId: st.id,
-                                reviewStatus: e.target.value as "Pending review" | "In progress" | "Resolved",
-                              })
-                            }
-                            className={cn(
-                              "rounded-md border px-2 py-1 text-[11px] font-semibold cursor-pointer transition-colors",
-                              st.reviewStatus === "Resolved"
-                                ? "border-teal/30 bg-teal-soft text-teal"
-                                : st.reviewStatus === "In progress"
-                                ? "border-sky/30 bg-sky-soft text-sky"
-                                : "border-rose/30 bg-rose-soft text-rose"
-                            )}
-                          >
-                            <option value="Pending review">Pending review</option>
-                            <option value="In progress">In progress</option>
-                            <option value="Resolved">Resolved</option>
-                          </select>
-                          {st.assignedMentor && (
-                            <div className="mt-1 text-[10px] text-ink-3 truncate" title={st.assignedMentor}>
-                              Lead: {st.assignedMentor}
-                            </div>
-                          )}
-                        </td>
-
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => setInspectStudent(st)}
-                              className="h-7 px-2 text-[11px]"
-                              title="View Signals Breakdown"
-                            >
-                              Details
-                            </Button>
-
-                            <Button
-                              size="sm"
-                              variant="primary"
-                              onClick={() => handleOpenActionModal(st)}
-                              className="h-7 px-2 text-[11px] gap-1"
-                            >
-                              <Fi name="plus" className="size-3" />
-                              Plan
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <ul className="divide-y divide-line">
+                {displayStudents.map((st) => (
+                  <li key={st.id} className={cn(rowClass, "grid py-4 text-sm hover:bg-surface-2/40")}>
+                    <div className="min-w-0">
+                      <button type="button" onClick={() => setInspectStudent(st)}
+                        className="block text-left font-semibold text-ink hover:text-brand hover:underline [overflow-wrap:anywhere]">
+                        {st.studentName}
+                      </button>
+                      <p className="mt-0.5 text-xs text-ink-2">{st.rollNo} · {st.batch}</p>
+                      <p className="mt-0.5 truncate text-xs text-ink-2" title={st.department}>{st.department}</p>
+                    </div>
+                    <div className="justify-self-end @min-[56rem]:justify-self-start">
+                      <Badge tone={st.riskLevel === "Critical" ? "rose" : st.riskLevel === "Moderate" ? "amber" : st.riskLevel === "Watchlist" ? "sky" : "teal"}>
+                        {st.riskLevel}
+                      </Badge>
+                    </div>
+                    <div className="col-span-2 tabular-nums @min-[56rem]:col-span-1">
+                      <span className="text-xs text-ink-2 @min-[56rem]:hidden">Readiness </span>
+                      <strong className="font-semibold text-ink">{st.overallScore}</strong>
+                      <span className="text-xs text-ink-3"> / 100</span>
+                    </div>
+                    <button type="button" onClick={() => setInspectStudent(st)}
+                      className="col-span-2 text-left text-xs leading-5 text-ink-2 hover:underline @min-[56rem]:col-span-1">
+                      {st.signals[0]?.title ?? "No signals"}
+                      {st.signals.length > 1 && <span className="ml-1 whitespace-nowrap font-semibold text-brand">+{st.signals.length - 1} more</span>}
+                    </button>
+                    <div className="col-span-2 min-w-0 @min-[56rem]:col-span-1">
+                      <select aria-label={`Review status for ${st.studentName}`} value={st.reviewStatus}
+                        className={cn(inputClass, "h-9 cursor-pointer rounded-lg px-2! py-1! text-xs!")}
+                        onChange={(e) => updateStatusMut.mutate({
+                          studentId: st.id,
+                          reviewStatus: e.target.value as typeof reviewStatuses[number],
+                        })}>
+                        {reviewStatuses.map((status) => <option key={status}>{status}</option>)}
+                      </select>
+                      {st.assignedMentor && <p title={st.assignedMentor} className="mt-1 truncate text-xs text-ink-2">Lead: {st.assignedMentor}</p>}
+                    </div>
+                    <div className="col-span-2 flex items-center gap-1 @min-[56rem]:col-span-1 @min-[56rem]:justify-end">
+                      <Button size="sm" variant="ghost" className="h-9 px-2! text-xs!" onClick={() => setInspectStudent(st)}>Details</Button>
+                      <Button size="sm" variant="secondary" className="h-9 px-2! text-xs! text-brand" onClick={() => handleOpenActionModal(st)}>
+                        <Fi name="plus" className="size-3.5" /> Plan
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             )}
-          </CardBody>
-        </Card>
-      )}
+          </section>
+        )}
+      </Card>
 
       {/* Tab 2: Analytics & Cohort Trends */}
       {activeTab === "analytics" && (
@@ -687,15 +458,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
                 Active interventions scheduled by academic advisors, department heads, and counsellors.
               </p>
             </div>
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => handleOpenActionModal()}
-              className="h-8 gap-1.5 text-xs"
-            >
-              <Fi name="plus" className="size-3.5" />
-              Schedule Support Action
-            </Button>
+
           </div>
           <CardBody className="p-0">
             {interventions.length === 0 ? (
@@ -703,7 +466,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
                 <Fi name="clipboard-list" className="mx-auto size-10 text-ink-3" />
                 <h4 className="mt-3 text-sm font-medium text-ink">No Support Plans Logged Yet</h4>
                 <p className="mt-1 text-xs text-ink-3">
-                  Click 'Schedule Support Action' to log 1-on-1 mentorship, remedial sessions, or counselling reviews.
+                  Select Log support plan to record mentoring, remedial sessions or counselling.
                 </p>
               </div>
             ) : (
@@ -937,7 +700,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
       {/* Modal: Student Detailed Signals Inspection */}
       {inspectStudent && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in">
-          <div className="relative w-full max-w-xl rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden">
+          <div className="relative flex max-h-[92dvh] w-full max-w-xl flex-col rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between border-b border-line px-5 py-4 bg-surface-2">
               <div>
                 <h3 className="text-base font-semibold text-ink">{inspectStudent.studentName}</h3>
@@ -956,7 +719,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
 
             <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
               {/* Summary Scorecard */}
-              <div className="grid grid-cols-5 gap-2 rounded-xl bg-surface-2/60 p-3 text-center text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 rounded-xl bg-surface-2/60 p-3 text-center text-xs">
                 <div>
                   <span className="text-[10px] text-ink-3 block">Quiz Avg</span>
                   <span className={cn("font-bold text-sm", inspectStudent.quizAverage < 50 ? "text-rose" : "text-ink")}>
@@ -990,7 +753,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
               {/* Signals breakdown */}
               <div>
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-2 mb-2">
-                  Observed Deficit Signals ({inspectStudent.signals.length})
+                  Observed signals ({inspectStudent.signals.length})
                 </h4>
                 <div className="space-y-2">
                   {inspectStudent.signals.length === 0 ? (
@@ -1061,7 +824,7 @@ export function EarlyWarningModule({ role }: { role: Role }) {
                 className="gap-1.5"
               >
                 <Fi name="plus" className="size-3.5" />
-                Schedule Support Plan
+                Log support plan
               </Button>
             </div>
           </div>
@@ -1069,4 +832,4 @@ export function EarlyWarningModule({ role }: { role: Role }) {
       )}
     </div>
   );
-}
+};
