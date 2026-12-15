@@ -19,6 +19,7 @@ const compactHeaders: Record<string, { icon?: string; description?: string }> = 
 };
 
 const institutionHeaders: typeof compactHeaders = {
+  "aicte-compliance": { icon: "shield-check", description: "Approval standards, statutory committees and follow-up actions." },
   "placement-board": { icon: "target", description: "Review student scores, identify skill gaps and shortlist eligible students for placement drives." },
   "exam-prep-studio": { icon: "magic-wand" },
   admissions: { icon: "graduation-cap", description: "Track applications from enquiry to enrolment and review each applicant’s progress." },

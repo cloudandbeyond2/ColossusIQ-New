@@ -15,6 +15,7 @@ import {
 } from "@/lib/api/schemas";
 import { toCsv } from "@/lib/csv";
 import { TemplateSkeleton } from "@/components/modules/shared";
+import { ConfirmDelete } from "@/components/crud/confirm-delete";
 import { ChartCard } from "@/components/charts/chart-card";
 import { Fi } from "@/components/ui/icon";
 import {
@@ -44,6 +45,7 @@ export function AicteComplianceModule({ role }: { role: Role }) {
   const [flashMessage, setFlashMessage] = useState<string | null>(null);
 
   // Modals state
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
   const [showAddActionModal, setShowAddActionModal] = useState<boolean>(false);
   const [newTitle, setNewTitle] = useState("");
   const [newCategory, setNewCategory] = useState("Statutory Committees");
@@ -91,6 +93,7 @@ export function AicteComplianceModule({ role }: { role: Role }) {
     mutationFn: (actionId: string) => apiFetch(`/api/v1/aicte-compliance/actions/${actionId}`, z.any(), { method: "DELETE" }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["aicte-compliance"] });
+      setDeleteTarget(null);
       flash("Action removed.");
     },
   });
@@ -230,14 +233,15 @@ export function AicteComplianceModule({ role }: { role: Role }) {
   }
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="@container space-y-4 pb-6 [overflow-wrap:anywhere]">
       {flashMessage && (
-        <div className="flex items-center justify-between rounded-lg border border-primary-500/20 bg-primary-500/10 px-4 py-3 text-sm font-medium text-primary-700 dark:text-primary-300">
+        <div className="flex items-center justify-between rounded-lg border border-brand/20 bg-brand-soft px-4 py-3 text-sm font-medium text-brand">
           <div className="flex items-center gap-2">
-            <Fi name="check" className="h-4 w-4 shrink-0 text-primary-600 dark:text-primary-400" />
+            <Fi name="check" className="h-4 w-4 shrink-0 text-brand" />
             <span>{flashMessage}</span>
           </div>
           <button
+            aria-label="Dismiss message"
             onClick={() => setFlashMessage(null)}
             className="text-xs opacity-70 hover:opacity-100"
           >
@@ -246,121 +250,91 @@ export function AicteComplianceModule({ role }: { role: Role }) {
         </div>
       )}
 
-      {/* Hero Banner with Live College Status */}
-      <Card className="border-border/60 bg-linear-to-r from-card via-card to-primary-500/5">
-        <CardBody className="p-6">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  AICTE Regulatory & Approval Tracking
-                </span>
-                <Badge tone={data.pidRecorded ? "brand" : "neutral"}>
-                  PID: {data.college.pid}
-                  {!data.pidRecorded && " (reference)"}
-                </Badge>
-                {data.canManage && (
-                  <button
-                    type="button"
-                    onClick={() => setEditingPid(true)}
-                    className="text-xs font-medium text-primary-600 hover:underline dark:text-primary-400"
-                  >
-                    {data.pidRecorded ? "Change AICTE ID" : "Enter AICTE ID"}
-                  </button>
-                )}
-                <Badge tone="neutral">
-                  AY {data.academicYear}
-                </Badge>
-                <Badge
-                  tone={data.overallStatus === "Compliant" ? "teal" : data.overallStatus === "Action Required" ? "amber" : "rose"}
-                >
-                  {data.overallStatus} ({data.overallScore}%)
-                </Badge>
-              </div>
-              <h2 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
-                {data.college.name}
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Institutional approval conditions, faculty-to-student cadre norms, laboratory curricula, and mandatory public disclosures.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleRefresh}
-                disabled={isRefreshing}
-                className="gap-1.5"
-              >
-                {isRefreshing ? (
-                  <Spinner className="h-3.5 w-3.5" />
-                ) : (
-                  <Fi name="refresh" className="h-3.5 w-3.5" />
-                )}
-                <span>Sync Metrics</span>
-              </Button>
-
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleExportCsv}
-                className="gap-1.5"
-              >
-                <Fi name="download" className="h-3.5 w-3.5" />
-                <span>Export Report (CSV)</span>
-              </Button>
-
-              {data.canManage && (
-                <Button
-                  size="sm"
-                  onClick={() => setShowAddActionModal(true)}
-                  className="gap-1.5"
-                >
-                  <Fi name="plus" className="h-3.5 w-3.5" />
-                  <span>Log Action</span>
-                </Button>
-              )}
-            </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-semibold text-ink">{data.college.name}</h2>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-2">
+            <span>AY {data.academicYear}</span>
+            <span>PID {data.college.pid}{!data.pidRecorded && " (reference)"}</span>
+            {data.canManage && (
+              <button type="button" onClick={() => setEditingPid(true)} className="font-medium text-brand hover:underline">
+                {data.pidRecorded ? "Change AICTE ID" : "Enter AICTE ID"}
+              </button>
+            )}
           </div>
-        </CardBody>
-      </Card>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleRefresh}
+            disabled={isRefreshing}
+            className="grow gap-1.5"
+          >
+            {isRefreshing ? (
+              <Spinner className="h-3.5 w-3.5" />
+            ) : (
+              <Fi name="refresh" className="h-3.5 w-3.5" />
+            )}
+            <span>Refresh</span>
+          </Button>
 
-      {/* KPI Highlights */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {data.kpis.map((kpi, idx) => (
-          <Card key={idx} className="border-border/60">
-            <CardBody className="p-5">
-              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-                <span>{kpi.label}</span>
-                {kpi.tone === "teal" ? (
-                  <span className="flex h-2 w-2 rounded-full bg-emerald-500" />
-                ) : kpi.tone === "amber" ? (
-                  <span className="flex h-2 w-2 rounded-full bg-amber-500" />
-                ) : kpi.tone === "rose" ? (
-                  <span className="flex h-2 w-2 rounded-full bg-rose-500" />
-                ) : null}
-              </div>
-              <div className="mt-2 text-2xl font-bold tracking-tight text-foreground">
-                {kpi.value}
-              </div>
-              {kpi.delta && (
-                <div className="mt-1 text-xs text-muted-foreground">
-                  {kpi.delta}
-                </div>
-              )}
-            </CardBody>
-          </Card>
-        ))}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleExportCsv}
+            className="grow gap-1.5"
+          >
+            <Fi name="download" className="h-3.5 w-3.5" />
+            <span>Export CSV</span>
+          </Button>
+
+          {data.canManage && (
+            <Button
+              size="sm"
+              onClick={() => setShowAddActionModal(true)}
+              className="grow gap-1.5"
+            >
+              <Fi name="plus" className="h-3.5 w-3.5" />
+              <span>Log Action</span>
+            </Button>
+          )}
+        </div>
       </div>
 
-      {/* Interactive Tabs */}
-      <div className="flex flex-wrap items-center gap-1 border-b border-line">
+      <div className="grid grid-cols-2 gap-3 @min-[50rem]:grid-cols-4">
+        {data.kpis.map((kpi) => {
+          const isIndex = kpi.label === "AICTE Compliance Index";
+          const icon = isIndex ? "shield-check" : kpi.label === "Teaching Faculty" ? "users"
+            : kpi.label === "Statutory Committees" ? "clipboard-list" : "chart-pie";
+          return (
+            <Card key={kpi.label} className={cn("p-3 @3xl:p-4", isIndex && "border-transparent bg-brand-gradient text-white")}>
+              <div className={cn("flex items-center justify-between gap-2 text-xs font-medium", isIndex ? "text-indigo-100" : "text-ink-2")}>
+                <span>{isIndex ? "Compliance index" : kpi.label}</span>
+                <Fi name={icon} className={cn("text-base @max-2xl:hidden!", isIndex ? "text-[#ffdc88]" : "text-brand")} />
+              </div>
+              <div className={cn("my-1.5 text-2xl font-semibold tracking-tight tabular-nums", !isIndex && "text-ink")}>
+                {kpi.value.replace(/ Constituted$/, "")}
+                {kpi.value.endsWith(" Constituted") && <span className="ml-1 text-xs font-normal tracking-normal text-ink-2">constituted</span>}
+              </div>
+              {isIndex ? (
+                <Badge tone={data.overallStatus === "Compliant" ? "teal" : data.overallStatus === "Action Required" ? "amber" : "rose"}>
+                  {data.overallStatus}
+                </Badge>
+              ) : kpi.delta && (
+                <p className={cn("text-xs", kpi.tone === "teal" ? "text-teal" : kpi.tone === "amber" ? "text-amber" : kpi.tone === "rose" ? "text-rose" : "text-ink-2")}>{kpi.delta}</p>
+              )}
+            </Card>
+          );
+        })}
+      </div>
+
+      <div role="tablist" aria-label="Compliance sections" className="grid grid-cols-2 gap-1 rounded-2xl border border-line bg-surface p-1 @3xl:grid-cols-4">
         {[
-          { key: "scorecard", label: "Norms Scorecard & Analysis", icon: "shield" },
-          { key: "departments", label: `Department Breakdown (${data.departments.length})`, icon: "grid" },
-          { key: "committees", label: "Statutory Committees & Disclosures", icon: "users" },
-          { key: "actions", label: `Compliance Action Plan (${data.actions.length})`, icon: "check-square" },
+          { key: "scorecard", label: "Scorecard", icon: "shield-check" },
+          { key: "departments", label: "Departments", icon: "grid", count: data.departments.length },
+          { key: "committees", label: "Committees & disclosures", icon: "users" },
+          { key: "actions", label: "Action plan", icon: "list-check", count: data.actions.length },
         ].map((tab) => {
           const isActive = activeTab === tab.key;
           return (
@@ -370,38 +344,55 @@ export function AicteComplianceModule({ role }: { role: Role }) {
               role="tab"
               aria-selected={isActive}
               onClick={() => setActiveTab(tab.key as TabKey)}
-              className={cn(
-                "-mb-px flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition-all cursor-pointer rounded-t-lg",
-                isActive
-                  ? "border-brand bg-brand-soft text-brand font-semibold shadow-2xs"
-                  : "border-transparent text-ink-3 hover:border-line hover:text-ink hover:bg-surface-2/60"
-              )}
+              className={cn("flex items-center justify-center gap-2 rounded-xl px-2 py-2.5 text-xs font-medium transition-colors @5xl:text-sm",
+                isActive ? "bg-brand-gradient text-white shadow-sm" : "text-ink-2 hover:bg-surface-2 hover:text-ink")}
             >
-              <Fi name={tab.icon} className={cn("size-4 transition-colors", isActive ? "text-brand" : "text-ink-3")} />
-              <span>{tab.label}</span>
+              <Fi name={tab.icon} className="@max-lg:hidden!" />
+              {tab.label}
+              {tab.count != null && <span className={cn("rounded-full px-1.5 text-xs", isActive ? "bg-white/20" : "bg-surface-2")}>{tab.count}</span>}
             </button>
           );
         })}
       </div>
 
-      {/* TAB 1: NORM SCORECARD & ANALYSIS */}
       {activeTab === "scorecard" && (
-        <div className="space-y-6">
-          {/* Charts Row */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <ChartCard spec={data.complianceDistribution} />
-            <ChartCard spec={data.departmentComparison} />
-          </div>
+        <div className="space-y-4">
+          <Card className="overflow-hidden">
+            <h3 className="border-b border-line bg-surface-2/70 px-4 py-3 text-sm font-semibold text-ink">Standards assessment</h3>
+            <div className="divide-y divide-line">
+              {data.norms.map((norm) => (
+                <div key={norm.id} className="grid items-center gap-3 p-4 @3xl:grid-cols-[minmax(0,1fr)_10rem]">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="text-sm font-semibold text-ink">{norm.name}</h4>
+                      <Badge tone={norm.status === "Compliant" ? "teal" : norm.status === "Needs Attention" ? "amber" : "rose"}>
+                        {norm.status}
+                      </Badge>
+                      <span className="text-xs text-ink-3">{norm.category}</span>
+                    </div>
+                    <div className="mt-2 grid gap-2 text-xs text-ink-2 @xl:grid-cols-2">
+                      <p><span className="font-medium text-ink">Required</span> · {norm.normRequirement}</p>
+                      <p><span className="font-medium text-ink">Recorded</span> · {norm.actualValue}</p>
+                    </div>
+                    {norm.deficiencyNotes && <p className="mt-1.5 text-xs text-ink-2">{norm.deficiencyNotes}</p>}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <Progress label={norm.name} value={norm.score} tone={norm.score >= 85 ? "teal" : norm.score >= 70 ? "amber" : "rose"} />
+                    <span className="min-w-11 text-right text-sm font-semibold tabular-nums text-ink">{norm.score}%</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
 
-          {/* Strengths & Deficiencies Section */}
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            <Card className="border-border/60">
-              <div className="flex items-center gap-2 border-b border-border/40 px-5 pt-5 pb-3">
+          <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-2">
+            <Card className="border-line">
+              <div className="flex items-center gap-2 border-b border-line px-5 pt-5 pb-3">
                 <Fi name="check" className="h-4 w-4 text-emerald-500" />
-                <h3 className="font-semibold text-foreground">Institutional Strengths</h3>
+                <h3 className="font-semibold text-ink">Strengths</h3>
               </div>
               <CardBody className="p-4">
-                <ul className="space-y-2.5 text-sm text-muted-foreground">
+                <ul className="space-y-2.5 text-sm text-ink-2">
                   {data.strengths.map((str, i) => (
                     <li key={i} className="flex items-start gap-2.5">
                       <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
@@ -412,13 +403,13 @@ export function AicteComplianceModule({ role }: { role: Role }) {
               </CardBody>
             </Card>
 
-            <Card className="border-border/60">
-              <div className="flex items-center gap-2 border-b border-border/40 px-5 pt-5 pb-3">
-                <Fi name="alert-triangle" className="h-4 w-4 text-amber-500" />
-                <h3 className="font-semibold text-foreground">Actionable Observations & Routine Audit</h3>
+            <Card className="border-line">
+              <div className="flex items-center gap-2 border-b border-line px-5 pt-5 pb-3">
+                <Fi name="triangle-warning" className="h-4 w-4 text-amber-500" />
+                <h3 className="font-semibold text-ink">Audit observations</h3>
               </div>
               <CardBody className="p-4">
-                <ul className="space-y-2.5 text-sm text-muted-foreground">
+                <ul className="space-y-2.5 text-sm text-ink-2">
                   {data.deficiencies.map((def, i) => (
                     <li key={i} className="flex items-start gap-2.5">
                       <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
@@ -429,82 +420,41 @@ export function AicteComplianceModule({ role }: { role: Role }) {
               </CardBody>
             </Card>
           </div>
-
-          {/* Detailed Norms Breakdown Table */}
-          <Card className="border-border/60">
-            <div className="border-b border-border/40 px-5 pt-5 pb-3">
-              <h3 className="font-semibold text-foreground">AICTE Regulatory Standards Evaluation</h3>
-            </div>
-            <div className="divide-y divide-border/40 overflow-hidden">
-              {data.norms.map((norm) => (
-                <div key={norm.id} className="p-4 transition-colors hover:bg-muted/30">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="max-w-xl">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-foreground">{norm.name}</span>
-                        <Badge
-                          tone={norm.status === "Compliant" ? "teal" : norm.status === "Needs Attention" ? "amber" : "rose"}
-                        >
-                          {norm.status}
-                        </Badge>
-                        <span className="text-xs text-muted-foreground">({norm.category})</span>
-                      </div>
-                      <div className="mt-1 text-xs text-muted-foreground">
-                        <span className="font-medium text-foreground">Norm Requirement: </span>
-                        {norm.normRequirement}
-                      </div>
-                      <div className="mt-0.5 text-xs text-muted-foreground">
-                        <span className="font-medium text-foreground">Actual Institutional Record: </span>
-                        <span className="font-semibold text-foreground">{norm.actualValue}</span>
-                      </div>
-                      <div className="mt-1 text-xs italic text-muted-foreground">
-                        {norm.deficiencyNotes}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-4 sm:w-48 sm:flex-col sm:items-end sm:gap-1">
-                      <span className="text-sm font-bold text-foreground">{norm.score}%</span>
-                      <div className="w-24 sm:w-full">
-                        <Progress
-                          value={norm.score}
-                          tone={norm.score >= 85 ? "teal" : norm.score >= 70 ? "amber" : "rose"}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
+          <div className="grid grid-cols-1 gap-4 @4xl:grid-cols-2">
+            <ChartCard spec={data.complianceDistribution} />
+            <ChartCard spec={data.departmentComparison} />
+          </div>
         </div>
       )}
 
       {/* TAB 2: DEPARTMENT BREAKDOWN */}
       {activeTab === "departments" && (
         <div className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1 sm:max-w-xs">
+          <div className="flex flex-col gap-3 @3xl:flex-row @3xl:items-center @3xl:justify-between">
+            <div className="relative min-w-0 flex-1 @3xl:max-w-xs">
               <Fi
                 name="search"
-                className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-2"
               />
               <input
                 type="text"
-                placeholder="Search departments..."
+                aria-label="Search departments"
+                placeholder="Search departments…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className={cn(inputClass, "pl-9 text-xs")}
+                className={cn(inputClass, "pl-10! text-sm")}
               />
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-muted-foreground">Department:</span>
+              <span className="text-xs font-medium text-ink-2">Department:</span>
               <select
+                aria-label="Department"
                 value={selectedDept}
                 onChange={(e) => setSelectedDept(e.target.value)}
-                className={cn(selectFilterClass, "w-full sm:w-auto text-xs")}
+                className={cn(selectFilterClass, "min-w-0 max-w-full truncate text-sm")}
               >
-                <option value="All Departments">All Sanctioned Departments</option>
+                <option value="All Departments">All departments</option>
                 {data.departments.map((d) => (
                   <option key={d.department} value={d.department}>
                     {d.department}
@@ -514,11 +464,11 @@ export function AicteComplianceModule({ role }: { role: Role }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-2 @min-[72rem]:grid-cols-3">
             {filteredDepartments.map((dept, i) => (
-              <Card key={i} className="border-border/60 transition-shadow hover:shadow-sm">
-                <div className="flex items-start justify-between gap-2 border-b border-border/40 px-5 pt-5 pb-3">
-                  <h4 className="font-semibold text-foreground">{dept.department}</h4>
+              <Card key={i} className="border-line transition-shadow hover:shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line px-5 pt-5 pb-3">
+                  <h4 className="font-semibold text-ink">{dept.department}</h4>
                   <Badge
                     tone={dept.status === "Compliant" ? "teal" : "amber"}
                   >
@@ -526,32 +476,32 @@ export function AicteComplianceModule({ role }: { role: Role }) {
                   </Badge>
                 </div>
                 <CardBody className="space-y-3 p-4 text-xs">
-                  <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/40 p-2.5">
+                  <div className="grid grid-cols-2 gap-2 rounded-lg bg-surface-2 p-2.5">
                     <div>
-                      <div className="text-muted-foreground">Enrolled Students</div>
-                      <div className="text-base font-bold text-foreground">{dept.studentsCount}</div>
+                      <div className="text-ink-2">Enrolled Students</div>
+                      <div className="text-base font-bold text-ink">{dept.studentsCount}</div>
                     </div>
                     <div>
-                      <div className="text-muted-foreground">Teaching Faculty</div>
-                      <div className="text-base font-bold text-foreground">{dept.facultyCount}</div>
+                      <div className="text-ink-2">Teaching Faculty</div>
+                      <div className="text-base font-bold text-ink">{dept.facultyCount}</div>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between border-b border-border/30 pb-2">
-                    <span className="text-muted-foreground">Dept. FSR (Ratio)</span>
-                    <span className="font-semibold text-foreground">{dept.fsrRatio}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+                    <span className="text-ink-2">Faculty–student ratio</span>
+                    <span className="font-semibold text-ink">{dept.fsrRatio}</span>
                   </div>
 
-                  <div className="flex items-center justify-between border-b border-border/30 pb-2">
-                    <span className="text-muted-foreground">Cadre Distribution</span>
-                    <span className="font-medium text-foreground">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+                    <span className="text-ink-2">Faculty mix</span>
+                    <span className="font-medium text-ink">
                       {dept.professors} Prof · {dept.assocProfessors} Assoc · {dept.asstProfessors} Asst
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between pt-0.5">
-                    <span className="text-muted-foreground">Courses & Laboratories</span>
-                    <span className="font-medium text-foreground">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <span className="text-ink-2">Courses & labs</span>
+                    <span className="font-medium text-ink">
                       {dept.coursesCount} Courses ({dept.labCoursesCount} Labs)
                     </span>
                   </div>
@@ -585,13 +535,13 @@ export function AicteComplianceModule({ role }: { role: Role }) {
       {activeTab === "committees" && (
         <div className="space-y-6">
           {/* Mandatory Public Disclosure Card */}
-          <Card className="border-primary-500/30 bg-primary-500/5">
+          <Card className="border-brand/20 bg-brand-soft/40">
             <CardBody className="p-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 @3xl:flex-row @3xl:items-center @3xl:justify-between">
                 <div>
-                  <div className="flex items-center gap-2">
-                    <Fi name="globe" className="h-4 w-4 text-primary-600 dark:text-primary-400" />
-                    <h4 className="font-semibold text-foreground">AICTE Mandatory Public Disclosure Portal</h4>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Fi name="globe" className="h-4 w-4 text-brand" />
+                    <h4 className="font-semibold text-ink">Mandatory disclosure</h4>
                     {(() => {
                       const d = data.norms.find((n) => n.id === "NORM-DISCLOSURE");
                       return d ? (
@@ -601,17 +551,17 @@ export function AicteComplianceModule({ role }: { role: Role }) {
                       ) : null;
                     })()}
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Publicly accessible regulatory disclosures containing approved programmes, faculty profiles, grievance mechanism, and fee structure.
+                  <p className="mt-1 text-xs text-ink-2">
+                    Approved programmes, faculty, grievances and fees.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <Link
                     href={data.mandatoryDisclosureUrl}
                     target="_blank"
-                    className="inline-flex items-center gap-1.5 rounded-md bg-primary-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-primary-700"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-brand-gradient px-3.5 py-1.5 text-xs font-semibold text-white transition hover:opacity-90"
                   >
-                    <span>View Public Page</span>
+                    <span>View disclosure</span>
                     <Fi name="arrow-up-right" className="h-3.5 w-3.5" />
                   </Link>
                 </div>
@@ -620,52 +570,52 @@ export function AicteComplianceModule({ role }: { role: Role }) {
           </Card>
 
           {/* 6 Statutory Committees */}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-2 @min-[72rem]:grid-cols-3">
             {data.committees.map((comm) => (
-              <Card key={comm.id} className="border-border/60">
-                <div className="flex items-start justify-between gap-2 border-b border-border/40 px-5 pt-5 pb-3">
+              <Card key={comm.id} className="border-line">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line px-5 pt-5 pb-3">
                   <div>
-                    <h4 className="font-semibold text-foreground">{comm.name}</h4>
-                    <span className="text-xs text-muted-foreground">{comm.id}</span>
+                    <h4 className="font-semibold text-ink">{comm.name}</h4>
+                    <span className="text-xs text-ink-2">{comm.id}</span>
                   </div>
                   <Badge tone={comm.status === "Constituted & Active" ? "teal" : comm.status === "Pending Reconstitution" ? "amber" : comm.status === "Not Constituted" ? "rose" : "neutral"}>
                     {comm.status}
                   </Badge>
                 </div>
                 <CardBody className="space-y-2.5 p-4 text-xs">
-                  <p className="line-clamp-2 text-muted-foreground">{comm.mandate}</p>
+                  <p className="line-clamp-2 text-ink-2">{comm.mandate}</p>
 
-                  <div className="border-t border-border/30 pt-2.5">
+                  <div className="border-t border-line pt-2.5">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-muted-foreground">Chairperson / Lead</span>
-                      <span className="text-right font-semibold text-foreground">
+                      <span className="text-ink-2">Chairperson</span>
+                      <span className="text-right font-semibold text-ink">
                         {comm.chairperson || (comm.suggestedChairperson ? `Not assigned (suggest ${comm.suggestedChairperson})` : "Not assigned")}
                       </span>
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Constituted Members</span>
-                    <span className="font-medium text-foreground">{comm.recorded ? `${comm.membersCount} Members` : "—"}</span>
+                    <span className="text-ink-2">Members</span>
+                    <span className="font-medium text-ink">{comm.recorded ? String(comm.membersCount) : "—"}</span>
                   </div>
 
                   <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Last Review Meeting</span>
-                    <span className={cn("font-medium", comm.meetingOverdue ? "text-amber-600 dark:text-amber-400" : "text-foreground")}>
+                    <span className="text-ink-2">Last meeting</span>
+                    <span className={cn("font-medium", comm.meetingOverdue ? "text-amber-600 dark:text-amber-400" : "text-ink")}>
                       {comm.lastMeetingDate ? new Date(`${comm.lastMeetingDate}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "None recorded"}
                       {comm.meetingOverdue && " · over a year ago"}
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between border-t border-border/30 pt-2">
-                    <span className="text-muted-foreground">Meeting Minutes (MoM)</span>
-                    <span className={cn("font-semibold", comm.momStatus === "Certified by Principal" ? "text-emerald-600 dark:text-emerald-400" : comm.momStatus === "Pending" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+                    <span className="text-ink-2">Meeting minutes</span>
+                    <span className={cn("font-semibold", comm.momStatus === "Certified by Principal" ? "text-emerald-600 dark:text-emerald-400" : comm.momStatus === "Pending" ? "text-amber-600 dark:text-amber-400" : "text-ink-2")}>
                       {comm.momStatus}
                     </span>
                   </div>
 
                   {data.canManage && (
-                    <div className="border-t border-border/30 pt-2.5">
+                    <div className="border-t border-line pt-2.5">
                       <Button variant="secondary" size="sm" className="w-full gap-1.5" onClick={() => setEditing(comm)}>
                         <Fi name="pencil" className="h-3.5 w-3.5" />
                         <span>{comm.recorded ? "Update details" : "Record committee"}</span>
@@ -682,13 +632,14 @@ export function AicteComplianceModule({ role }: { role: Role }) {
       {/* TAB 4: COMPLIANCE ACTIONS TRACKER */}
       {activeTab === "actions" && (
         <div className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 @3xl:flex-row @3xl:items-center @3xl:justify-between">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-muted-foreground">Filter by Status:</span>
+              <span className="text-xs font-medium text-ink-2">Status</span>
               <select
+                aria-label="Filter by status"
                 value={actionStatusFilter}
                 onChange={(e) => setActionStatusFilter(e.target.value)}
-                className={cn(selectFilterClass, "w-full sm:w-auto text-xs")}
+                className={cn(selectFilterClass, "min-w-0 max-w-full truncate text-sm")}
               >
                 <option value="All Statuses">All Statuses</option>
                 <option value="Open">Open</option>
@@ -698,51 +649,45 @@ export function AicteComplianceModule({ role }: { role: Role }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xs text-muted-foreground">
+              <span className="text-xs text-ink-2">
                 {data.actionSummary.open} open · {data.actionSummary.inProgress} in progress · {data.actionSummary.resolved} resolved
                 {data.actionSummary.overdue > 0 && <strong className="ml-1 text-rose-600 dark:text-rose-400">· {data.actionSummary.overdue} overdue</strong>}
               </span>
-              {data.canManage && (
-                <Button size="sm" onClick={() => setShowAddActionModal(true)} className="gap-1.5">
-                  <Fi name="plus" className="h-3.5 w-3.5" />
-                  <span>Log Action Item</span>
-                </Button>
-              )}
             </div>
           </div>
 
-          <Card className="border-border/60">
-            <div className="divide-y divide-border/40 overflow-hidden">
+          <Card className="border-line">
+            <div className="divide-y divide-line overflow-hidden">
               {filteredActions.map((act) => (
-                <div key={act.id} className="p-4 transition-colors hover:bg-muted/20">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div key={act.id} className="p-4 transition-colors hover:bg-surface-2/20">
+                  <div className="flex flex-col gap-3 @3xl:flex-row @3xl:items-center @3xl:justify-between">
                     <div className="max-w-xl">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-foreground">{act.title}</span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-ink">{act.title}</span>
                         <Badge
                           tone={act.priority === "High" ? "rose" : act.priority === "Medium" ? "amber" : "neutral"}
                         >
                           {act.priority} Priority
                         </Badge>
-                        <span className="text-xs text-muted-foreground">({act.category})</span>
+                        <span className="text-xs text-ink-2">({act.category})</span>
                       </div>
-                      <p className="mt-1 text-xs text-muted-foreground">{act.notes}</p>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+                      <p className="mt-1 text-xs text-ink-2">{act.notes}</p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-4 text-xs text-ink-2">
                         <span>
-                          <strong className="text-foreground">Assigned to:</strong> {act.assignedTo}
+                          <strong className="text-ink">Assigned to:</strong> {act.assignedTo}
                         </span>
                         <span className={act.overdue ? "text-rose-600 dark:text-rose-400" : undefined}>
-                          <strong className={act.overdue ? undefined : "text-foreground"}>Due:</strong> {act.dueDate}
+                          <strong className={act.overdue ? undefined : "text-ink"}>Due:</strong> {act.dueDate}
                           {act.overdue && " · overdue"}
                         </span>
                         {act.status === "Resolved" && act.resolvedAt && (
                           <span>
-                            <strong className="text-foreground">Resolved:</strong> {act.resolvedAt}
+                            <strong className="text-ink">Resolved:</strong> {act.resolvedAt}
                           </span>
                         )}
                         {act.createdBy && (
                           <span>
-                            <strong className="text-foreground">Logged by:</strong> {act.createdBy}
+                            <strong className="text-ink">Logged by:</strong> {act.createdBy}
                           </span>
                         )}
                       </div>
@@ -756,15 +701,17 @@ export function AicteComplianceModule({ role }: { role: Role }) {
                           aria-label={`Remove ${act.title}`}
                           disabled={deleteActionMutation.isPending}
                           onClick={() => {
-                            if (window.confirm(`Remove "${act.title}" from the action plan?`)) deleteActionMutation.mutate(act.id);
+                            deleteActionMutation.reset();
+                            setDeleteTarget({ id: act.id, title: act.title });
                           }}
-                          className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-rose-600"
+                          className="rounded p-1.5 text-ink-2 hover:bg-surface-2 hover:text-rose-600"
                         >
                           <Fi name="trash" className="h-4 w-4" />
                         </button>
                       )}
                       <select
                         disabled={!data.canManage || updateStatusMutation.isPending}
+                        aria-label={`Status for ${act.title}`}
                         value={act.status}
                         onChange={(e) =>
                           updateStatusMutation.mutate({
@@ -779,7 +726,7 @@ export function AicteComplianceModule({ role }: { role: Role }) {
                             ? "text-emerald-600 dark:text-emerald-400"
                             : act.status === "In Progress"
                             ? "text-amber-600 dark:text-amber-400"
-                            : "text-foreground"
+                            : "text-ink"
                         )}
                       >
                         <option value="Open">Open</option>
@@ -792,16 +739,28 @@ export function AicteComplianceModule({ role }: { role: Role }) {
               ))}
 
               {filteredActions.length === 0 && (
-                <div className="p-8 text-center text-xs text-muted-foreground">
+                <div className="p-8 text-center text-xs text-ink-2">
                   {data.actions.length === 0
-                    ? "No compliance actions recorded yet. Click 'Log Action Item' above to assign regulatory tasks, committee follow-ups, or audit remediations."
-                    : "No action items match the selected status filter."}
+                    ? "No compliance actions recorded yet."
+                    : "No actions match this status."}
                 </div>
               )}
             </div>
           </Card>
         </div>
       )}
+
+      <ConfirmDelete
+        open={data.canManage && deleteTarget !== null}
+        recordName={deleteTarget?.title ?? ""}
+        singular="Compliance action"
+        busy={deleteActionMutation.isPending}
+        error={deleteActionMutation.error instanceof ApiError ? deleteActionMutation.error.message : deleteActionMutation.error ? "Could not delete this action. Please try again." : null}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) deleteActionMutation.mutate(deleteTarget.id);
+        }}
+      />
 
       {editing && (
         <CommitteeModal
@@ -834,12 +793,12 @@ export function AicteComplianceModule({ role }: { role: Role }) {
       {/* Log Action Modal */}
       {showAddActionModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <Card className="w-full max-w-md border-border/80 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-border/40 px-5 pt-5 pb-3">
-              <h3 className="font-semibold text-foreground">Log AICTE Compliance Action</h3>
+          <Card className="max-h-[90dvh] w-full max-w-md overflow-y-auto border-line shadow-2xl">
+            <div className="flex items-center justify-between border-b border-line px-5 pt-5 pb-3">
+              <h3 className="font-semibold text-ink">Log action</h3>
               <button
                 onClick={() => setShowAddActionModal(false)}
-                className="text-muted-foreground hover:text-foreground"
+                className="text-ink-2 hover:text-ink"
               >
                 ✕
               </button>
@@ -847,13 +806,13 @@ export function AicteComplianceModule({ role }: { role: Role }) {
             <form onSubmit={handleSubmitAction}>
               <CardBody className="space-y-4 p-5 text-xs">
                 {formError && (
-                  <div className="rounded border border-destructive/20 bg-destructive/10 p-2.5 text-destructive">
+                  <div className="rounded border border-rose/20 bg-rose-soft p-2.5 text-rose">
                     {formError}
                   </div>
                 )}
 
                 <div>
-                  <label className="mb-1 block font-medium text-foreground">Action Title</label>
+                  <label className="mb-1 block font-medium text-ink">Action Title</label>
                   <input
                     type="text"
                     value={newTitle}
@@ -864,9 +823,9 @@ export function AicteComplianceModule({ role }: { role: Role }) {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
                   <div>
-                    <label className="mb-1 block font-medium text-foreground">Category</label>
+                    <label className="mb-1 block font-medium text-ink">Category</label>
                     <select
                       value={newCategory}
                       onChange={(e) => setNewCategory(e.target.value)}
@@ -881,7 +840,7 @@ export function AicteComplianceModule({ role }: { role: Role }) {
                   </div>
 
                   <div>
-                    <label className="mb-1 block font-medium text-foreground">Priority</label>
+                    <label className="mb-1 block font-medium text-ink">Priority</label>
                     <select
                       value={newPriority}
                       onChange={(e) => setNewPriority(e.target.value as "High" | "Medium" | "Low")}
@@ -895,7 +854,7 @@ export function AicteComplianceModule({ role }: { role: Role }) {
                 </div>
 
                 <div>
-                  <label className="mb-1 block font-medium text-foreground">Assignee / Lead</label>
+                  <label className="mb-1 block font-medium text-ink">Assignee / Lead</label>
                   <select
                     value={newAssignee}
                     onChange={(e) => setNewAssignee(e.target.value)}
@@ -912,7 +871,7 @@ export function AicteComplianceModule({ role }: { role: Role }) {
                 </div>
 
                 <div>
-                  <label className="mb-1 block font-medium text-foreground">Target Due Date</label>
+                  <label className="mb-1 block font-medium text-ink">Target Due Date</label>
                   <input
                     type="date"
                     value={newDueDate}
@@ -923,7 +882,7 @@ export function AicteComplianceModule({ role }: { role: Role }) {
                 </div>
 
                 <div>
-                  <label className="mb-1 block font-medium text-foreground">Notes / Scope</label>
+                  <label className="mb-1 block font-medium text-ink">Notes / Scope</label>
                   <textarea
                     rows={3}
                     value={newNotes}
@@ -934,7 +893,7 @@ export function AicteComplianceModule({ role }: { role: Role }) {
                 </div>
               </CardBody>
 
-              <div className="flex items-center justify-end gap-2 border-t border-border/40 p-4">
+              <div className="flex items-center justify-end gap-2 border-t border-line p-4">
                 <Button
                   type="button"
                   variant="secondary"
@@ -998,22 +957,22 @@ function CommitteeModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <Card className="w-full max-w-md border-border/80 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-border/40 px-5 pt-5 pb-3">
+      <Card className="max-h-[90dvh] w-full max-w-md overflow-y-auto border-line shadow-2xl">
+        <div className="flex items-center justify-between border-b border-line px-5 pt-5 pb-3">
           <div>
-            <h3 className="font-semibold text-foreground">{committee.name}</h3>
-            <p className="text-xs text-muted-foreground">{committee.id}</p>
+            <h3 className="font-semibold text-ink">{committee.name}</h3>
+            <p className="text-xs text-ink-2">{committee.id}</p>
           </div>
-          <button onClick={onClose} aria-label="Close" className="text-muted-foreground hover:text-foreground">
+          <button onClick={onClose} aria-label="Close" className="text-ink-2 hover:text-ink">
             ✕
           </button>
         </div>
         <form onSubmit={submit}>
           <CardBody className="space-y-4 p-5 text-xs">
-            {(problem || error) && <div className="rounded border border-destructive/20 bg-destructive/10 p-2.5 text-destructive">{problem ?? error}</div>}
+            {(problem || error) && <div className="rounded border border-rose/20 bg-rose-soft p-2.5 text-rose">{problem ?? error}</div>}
 
             <div>
-              <label className="mb-1 block font-medium text-foreground">Status</label>
+              <label className="mb-1 block font-medium text-ink">Status</label>
               <select value={status} onChange={(e) => setStatus(e.target.value as UpdateAicteCommitteeInput["status"])} className={cn(inputClass, "w-full text-xs")}>
                 {AICTE_COMMITTEE_STATUSES.map((s) => (
                   <option key={s} value={s}>
@@ -1024,7 +983,7 @@ function CommitteeModal({
             </div>
 
             <div>
-              <label className="mb-1 block font-medium text-foreground">Chairperson / lead</label>
+              <label className="mb-1 block font-medium text-ink">Chairperson / lead</label>
               <input list={listId} value={chairperson} onChange={(e) => setChairperson(e.target.value)} maxLength={120} className={cn(inputClass, "w-full text-xs")} placeholder="Pick a faculty member or type a name" />
               <datalist id={listId}>
                 {faculty.map((n) => (
@@ -1035,17 +994,17 @@ function CommitteeModal({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block font-medium text-foreground">Members</label>
+                <label className="mb-1 block font-medium text-ink">Members</label>
                 <input type="number" min={0} max={60} value={members} onChange={(e) => setMembers(e.target.value)} className={cn(inputClass, "w-full text-xs")} />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-foreground">Last meeting</label>
+                <label className="mb-1 block font-medium text-ink">Last meeting</label>
                 <input type="date" value={lastMeeting} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setLastMeeting(e.target.value)} className={cn(inputClass, "w-full text-xs")} />
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block font-medium text-foreground">Meeting minutes (MoM)</label>
+              <label className="mb-1 block font-medium text-ink">Meeting minutes (MoM)</label>
               <select value={mom} onChange={(e) => setMom(e.target.value as UpdateAicteCommitteeInput["momStatus"])} className={cn(inputClass, "w-full text-xs")}>
                 {AICTE_MOM_STATUSES.map((s) => (
                   <option key={s} value={s}>
@@ -1055,7 +1014,7 @@ function CommitteeModal({
               </select>
             </div>
           </CardBody>
-          <div className="flex items-center justify-end gap-2 border-t border-border/40 p-4">
+          <div className="flex items-center justify-end gap-2 border-t border-line p-4">
             <Button type="button" variant="secondary" size="sm" onClick={onClose}>
               Cancel
             </Button>
@@ -1085,10 +1044,10 @@ function PidModal({
   const [pid, setPid] = useState(current);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <Card className="w-full max-w-sm border-border/80 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-border/40 px-5 pt-5 pb-3">
-          <h3 className="font-semibold text-foreground">AICTE permanent id</h3>
-          <button onClick={onClose} aria-label="Close" className="text-muted-foreground hover:text-foreground">
+      <Card className="max-h-[90dvh] w-full max-w-sm overflow-y-auto border-line shadow-2xl">
+        <div className="flex items-center justify-between border-b border-line px-5 pt-5 pb-3">
+          <h3 className="font-semibold text-ink">AICTE permanent ID</h3>
+          <button onClick={onClose} aria-label="Close" className="text-ink-2 hover:text-ink">
             ✕
           </button>
         </div>
@@ -1099,14 +1058,14 @@ function PidModal({
           }}
         >
           <CardBody className="space-y-3 p-5 text-xs">
-            {error && <div className="rounded border border-destructive/20 bg-destructive/10 p-2.5 text-destructive">{error}</div>}
-            <label className="block font-medium text-foreground" htmlFor="aicte-pid">
+            {error && <div className="rounded border border-rose/20 bg-rose-soft p-2.5 text-rose">{error}</div>}
+            <label className="block font-medium text-ink" htmlFor="aicte-pid">
               Permanent id from your AICTE approval letter
             </label>
             <input id="aicte-pid" value={pid} onChange={(e) => setPid(e.target.value)} maxLength={40} placeholder="e.g. 1-9321458921" className={cn(inputClass, "w-full text-xs")} />
-            <p className="text-muted-foreground">Leave it empty to go back to the reference derived from the college code.</p>
+            <p className="text-ink-2">Leave it empty to go back to the reference derived from the college code.</p>
           </CardBody>
-          <div className="flex items-center justify-end gap-2 border-t border-border/40 p-4">
+          <div className="flex items-center justify-end gap-2 border-t border-line p-4">
             <Button type="button" variant="secondary" size="sm" onClick={onClose}>
               Cancel
             </Button>
