@@ -44,9 +44,11 @@ export function ModuleHeader({
     ...crumbs,
   ];
 
-  const compact = mod.slug === "users" && role === "institution"
-    ? { icon: "users-alt", description: "Manage accounts, roles and sign-in access for your college." }
-    : compactHeaders[mod.slug];
+  const compact = role === "institution" && mod.slug === "admissions"
+    ? { icon: "graduation-cap", description: "Track applications from enquiry to enrolment and review each applicant’s progress." }
+    : mod.slug === "users" && role === "institution"
+      ? { icon: "users-alt", description: "Manage accounts, roles and sign-in access for your college." }
+      : compactHeaders[mod.slug];
   if (compact && !crumbs.length) {
     return (
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
