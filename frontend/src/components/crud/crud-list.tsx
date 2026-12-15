@@ -37,8 +37,13 @@ export function CrudList({
   allColleges?: boolean;
 }) {
   const admissions = resource.key === "admissions" && role === "institution";
-  const compactList = admissions || (resource.key === "users" && role === "institution");
-  const StatusFilter = admissions ? AdmissionStatusFilter : compactList ? UserStatusFilter : StatusChip;
+  const staff = resource.key === "staff" && role === "institution";
+  const compactList = staff || admissions || (resource.key === "users" && role === "institution");
+  const StatusFilter = admissions ? AdmissionStatusFilter : compactList ? DirectoryStatusFilter : StatusChip;
+  const filterLayout = admissions ? "mb-4 grid grid-cols-2 gap-2 @min-[51rem]:grid-cols-5"
+    : staff ? "mb-5 grid grid-cols-2 gap-3 @min-[52rem]:grid-cols-5"
+    : compactList ? "mb-5 grid grid-cols-2 gap-3 @min-[44rem]:grid-cols-4"
+    : "mb-4 flex gap-2 overflow-x-auto pb-1";
   const showCollege = allColleges && Boolean(resource.scoped);
   const [college, setCollege] = useState("");
   const collegeOptions = useQuery({
@@ -96,9 +101,9 @@ export function CrudList({
   });
 
   const columns = useMemo(() => resource.fields.filter((f) => f.column), [resource]);
-  // Compact lists display masked contact details alongside the name. Export still uses all columns.
-  const contactField = admissions ? "phone" : "email";
-  const tableColumns = compactList ? columns.filter((c) => c.name !== contactField) : columns;
+  // Group related fields in compact rows. CSV export still uses the original columns.
+  const groupedField = staff ? "designation" : admissions ? "phone" : "email";
+  const tableColumns = compactList ? columns.filter((c) => c.name !== groupedField) : columns;
   const primaryColName = useMemo(() => {
     return columns.some((c) => c.name === resource.titleField)
       ? resource.titleField
@@ -263,8 +268,8 @@ export function CrudList({
 
       {/* Status summary chips double as filters */}
       {resource.statusField && data ? (
-        <div className={admissions ? "mb-4 grid grid-cols-2 gap-2 @min-[51rem]:grid-cols-5" : compactList ? "mb-5 grid grid-cols-2 gap-3 @min-[44rem]:grid-cols-4" : "mb-4 flex gap-2 overflow-x-auto pb-1"} role="tablist" aria-label="Filter by status">
-          <StatusFilter label="All" count={totalAll} active={status === ""} onClick={() => { setStatus(""); setPage(1); }} />
+        <div className={filterLayout} role="tablist" aria-label="Filter by status">
+          <StatusFilter label={staff ? "All staff" : "All"} count={totalAll} active={status === ""} onClick={() => { setStatus(""); setPage(1); }} />
           {statusOptions.map((s) => (
             <StatusFilter key={s} label={s} count={data.counts[s] ?? 0} active={status === s} onClick={() => { setStatus(s); setPage(1); }} />
           ))}
@@ -358,7 +363,7 @@ export function CrudList({
         ) : data ? (
           <>
             {/* Desktop table */}
-            <div className={admissions ? "hidden overflow-x-auto @min-[51rem]:block" : "hidden overflow-x-auto md:block"}>
+            <div className={admissions || staff ? "hidden overflow-x-auto @min-[51rem]:block" : "hidden overflow-x-auto md:block"}>
               <table className="w-full text-sm">
                 <thead>
                   <tr className={cn("border-b border-line text-left", compactList ? "bg-surface-2/70 text-xs text-ink-2" : "bg-surface-2/60 text-[11px] uppercase tracking-wider text-ink-3")}>
@@ -374,11 +379,14 @@ export function CrudList({
                         scope="col"
                         className={cn(
                           "px-4 py-3 font-semibold",
-                          admissions && "px-2.5! first:pl-4!",
+                          (admissions || staff) && "px-2.5! first:pl-4!",
                           !compactList && getHeaderClass(c)
                         )}
                       >
-                        {admissions && admissionLabels[c.name] ? admissionLabels[c.name] : compactList && c.name === primaryColName ? "User" : c.label.replace(/ \(.*\)$/, "")}
+                        {staff && c.name === "department" ? "Designation & department"
+                          : admissions && admissionLabels[c.name] ? admissionLabels[c.name]
+                          : compactList && c.name === primaryColName ? (staff ? "Staff member" : "User")
+                          : c.label.replace(/ \(.*\)$/, "")}
                       </th>
                     ))}
                     {stats.map((st) => (
@@ -435,7 +443,7 @@ export function CrudList({
                                 {compactList && (
                                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-xs text-ink-3">
                                     <span>{r.id}</span>
-                                    <span className="text-ink-2">{maskedValue(r[contactField])}</span>
+                                    {!staff && <span className="text-ink-2">{maskedValue(r[groupedField])}</span>}
                                   </div>
                                 )}
                                 {isLong && (
@@ -464,6 +472,13 @@ export function CrudList({
                               <span className="font-medium tabular-nums text-ink">{valStr}%</span>
                             ) : admissions && c.name === "program" ? (
                               <span className="text-ink-2">{valStr || "—"}</span>
+                            ) : staff && c.name === "department" ? (
+                              <div className="space-y-1">
+                                <p className="font-medium text-ink">{String(r.designation || "—")}</p>
+                                <p className="text-xs text-ink-2">{valStr || "—"}</p>
+                              </div>
+                            ) : staff && c.name === "staffType" ? (
+                              <StaffType value={valStr} />
                             ) : c.name === "department" ? (
                               <span className="whitespace-normal break-words leading-relaxed text-ink-2 font-medium" title={valStr}>
                                 {valStr || "—"}
@@ -493,12 +508,12 @@ export function CrudList({
             </div>
 
             {/* Mobile cards */}
-            <ul className={cn("divide-y divide-line", admissions ? "@min-[51rem]:hidden" : "md:hidden")}>
+            <ul className={cn("divide-y divide-line", admissions || staff ? "@min-[51rem]:hidden" : "md:hidden")}>
               {data.items.map((r) => (
                 <li key={r.id} className="p-4">
-                  <div className={cn("flex items-start justify-between gap-3", admissions && "flex-wrap")}>
+                  <div className={cn("flex items-start justify-between gap-3", (admissions || staff) && "flex-wrap")}>
                     {compactList && <UserAvatar name={String(r[resource.titleField] ?? "")} />}
-                    <Link href={`${base}/${encodeURIComponent(r.id)}`} className={admissions ? "min-w-32 flex-1" : "min-w-0 flex-1"}>
+                    <Link href={`${base}/${encodeURIComponent(r.id)}`} className={admissions || staff ? "min-w-32 flex-1" : "min-w-0 flex-1"}>
                       <p className="font-semibold text-ink leading-snug break-words" title={String(r[resource.titleField] ?? r.id)}>
                         {String(r[resource.titleField] ?? r.id)}
                       </p>
@@ -531,7 +546,8 @@ export function CrudList({
                       <span>Category {String(r.category || "—")}</span>
                     </div>
                   )}
-                  <div className="mt-3">
+                  <div className={staff ? "mt-3 flex flex-wrap items-center justify-between gap-2" : "mt-3"}>
+                    {staff && <StaffType value={String(r.staffType ?? "")} />}
                     <RowActions directory={compactList} base={base} record={r} canManage={canManage} onDelete={() => { del.reset(); setToDelete(r); }} />
                   </div>
                 </li>
@@ -629,15 +645,30 @@ function AdmissionStatusFilter({ label, count, active, onClick }: StatusProps) {
   );
 }
 
-function UserStatusFilter({ label, count, active, onClick }: StatusProps) {
-  const style = label === "Active" ? "bg-teal-soft text-teal"
-    : label === "Suspended" ? "bg-rose-soft text-rose"
-    : label === "Invited" ? "bg-amber-soft text-amber" : "bg-brand-soft text-brand";
-  const icon = label === "Active" ? "user-check" : label === "Suspended" ? "user-lock"
-    : label === "Invited" ? "envelope" : "users-alt";
+function StaffType({ value }: { value: string }) {
+  const icon = value === "Teaching" ? "graduation-cap" : value === "Administrative" ? "briefcase" : "id-badge";
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-2">
+      <Fi name={icon} className="text-sm text-brand" /> {value || "—"}
+    </span>
+  );
+}
+
+const directoryFilters: Record<string, [string, string]> = {
+  Active: ["user-check", "bg-teal-soft text-teal"],
+  Suspended: ["user-lock", "bg-rose-soft text-rose"],
+  Invited: ["envelope", "bg-amber-soft text-amber"],
+  "On leave": ["user-time", "bg-amber-soft text-amber"],
+  Resigned: ["user-minus", "bg-rose-soft text-rose"],
+  Retired: ["time-past", "bg-surface-2 text-ink-2"],
+};
+
+function DirectoryStatusFilter({ label, count, active, onClick }: StatusProps) {
+  const [icon, style] = directoryFilters[label] ?? ["users-alt", "bg-brand-soft text-brand"];
   return (
     <button role="tab" aria-selected={active} onClick={onClick}
       className={cn("relative flex min-w-0 items-center gap-2.5 rounded-2xl border p-3 text-left transition-colors @3xl:gap-3 @3xl:p-4",
+        label === "All staff" && "col-span-2 @min-[52rem]:col-span-1",
         active ? "border-transparent bg-linear-to-br from-[#252b60] to-[#484598] text-white shadow-md shadow-brand/15"
           : "border-line bg-surface text-ink hover:border-brand/50 hover:bg-brand-soft/20")}>
       <span className={cn("grid size-8 shrink-0 place-items-center rounded-xl @3xl:size-10",

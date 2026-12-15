@@ -18,6 +18,12 @@ const compactHeaders: Record<string, { icon?: string; description?: string }> = 
   "roles-permissions": { icon: "shield-check", description: "Compare role permissions and review account and module access." },
 };
 
+const institutionHeaders: typeof compactHeaders = {
+  admissions: { icon: "graduation-cap", description: "Track applications from enquiry to enrolment and review each applicant’s progress." },
+  users: { icon: "users-alt", description: "Manage accounts, roles and sign-in access for your college." },
+  staff: { icon: "id-badge", description: "Find staff by name, employee ID or department and review their employment status." },
+};
+
 export function ModuleHeader({
   mod,
   role,
@@ -44,11 +50,7 @@ export function ModuleHeader({
     ...crumbs,
   ];
 
-  const compact = role === "institution" && mod.slug === "admissions"
-    ? { icon: "graduation-cap", description: "Track applications from enquiry to enrolment and review each applicant’s progress." }
-    : mod.slug === "users" && role === "institution"
-      ? { icon: "users-alt", description: "Manage accounts, roles and sign-in access for your college." }
-      : compactHeaders[mod.slug];
+  const compact = (role === "institution" && institutionHeaders[mod.slug]) || compactHeaders[mod.slug];
   if (compact && !crumbs.length) {
     return (
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
