@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -720,15 +721,15 @@ export function ProjectsModule({ role }: { role: Role }) {
                       </Button>
                     )}
 
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="size-8 p-0 text-ink-3 hover:bg-rose/10 hover:text-rose"
+                    <button
+                      type="button"
+                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl border border-rose/40 bg-rose-soft text-rose shadow-xs transition-all hover:bg-rose hover:text-white active:scale-[0.98]"
                       title="Delete Project"
+                      aria-label={`Delete ${p.title}`}
                       onClick={() => setDeleteTargetProject(p)}
                     >
                       <Trash2 className="size-4" />
-                    </Button>
+                    </button>
                   </div>
                 }
               />
@@ -740,15 +741,13 @@ export function ProjectsModule({ role }: { role: Role }) {
                     <Users className="size-4 text-teal" aria-hidden />
                     <span className="font-medium text-ink">Team:</span>
                     <span className="text-ink-2">{p.team.join(", ")}</span>
-                    <LinkButton
+                    <Link
                       href={`/${role}/team-finder`}
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 gap-1 px-2 text-[11px] text-teal hover:bg-teal/10"
+                      className="inline-flex items-center gap-1 rounded-full border border-teal/35 bg-teal-soft px-2.5 py-0.5 text-xs font-semibold text-teal shadow-xs transition-all hover:bg-teal hover:text-white active:scale-[0.98]"
                       title={role === "student" ? "Find more teammates for this project in Team Finder" : "View student talent pool in Team Finder"}
                     >
-                      <Plus className="size-3" /> {role === "student" ? "Find Teammates" : "Team Pool"}
-                    </LinkButton>
+                      <Plus className="size-3.5" /> {role === "student" ? "Find Teammates" : "Team Pool"}
+                    </Link>
                   </div>
 
                   {/* Artifact Links */}
