@@ -970,33 +970,28 @@ ${plan.promo.whatsapp}
         </div>
       )}
 
-      {/* ── Main Layout: Configurator & Dynamic Workspace ──── */}
-      <div className="grid gap-6 xl:grid-cols-[380px_minmax(0,1fr)] w-full min-w-0">
-        {/* ── Left Column: Generator Form & Quick Presets ──── */}
-        <div className="space-y-5 min-w-0 w-full">
-          {/* Quick Presets Carousel */}
-          <Card className="p-4 bg-surface-2/30">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-3 flex items-center gap-1.5">
-                <Sliders className="size-3.5 text-brand" /> Quick-Start Presets
-              </span>
-              <span className="text-[11px] text-ink-3">1-Click Load</span>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              {PRESETS.map((preset) => (
-                <button
-                  key={preset.name}
-                  type="button"
-                  onClick={() => applyPreset(preset)}
-                  className="flex items-center justify-between w-full min-w-0 rounded-lg border border-line bg-surface px-3 py-2 text-left text-xs font-medium text-ink hover:border-brand/40 hover:bg-brand-soft/30 transition-all overflow-hidden"
-                >
-                  <span className="truncate">{preset.name}</span>
-                  <span className="text-[10px] text-ink-3 shrink-0 ml-2">₹{(preset.budget / 1000).toFixed(0)}k · {preset.audience}p</span>
-                </button>
-              ))}
-            </div>
-          </Card>
+      {/* ── Quick-Start Presets Strip ─────────────────────── */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line/70 bg-surface px-4 py-2.5">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3 flex items-center gap-1.5 mr-1">
+          <Sliders className="size-3.5 text-brand" /> Quick Presets:
+        </span>
+        {PRESETS.map((preset) => (
+          <button
+            key={preset.name}
+            type="button"
+            onClick={() => applyPreset(preset)}
+            className="inline-flex items-center gap-2 rounded-xl border border-line/80 bg-surface-2/40 px-3 py-1.5 text-xs font-medium text-ink hover:border-brand/40 hover:bg-brand-soft/30 transition-all"
+          >
+            <span>{preset.name}</span>
+            <span className="text-[10px] text-ink-3 tabular-nums">₹{(preset.budget / 1000).toFixed(0)}k · {preset.audience}p</span>
+          </button>
+        ))}
+      </div>
 
+      {/* ── Main Layout: Configurator & Dynamic Workspace ──── */}
+      <div className="grid gap-6 xl:grid-cols-[400px_minmax(0,1fr)] xl:items-start w-full min-w-0">
+        {/* ── Left Column: Generator Form ──── */}
+        <div className="space-y-4 min-w-0 w-full">
           {/* Configuration Form */}
           <Card>
             <CardHeader
@@ -1237,7 +1232,7 @@ ${plan.promo.whatsapp}
         </div>
 
         {/* ── Right Column: Dynamic Workspace Tabs ─────────── */}
-        <div className="space-y-5 min-w-0 w-full overflow-hidden">
+        <div className="space-y-5 min-w-0 w-full xl:sticky xl:top-6">
           {!plan ? (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-surface p-8 sm:p-12 text-center min-h-[500px]">
               <div className="flex size-16 items-center justify-center rounded-2xl bg-brand/10 text-brand mb-4">
