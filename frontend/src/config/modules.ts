@@ -133,7 +133,7 @@ export const MODULES: ModuleDef[] = [
   { slug: "placement-readiness", title: "Placement Readiness", description: "Your total out of 100 from quiz marks, certificates, aptitude, mock interview and resume — and what is left to become placement ready.", group: "Career", roles: ["student"], template: "bespoke", icon: "target", phase: "MVP" },
 
   // ───────────── Communication & Skills ─────────────
-  { slug: "communication", title: "Communication Lab", description: "Presentation, public speaking, email and workplace conversation practice.", group: "Communication & Skills", roles: ["student"], template: "scorecard", icon: "chat", phase: "Phase 2" },
+  { slug: "communication", title: "Communication Lab", description: "Presentation, public speaking, email and workplace conversation practice.", group: "Communication & Skills", roles: ["student"], template: "bespoke", icon: "chat", phase: "Phase 2" },
   { slug: "group-discussion", title: "GD & Debate Simulator", description: "Simulated multi-person discussions with AI participants and feedback.", group: "Communication & Skills", roles: ["student"], template: "chat", icon: "users", phase: "Phase 2", agent: "gd" },
   { slug: "languages", title: "Language Learning", description: "English, Tamil, Hindi, Telugu, Kannada, Malayalam, French, German, Japanese and more.", group: "Communication & Skills", roles: ["student", "faculty"], template: "bespoke", icon: "languages", phase: "Phase 2", agent: "language" },
   { slug: "certifications", title: "Certification Roadmap", description: "Recommended certifications sequenced against your career target.", group: "Communication & Skills", roles: ["student"], template: "workflow", icon: "award", phase: "Phase 2" },

@@ -125,6 +125,7 @@ describe("Student Portal — Thorough End-to-End Verification", () => {
         resume: "resume",
         interview: "interview",
         "placement-readiness": "placement/me",
+        communication: "communication",
         languages: "languages",
         projects: "projects",
         research: "research",
