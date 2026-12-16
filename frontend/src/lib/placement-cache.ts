@@ -12,7 +12,7 @@ export const PLACEMENT_KEYS = {
 } as const;
 
 /** Modules whose numbers move while the page is open (new quiz attempts, drive updates), so they re-check on their own. */
-export const LIVE_MODULES: ReadonlySet<string> = new Set(["placement-analytics", "career"]);
+export const LIVE_MODULES: ReadonlySet<string> = new Set(["placement-analytics", "career", "readiness"]);
 
 export const LIVE_REFRESH_MS = 30_000;
 
