@@ -30,6 +30,7 @@ import { clubsData } from "./clubs-data";
 import { sportsData } from "./sports-data";
 import { visibleCalendarItems } from "./academic-calendar";
 import { generateDynamicDailyPlan } from "./daily-plan";
+import { generateDynamicCommunication } from "./communication";
 import { getStudentsList } from "./students-store";
 import { kbStore } from "./knowledge-store";
 import { aiGovernancePage, aiObservabilityPage, developerApiPage } from "./platform-pages";
@@ -40,7 +41,6 @@ import {
   generateDynamicAlumni,
   generateDynamicCareer,
   generateDynamicCertifications,
-  generateDynamicCommunication,
   generateDynamicExamPrep,
   generateDynamicExperience,
   generateDynamicHackathons,

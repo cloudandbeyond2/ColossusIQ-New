@@ -21,6 +21,7 @@ import { prefetchQuestionAi } from "@/lib/api/mock/question-ai";
 import { prefetchQuizAi } from "@/lib/api/mock/quiz-ai";
 import { prefetchVivaAi } from "@/lib/api/mock/viva";
 import { prefetchInterviewAi } from "@/lib/api/mock/interview";
+import { prefetchCommunicationAi } from "@/lib/api/mock/communication";
 import { prefetchMentorAi } from "@/lib/api/mock/mentor";
 import { prefetchStudyPlanAi } from "@/lib/api/mock/study-planner";
 import { prefetchLanguageAi } from "@/lib/api/mock/languages";
@@ -364,6 +365,9 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
   // Mock interview questions and marks are written before the transaction too.
   const ivEarly = await prefetchInterviewAi(method, segs, body, session);
   if (ivEarly) return json(ivEarly.body, ivEarly.status);
+  // Communication Lab practice scoring runs before the transaction too.
+  const commEarly = await prefetchCommunicationAi(method, segs, body, session);
+  if (commEarly) return json(commEarly.body, commEarly.status);
   // Exam Prep Hub study notes and Exam Prep Studio drafts are written before the transaction too.
   const xpEarly = await prefetchExamPrepAi(method, segs, body, session);
   if (xpEarly) return json(xpEarly.body, xpEarly.status);

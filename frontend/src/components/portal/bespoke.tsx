@@ -39,6 +39,7 @@ const BESPOKE_SLUGS = new Set([
   "mentor",
   "study-planner",
   "daily-plan",
+  "communication",
   "courses",
   "mock-tests",
   "handwritten",
