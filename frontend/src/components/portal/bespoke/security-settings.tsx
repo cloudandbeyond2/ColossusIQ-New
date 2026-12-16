@@ -21,7 +21,7 @@ import {
   UserCheck,
   Users,
   X,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { apiFetch, ApiError } from "@/lib/api/client";
@@ -375,7 +375,7 @@ export function SecuritySettingsModule() {
 
       {/* Security Health Score Banner */}
       <Card className="overflow-hidden border-line">
-        <div className="flex flex-col gap-6 p-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="p-security-summary flex flex-col gap-6 p-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-5">
             <SecurityScoreGauge score={score} tone={tone} />
             <div>

@@ -255,7 +255,7 @@ export function DepartmentDetail({
                   del.reset();
                   setConfirmOpen(true);
                 }}
-                className="border-rose/20 bg-rose-soft/40 text-rose hover:bg-rose hover:text-white"
+                className="ui-btn-danger-outline border-rose/20 bg-rose-soft/40 text-rose hover:bg-rose hover:text-white"
                 title="Delete department"
               >
                 <Fi name="trash" />

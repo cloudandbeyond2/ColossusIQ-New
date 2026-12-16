@@ -19,7 +19,7 @@ import {
   LayoutGrid,
   CalendarDays,
   Download,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import { apiFetch } from "@/lib/api/client";
 import { CollegeOptions } from "@/lib/api/schemas";
 import { can, type Role } from "@/lib/auth/roles";

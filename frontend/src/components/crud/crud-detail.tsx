@@ -104,7 +104,7 @@ function GenericCrudDetail({ mod, role, resource, recordId }: { mod: ModuleDef; 
               </LinkButton>
               <Button
                 variant="secondary"
-                className="border-white/20 bg-white/10 text-white hover:bg-rose hover:text-white"
+                className="ui-btn-danger-outline border-white/20 bg-white/10 text-white hover:bg-rose hover:text-white"
                 onClick={() => {
                   del.reset();
                   setConfirmOpen(true);

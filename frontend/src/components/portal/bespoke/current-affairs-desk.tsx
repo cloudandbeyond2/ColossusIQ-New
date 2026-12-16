@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
+import { ExternalLink, Pencil, Plus, Trash2 } from "@/components/ui/fi-icons";
 import { useState } from "react";
 import { z } from "zod";
 import { ConfirmDelete } from "@/components/crud/confirm-delete";
@@ -146,7 +146,7 @@ export function CurrentAffairsDeskModule() {
               ) : null
             }
           />
-          <div className="flex gap-1 border-b border-line px-4 pb-3" role="tablist" aria-label="Status">
+          <div className="p-status-tabs flex gap-1 border-b border-line px-4 pb-3" role="tablist" aria-label="Status">
             {(["all", "Published", "Draft"] as const).map((f) => (
               <button key={f} role="tab" aria-selected={filter === f} onClick={() => setFilter(f)} className={cn("rounded-full px-3 py-1 text-xs font-medium", filter === f ? "bg-brand text-white" : "text-ink-3 hover:bg-surface-2")}>
                 {f === "all" ? "All" : f === "Draft" ? "Drafts" : f}

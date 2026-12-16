@@ -31,7 +31,7 @@ import {
   X,
   FileSpreadsheet,
   FileCheck,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import type { Role } from "@/lib/auth/roles";
 import {
   Badge,
@@ -865,7 +865,7 @@ export function ReportsModule({ role }: { role?: Role }) {
               <span className="text-xs font-semibold text-ink uppercase tracking-wider block mb-2">
                 Detailed Evaluation Data
               </span>
-              <div className="overflow-hidden rounded-xl border border-line">
+              <div className="p-report-scroll overflow-hidden rounded-xl border border-line">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-surface-2 text-ink-3 font-semibold text-[10px] uppercase tracking-wider">
                     <tr>

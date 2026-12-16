@@ -20,7 +20,7 @@ import {
   User,
   X,
   Download,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import type { Role } from "@/lib/auth/roles";
 import { apiFetch } from "@/lib/api/client";
 import { RecordList } from "@/lib/api/schemas";
@@ -553,7 +553,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                 }}
               />
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="p-module-tools flex items-center gap-2 shrink-0">
               <div className="relative flex items-center">
                 <Filter className="pointer-events-none absolute left-3 size-3.5 text-ink-3" />
                 <select
@@ -710,7 +710,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                 }}
               />
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="p-module-tools flex items-center gap-2 shrink-0">
               <div className="relative flex items-center">
                 <Filter className="pointer-events-none absolute left-3 size-3.5 text-ink-3" />
                 <select

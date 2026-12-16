@@ -21,7 +21,7 @@ import {
   Sparkles,
   Trash2,
   X,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import { ApiError, apiFetch } from "@/lib/api/client";
 import {
   KB_CHUNK_SIZES,

@@ -32,7 +32,7 @@ import {
   Tag,
   Trash2,
   X,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import {
   BLOOM_LEVELS,
@@ -306,9 +306,9 @@ export function QuestionBankModule({ role }: { role?: Role }) {
       )}
 
       {/* Top Controls Bar */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+      <div className="p-module-tools flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl font-semibold text-ink">Assessment Question Bank</h2>
+          <h2 className="p-secondary-title text-xl font-semibold text-ink">Assessment Question Bank</h2>
           <p className="text-xs text-ink-3">
             Topic-organized folders with Bloom&apos;s Taxonomy, course outcomes, and model solutions.
           </p>

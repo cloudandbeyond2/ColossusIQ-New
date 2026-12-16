@@ -38,7 +38,7 @@ const components: Components = {
   hr: () => <hr className="my-4 border-line" />,
   table: ({ children }) => (
     <div className="my-3 max-w-full overflow-x-auto rounded-xl border border-line">
-      <table className="w-full border-collapse text-left text-[13px] leading-snug">{children}</table>
+      <table className="md-table w-full border-collapse text-left text-[13px] leading-snug">{children}</table>
     </div>
   ),
   thead: ({ children }) => <thead className="bg-surface-2">{children}</thead>,

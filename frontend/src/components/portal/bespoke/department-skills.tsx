@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Award, BookOpen, BriefcaseBusiness, ChartColumn, CircleAlert, Download, Gauge, GraduationCap, Plus, RefreshCw, Search, SlidersHorizontal, Users, X } from "lucide-react";
+import { Award, BookOpen, BriefcaseBusiness, ChartColumn, CircleAlert, Download, Gauge, GraduationCap, Plus, RefreshCw, Search, SlidersHorizontal, Users, X } from "@/components/ui/fi-icons";
 import { useMemo, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import {

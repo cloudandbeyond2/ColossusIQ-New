@@ -53,7 +53,52 @@ export function ModuleHeader({
     ...crumbs,
   ];
 
-  const compact = (role === "institution" && institutionHeaders[mod.slug]) || compactHeaders[mod.slug];
+  // Principal portal: one calm page header everywhere (no gradient banner or grid texture), so every
+  // module, record and form page opens the same way: breadcrumb, icon, title, summary, then actions.
+  if (role === "institution") {
+    const meta = institutionHeaders[mod.slug] ?? compactHeaders[mod.slug];
+    const summary = description ?? meta?.description ?? mod.description;
+    return (
+      <header className="principal-page-header mb-6">
+        <nav aria-label="Breadcrumb" className="mb-3 flex flex-wrap items-center gap-1 text-xs text-ink-3">
+          {trail.map((c, i) => (
+            <span key={`${c.label}-${i}`} className="inline-flex items-center gap-1">
+              {i > 0 ? <Fi name="angle-small-right" className="text-[11px] text-ink-3/70" /> : null}
+              {c.href ? (
+                <Link href={c.href} className="rounded px-0.5 font-medium text-ink-2 transition-colors hover:text-brand">
+                  {i === 0 ? <Fi name="home" className="mr-1 text-[11px]" /> : null}
+                  {c.label}
+                </Link>
+              ) : (
+                <span className={i === trail.length - 1 ? "font-semibold text-ink" : ""} aria-current={i === trail.length - 1 ? "page" : undefined}>
+                  {c.label}
+                </span>
+              )}
+            </span>
+          ))}
+        </nav>
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="flex min-w-0 items-start gap-3.5">
+            <span className="principal-page-icon grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-lg text-brand">
+              {meta?.icon ? <Fi name={meta.icon} /> : <ModuleIcon name={mod.icon} />}
+            </span>
+            <div className="min-w-0">
+              <h1 className="text-[22px] font-semibold leading-tight tracking-tight text-ink [overflow-wrap:anywhere] sm:text-2xl">{localizedTitle}</h1>
+              {summary ? <p className="mt-1 max-w-3xl text-sm leading-relaxed text-ink-2">{summary}</p> : null}
+            </div>
+          </div>
+          {actions ? <div className="principal-page-actions flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+        </div>
+        {mod.notice && !crumbs.length ? (
+          <Notice tone="amber" className="mt-4">
+            {mod.notice}
+          </Notice>
+        ) : null}
+      </header>
+    );
+  }
+
+  const compact = compactHeaders[mod.slug];
   if (compact && !crumbs.length) {
     return (
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">

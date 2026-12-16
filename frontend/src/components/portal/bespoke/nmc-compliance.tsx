@@ -361,10 +361,10 @@ export function NmcComplianceModule() {
       )}
 
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-[var(--line)] pb-5">
+      <div className="p-module-tools flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-[var(--line)] pb-5">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-2xl font-bold tracking-tight text-[var(--ink)]">NMC / Council Compliance</h1>
+            <h1 className="p-secondary-title text-2xl font-bold tracking-tight text-[var(--ink)]">NMC / Council Compliance</h1>
             <Badge tone="teal">MSR 2023 Regulations</Badge>
             {profile.lopStatus && <Badge tone="brand">{profile.lopStatus}</Badge>}
             {profile.nmcCode && <Badge tone="neutral" className="font-mono text-[11px]">{profile.nmcCode}</Badge>}

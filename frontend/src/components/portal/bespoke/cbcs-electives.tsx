@@ -343,9 +343,9 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
       )}
 
       {/* Header */}
-      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 border-b border-[var(--line)] pb-5">
+      <div className="p-module-tools flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 border-b border-[var(--line)] pb-5">
         <div className="flex items-center gap-2.5 flex-wrap min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--ink)]">CBCS & Electives Architecture</h1>
+          <h1 className="p-secondary-title text-2xl font-bold tracking-tight text-[var(--ink)]">CBCS & Electives Architecture</h1>
           <Badge tone="teal">
             {data.stream === "management" ? "Management Stream" : "Arts & Science Stream"}
           </Badge>

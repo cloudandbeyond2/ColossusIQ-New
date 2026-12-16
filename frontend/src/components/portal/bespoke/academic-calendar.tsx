@@ -19,7 +19,7 @@ import {
   ClipboardList,
   RefreshCw,
   Building2,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import {
   AcademicCalendarItem,
@@ -401,7 +401,7 @@ function DayCell({
           <button
             onClick={() => onAdd(dateStr)}
             title={`Add event on ${dateStr}`}
-            className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-surface-2 text-ink-3 hover:text-ink transition-opacity"
+            className="p-hover-control opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-surface-2 text-ink-3 hover:text-ink transition-opacity"
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
@@ -788,7 +788,7 @@ export function AcademicCalendarModule({ role }: { role: Role }) {
 
       {/* Calendar Body: Month View vs List View */}
       {view === "month" ? (
-        <Card className="overflow-hidden">
+        <Card className="p-month-grid overflow-hidden">
           {/* Day of Week Headers */}
           <div className="grid grid-cols-7 border-b border-line bg-surface-2/60">
             {DAYS.map((d) => (

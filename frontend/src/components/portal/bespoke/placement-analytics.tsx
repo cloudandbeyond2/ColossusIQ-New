@@ -236,10 +236,10 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
       )}
 
       {/* Header Bar */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-surface-2 pb-4">
+      <div className="p-module-tools flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-surface-2 pb-4">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-2xl font-bold tracking-tight text-ink">Placement Analytics & Industry Outcomes</h1>
+            <h1 className="p-secondary-title text-2xl font-bold tracking-tight text-ink">Placement Analytics & Industry Outcomes</h1>
             <Badge tone="brand" className="font-mono text-xs">
               {data.academicYear}
             </Badge>

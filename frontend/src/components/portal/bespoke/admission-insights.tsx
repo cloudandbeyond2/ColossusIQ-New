@@ -11,7 +11,7 @@ import {
   RefreshCw,
   ChevronRight,
   Lightbulb,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import { apiFetch } from "@/lib/api/client";
 import { DashboardData } from "@/lib/api/schemas";
 import type { Role } from "@/lib/auth/roles";

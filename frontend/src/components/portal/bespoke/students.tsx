@@ -22,7 +22,7 @@ import {
   ChevronLeft,
   ChevronRight,
   GraduationCap,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import { apiFetch } from "@/lib/api/client";
 import type { Role } from "@/lib/auth/roles";
 import { streamOfType, streamOptions } from "@/config/streams";
@@ -922,7 +922,7 @@ export function StudentsModule({ role }: { role: Role }) {
                                 [student.id]: !prev[student.id],
                               }))
                             }
-                            className="text-ink-3 hover:text-ink opacity-0 group-hover:opacity-100 transition-opacity p-0.5"
+                            className="text-ink-3 hover:text-ink p-hover-control opacity-0 group-hover:opacity-100 transition-opacity p-0.5"
                             title={unmasked[student.id] ? "Mask roll number" : "Reveal roll number"}
                           >
                             {unmasked[student.id] ? (

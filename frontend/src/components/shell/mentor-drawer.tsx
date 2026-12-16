@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { X } from "@/components/ui/fi-icons";
 import { useEffect } from "react";
 import { ChatPanel } from "@/components/ai/chat-panel";
 import type { Role } from "@/lib/auth/roles";

@@ -164,7 +164,7 @@ function Editor({ collegeId, site }: { collegeId: string; site: Values }) {
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 @min-[56rem]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-4">
           <Card className="overflow-hidden shadow-none!">
-            <nav aria-label="Website sections" className="grid grid-cols-3 gap-1 border-b border-line p-2">
+            <nav aria-label="Website sections" className="p-website-sections grid grid-cols-3 gap-1 border-b border-line p-2">
               {sections.map(({ id, title, icon }) => (
                 <button key={id} type="button" aria-pressed={section === id} onClick={() => setSection(id)}
                   className={cn("flex flex-wrap items-center justify-center gap-1.5 rounded-xl px-1 py-2.5 text-xs font-semibold @lg:text-sm",

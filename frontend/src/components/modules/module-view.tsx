@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@/components/ui/fi-icons";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { ModuleData } from "@/lib/api/schemas";
 import type { ModuleDef } from "@/config/modules";

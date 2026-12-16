@@ -22,7 +22,8 @@ const sizes: Record<Size, string> = {
 
 export function buttonClass(variant: Variant = "primary", size: Size = "md", className?: string) {
   return cn(
-    "inline-flex items-center justify-center rounded-xl font-medium transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap",
+    "ui-btn inline-flex items-center justify-center rounded-xl font-medium transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap",
+    `ui-btn-${variant} ui-btn-${size}`,
     variants[variant],
     sizes[size],
     className,
@@ -50,12 +51,12 @@ export function LinkButton({
 
 /* ── Card ───────────────────────────────────────── */
 export function Card({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("rounded-2xl border border-line bg-surface shadow-card", className)} {...props} />;
+  return <div className={cn("ui-card rounded-2xl border border-line bg-surface shadow-card", className)} {...props} />;
 }
 
 export function CardHeader({ title, subtitle, action, className }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex items-start justify-between gap-3 px-5 pt-5", className)}>
+    <div className={cn("ui-card-header flex items-start justify-between gap-3 px-5 pt-5", className)}>
       <div className="min-w-0">
         <h3 className="font-sans text-[15px] font-semibold tracking-tight text-ink">{title}</h3>
         {subtitle ? <p className="mt-0.5 text-sm text-ink-3">{subtitle}</p> : null}
@@ -91,7 +92,7 @@ export const toneBar: Record<Tone, string> = {
 
 export function Badge({ tone = "neutral", className, children }: { tone?: Tone; className?: string; children: ReactNode }) {
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap shrink-0", toneClasses[tone], className)}>
+    <span className={cn("ui-badge inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap shrink-0", toneClasses[tone], className)}>
       {children}
     </span>
   );
@@ -115,7 +116,7 @@ export function Progress({ value, tone = "brand", className, label }: { value: n
   const v = Math.max(0, Math.min(100, value));
   return (
     <div
-      className={cn("h-2 w-full overflow-hidden rounded-full bg-surface-2", className)}
+      className={cn("ui-progress h-2 w-full overflow-hidden rounded-full bg-surface-2", className)}
       role="progressbar"
       aria-valuenow={Math.round(v)}
       aria-valuemin={0}
@@ -136,7 +137,7 @@ export function toneForScore(v: number): Tone {
 
 /** Rounded icon chip used on cards, KPIs and headers. */
 export function IconChip({ children, tone = "brand", className }: { children: ReactNode; tone?: Tone; className?: string }) {
-  return <span className={cn("inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-lg", toneClasses[tone], className)}>{children}</span>;
+  return <span className={cn("ui-icon-chip inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-lg", toneClasses[tone], className)}>{children}</span>;
 }
 
 /* ── Misc ───────────────────────────────────────── */
@@ -166,7 +167,7 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="ui-page-header mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         {eyebrow ? <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs font-medium uppercase tracking-wider text-ink-3">{eyebrow}</div> : null}
         <h1 className="text-2xl font-semibold text-ink sm:text-3xl">{title}</h1>
@@ -179,7 +180,10 @@ export function PageHeader({
 
 export function EmptyState({ title, body, action }: { title: string; body?: string; action?: ReactNode }) {
   return (
-    <div className="bg-notebook flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-6 py-12 text-center">
+    <div className="ui-empty bg-notebook flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-6 py-12 text-center">
+      <span className="ui-empty-icon hidden" aria-hidden>
+        <i className="fi fi-rr-folder-open" />
+      </span>
       <p className="font-medium text-ink">{title}</p>
       {body ? <p className="mt-1 max-w-md text-sm text-ink-3">{body}</p> : null}
       {action ? <div className="mt-4">{action}</div> : null}
@@ -206,8 +210,8 @@ export function Field({ label, htmlFor, hint, error, children }: { label: string
 }
 
 export const inputClass =
-  "w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-3 transition-colors hover:border-brand/30 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10 disabled:opacity-60 aria-[invalid=true]:border-rose aria-[invalid=true]:ring-rose/10";
+  "ui-input w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-3 transition-colors hover:border-brand/30 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10 disabled:opacity-60 aria-[invalid=true]:border-rose aria-[invalid=true]:ring-rose/10";
 
 export const selectFilterClass =
-  "rounded-xl border border-line bg-surface px-3 py-2 text-xs sm:text-sm text-ink transition-colors hover:border-brand/30 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10 disabled:opacity-60 cursor-pointer";
+  "ui-input ui-select rounded-xl border border-line bg-surface px-3 py-2 text-xs sm:text-sm text-ink transition-colors hover:border-brand/30 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10 disabled:opacity-60 cursor-pointer";
 

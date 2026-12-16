@@ -1,0 +1,840 @@
+/* ==========================================================================
+   Principal portal theme ("Executive Slate")
+   --------------------------------------------------------------------------
+   Applies only inside [data-portal="institution"] (the AppShell root, mirrored
+   on <html> so dialogs portalled to <body> match too). Every other portal keeps
+   the default "Scholar Indigo" look.
+
+   Rules here are unlayered on purpose: they sit above Tailwind's utility layer,
+   so they restyle the shared primitives (ui-btn, ui-card, ui-input, ...) without
+   editing every call site. A call site that really needs its own value can still
+   win with Tailwind's important modifier (e.g. `bg-white!`).
+
+   Brand colours (--brand*, --gold*) are never overridden here: colleges can
+   white-label them and the theme must follow.
+   ========================================================================== */
+
+/* ---------- 1. Tokens ---------------------------------------------------- */
+[data-portal="institution"] {
+  --bg: #f4f6fa;
+  --surface: #ffffff;
+  --surface-2: #f1f3f8;
+  --line: #e3e7ef;
+  --ink: #131a2e;
+  --ink-2: #464f67;
+  --ink-3: #6a7288;
+  --shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.04);
+
+  --p-shadow-md: 0 4px 12px -4px rgb(16 24 40 / 0.1), 0 1px 3px rgb(16 24 40 / 0.05);
+  --p-shadow-lg: 0 16px 40px -16px rgb(16 24 40 / 0.22), 0 2px 6px -2px rgb(16 24 40 / 0.06);
+  --p-hover: color-mix(in oklab, var(--brand) 3.5%, var(--surface));
+  --p-focus: 0 0 0 3px color-mix(in oklab, var(--brand) 18%, transparent);
+  --p-edge: color-mix(in oklab, var(--brand) 32%, var(--line));
+  --p-feedback: background-color 150ms ease, border-color 150ms ease,
+    color 150ms ease, box-shadow 150ms ease;
+  --p-sidebar: color-mix(in oklab, var(--brand-strong) 72%, #070b16);
+  --p-sidebar-line: rgb(255 255 255 / 0.08);
+}
+
+.dark [data-portal="institution"],
+.dark[data-portal="institution"] {
+  --bg: #0c101b;
+  --surface: #131927;
+  --surface-2: #1a2132;
+  --line: #262f45;
+  --ink: #e9ecf4;
+  --ink-2: #b7bdd0;
+  --ink-3: #8a92a9;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+  --p-shadow-md: 0 6px 16px -6px rgb(0 0 0 / 0.5);
+  --p-shadow-lg: 0 18px 44px -16px rgb(0 0 0 / 0.65);
+  --p-hover: color-mix(in oklab, var(--brand) 8%, var(--surface));
+  --p-sidebar: #0a0e19;
+}
+
+/* ---------- 2. Shell: sidebar --------------------------------------------- */
+[data-portal="institution"] .app-sidebar {
+  background-color: var(--p-sidebar);
+  border-right: 1px solid var(--p-sidebar-line);
+}
+
+[data-portal="institution"] .app-sidebar-head {
+  padding-bottom: 0.75rem;
+}
+
+[data-portal="institution"] .app-college-card {
+  background-image: none;
+  background-color: rgb(255 255 255 / 0.05);
+  border-color: var(--p-sidebar-line);
+  border-radius: 12px;
+  box-shadow: none;
+}
+[data-portal="institution"] .app-college-card-ring {
+  display: none;
+}
+[data-portal="institution"] .app-college-mark {
+  border-radius: 10px;
+  background-image: none;
+  background-color: var(--gold);
+  color: var(--p-sidebar);
+}
+
+[data-portal="institution"] .app-nav-label,
+[data-portal="institution"] .app-nav-group {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.5);
+}
+[data-portal="institution"] .app-nav-group {
+  min-height: 2.375rem;
+  color: rgb(255 255 255 / 0.76);
+  font-size: 13px;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  transition: background-color 150ms, color 150ms;
+}
+[data-portal="institution"] .app-nav-group:is(:hover, [aria-expanded="true"]) {
+  color: white;
+  background-color: rgb(255 255 255 / 0.075);
+}
+[data-portal="institution"] .app-nav-group[aria-expanded="true"] + ul {
+  margin: 0.25rem 0 0 0.75rem;
+  border-left: 1px solid rgb(255 255 255 / 0.16);
+}
+[data-portal="institution"] .app-sidebar :is(a, button):focus-visible {
+  outline: 2px solid white;
+  outline-offset: -2px;
+}
+
+[data-portal="institution"] .app-nav-link {
+  transition: var(--p-feedback);
+  min-height: 2.375rem;
+  border-radius: 8px;
+  font-size: 13.5px;
+  color: rgb(255 255 255 / 0.74);
+}
+[data-portal="institution"] .app-nav-link > .truncate {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+[data-portal="institution"] .app-nav-row .app-nav-link {
+  padding-inline-end: 0.25rem;
+}
+[data-portal="institution"] .app-nav-row .app-nav-fav {
+  flex-shrink: 0;
+}
+[data-portal="institution"] .app-nav-link:is(:hover, :focus-visible) {
+  background-color: rgb(255 255 255 / 0.06);
+  color: #fff;
+}
+[data-portal="institution"] .app-nav-link[aria-current="page"] {
+  background-color: rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  color: #fff;
+  font-weight: 600;
+}
+[data-portal="institution"] .app-nav-indicator {
+  top: 0.55rem;
+  bottom: 0.55rem;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+}
+
+/* Favourite stars appear on hover/focus only, so the menu reads as one clean list. */
+[data-portal="institution"] .app-nav-fav {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
+  transition: opacity 0.15s ease;
+}
+@media (hover: hover) {
+  [data-portal="institution"] .app-nav-fav:not([aria-pressed="true"]) {
+    opacity: 0;
+  }
+  [data-portal="institution"] .app-nav-row:is(:hover, :focus-within) .app-nav-fav,
+  [data-portal="institution"] .app-nav-fav:focus-visible {
+    opacity: 1;
+  }
+}
+
+/* ---------- 3. Shell: top bar, main, footer -------------------------------- */
+[data-portal="institution"] .app-topbar {
+  background-color: color-mix(in oklab, var(--surface) 90%, transparent);
+  border-bottom-color: var(--line);
+}
+[data-portal="institution"] .app-topbar-search {
+  transition: var(--p-feedback);
+  border-radius: 10px;
+  border-color: transparent;
+  background-color: var(--surface-2);
+}
+[data-portal="institution"] .app-topbar-search:is(:hover, :focus-visible) {
+  border-color: var(--p-edge);
+  background-color: var(--surface);
+  box-shadow: var(--shadow);
+}
+[data-portal="institution"] .app-icon-btn,
+[data-portal="institution"] .app-user-btn {
+  border-radius: 10px;
+  transition: var(--p-feedback);
+}
+[data-portal="institution"] :is(.app-icon-btn, .app-user-btn)[aria-expanded="true"] {
+  color: var(--brand);
+  background: var(--brand-soft);
+  box-shadow: inset 0 0 0 1px var(--p-edge);
+}
+[data-portal="institution"] .app-popover {
+  border-radius: 12px;
+  border-color: var(--line);
+  box-shadow: var(--p-shadow-lg);
+}
+[data-portal="institution"] .app-avatar {
+  background-image: none;
+  background-color: var(--brand);
+  color: var(--on-brand);
+}
+
+/* Fade only (no fill-mode): a lingering animation would trap fixed modals in main's stacking context. */
+[data-portal="institution"] .app-main {
+  animation: p-fade-in 0.22s ease;
+}
+[data-portal="institution"] .app-footer {
+  border-top-color: var(--line);
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+@keyframes p-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ---------- 4. Page header ------------------------------------------------- */
+[data-portal="institution"] .principal-page-header {
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+[data-portal="institution"] .principal-page-header nav a {
+  text-underline-offset: 0.22em;
+  text-decoration: underline transparent;
+  transition: color 150ms ease, text-decoration-color 150ms ease;
+}
+[data-portal="institution"] .principal-page-header nav a:is(:hover, :focus-visible) {
+  text-decoration-color: currentColor;
+}
+[data-portal="institution"] .principal-page-actions {
+  max-width: 100%;
+}
+[data-portal="institution"] .principal-page-icon {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--brand) 14%, transparent);
+}
+
+/* ---------- 5. Buttons ----------------------------------------------------- */
+[data-portal="institution"] .ui-btn {
+  border-radius: 10px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+}
+[data-portal="institution"] .ui-btn-sm {
+  border-radius: 8px;
+}
+[data-portal="institution"] :is(.ui-btn, .p-icon-action, .app-icon-btn, .app-user-btn, .app-topbar-search, .p-segment > button):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+[data-portal="institution"] .ui-btn-primary,
+[data-portal="institution"] .ui-btn-gold {
+  background-image: none;
+  background-color: var(--brand);
+  border: 1px solid transparent;
+  color: var(--on-brand);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.12);
+}
+[data-portal="institution"] .ui-btn-primary:hover,
+[data-portal="institution"] .ui-btn-gold:hover {
+  background-color: var(--brand-strong);
+  filter: none;
+}
+
+[data-portal="institution"] .ui-btn-secondary {
+  background-image: none;
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 0.05);
+}
+[data-portal="institution"] .ui-btn-secondary:hover {
+  background-color: var(--surface-2);
+  border-color: color-mix(in oklab, var(--ink) 16%, var(--line));
+  color: var(--ink);
+}
+
+[data-portal="institution"] .ui-btn-ghost {
+  color: var(--ink-2);
+}
+[data-portal="institution"] .ui-btn-ghost:hover {
+  background-color: var(--surface-2);
+  color: var(--ink);
+}
+
+[data-portal="institution"] .ui-btn-danger {
+  background-color: var(--rose);
+  border: 1px solid transparent;
+  color: #fff;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 0.14);
+}
+[data-portal="institution"] .ui-btn-danger:hover {
+  background-color: color-mix(in oklab, var(--rose) 86%, black);
+  filter: none;
+}
+
+/* Outline destructive action (used next to Edit on record pages). */
+[data-portal="institution"] .ui-btn.ui-btn-danger-outline {
+  background-color: var(--surface);
+  border: 1px solid color-mix(in oklab, var(--rose) 30%, var(--line));
+  color: var(--rose);
+}
+[data-portal="institution"] .ui-btn.ui-btn-danger-outline:hover {
+  background-color: var(--rose-soft);
+  border-color: color-mix(in oklab, var(--rose) 45%, var(--line));
+}
+
+/* ---------- 6. Cards, chips, badges --------------------------------------- */
+[data-portal="institution"] .ui-card {
+  border-radius: 14px;
+  border-color: var(--line);
+  box-shadow: var(--shadow);
+}
+[data-portal="institution"] .ui-card-header h3 {
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+[data-portal="institution"] .ui-icon-chip {
+  border-radius: 10px;
+}
+
+[data-portal="institution"] .ui-badge {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 16%, transparent);
+}
+
+/* ---------- 7. Form controls ---------------------------------------------- */
+[data-portal="institution"] .ui-input {
+  transition: var(--p-feedback);
+  border-radius: 10px;
+  border-color: var(--line);
+  background-color: var(--surface);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 0.04);
+}
+[data-portal="institution"] .ui-input:enabled:hover {
+  border-color: var(--p-edge);
+}
+[data-portal="institution"] .ui-input:enabled:focus {
+  border-color: var(--brand);
+  box-shadow: var(--p-focus);
+}
+[data-portal="institution"] .ui-input[aria-invalid="true"]:enabled {
+  border-color: var(--rose);
+}
+[data-portal="institution"] .ui-input[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--rose) 16%, transparent);
+}
+[data-portal="institution"] .ui-input:disabled {
+  background-color: var(--surface-2);
+  box-shadow: none;
+}
+
+/* ---------- 8. Tables ------------------------------------------------------ */
+/* One table language for every list: quiet uppercase headers, hairline rows, soft hover. */
+[data-portal="institution"] .app-main table:not(.md-table):not(.ui-table-raw) > thead th {
+  background-color: var(--surface-2);
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+[data-portal="institution"] .app-main table:not(.md-table):not(.ui-table-raw) > tbody > tr > td {
+  border-color: var(--line);
+  transition: background-color 0.12s ease;
+}
+[data-portal="institution"] .app-main table:not(.md-table):not(.ui-table-raw) > tbody > tr:is(:hover, :focus-within) > td {
+  background-color: var(--p-hover);
+}
+[data-portal="institution"] .app-main table:not(.md-table):not(.ui-table-raw) > tbody > tr:has(:focus-visible) > td:first-child {
+  box-shadow: inset 3px 0 var(--brand);
+}
+
+/* Scroll containers around tables get a hairline frame and a thin scrollbar. */
+[data-portal="institution"] .app-main .overflow-x-auto {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+/* ---------- 9. Notices & empty states ------------------------------------- */
+[data-portal="institution"] .ui-notice {
+  border-radius: 10px;
+  border-left-width: 3px;
+  padding: 0.625rem 0.875rem;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+[data-portal="institution"] .ui-notice-amber {
+  border-color: color-mix(in oklab, var(--amber) 20%, transparent);
+  border-left-color: var(--amber);
+  background-color: color-mix(in oklab, var(--amber-soft) 65%, var(--surface));
+}
+[data-portal="institution"] .ui-notice-sky {
+  border-color: color-mix(in oklab, var(--sky) 20%, transparent);
+  border-left-color: var(--sky);
+  background-color: color-mix(in oklab, var(--sky-soft) 65%, var(--surface));
+}
+[data-portal="institution"] .ui-notice-teal {
+  border-color: color-mix(in oklab, var(--teal) 20%, transparent);
+  border-left-color: var(--teal);
+  background-color: color-mix(in oklab, var(--teal-soft) 65%, var(--surface));
+}
+[data-portal="institution"] .ui-notice-amber .ui-notice-icon { color: var(--amber); }
+[data-portal="institution"] .ui-notice-sky .ui-notice-icon { color: var(--sky); }
+[data-portal="institution"] .ui-notice-teal .ui-notice-icon { color: var(--teal); }
+
+[data-portal="institution"] .ui-empty {
+  background-image: none;
+  background-color: var(--surface);
+  border-style: solid;
+  border-color: var(--line);
+  border-radius: 14px;
+}
+[data-portal="institution"] .ui-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: 0.75rem;
+  border-radius: 12px;
+  background-color: var(--surface-2);
+  color: var(--ink-3);
+  font-size: 1.25rem;
+}
+
+/* ---------- 10. Decoration clean-up ---------------------------------------- */
+/* No grid/notebook "guidelines" behind content in the principal portal. */
+[data-portal="institution"] .bg-notebook {
+  background-image: none;
+}
+
+/* Brand fills: one calm, brand-true tone instead of the multi-hue gradient. */
+[data-portal="institution"] .bg-brand-gradient {
+  background-image: linear-gradient(135deg, var(--brand) 0%, color-mix(in oklab, var(--brand) 84%, var(--brand-2)) 100%);
+}
+[data-portal="institution"] .bg-hero-glow {
+  background-image: linear-gradient(135deg, var(--brand-strong) 0%, var(--brand) 100%);
+}
+
+/* Softer, consistent elevation and corner radius inside pages. */
+[data-portal="institution"] .app-main .shadow-md {
+  box-shadow: var(--p-shadow-md);
+}
+[data-portal="institution"] .app-main .shadow-lg,
+[data-portal="institution"] .app-main .shadow-xl,
+[data-portal="institution"] .app-main .shadow-2xl {
+  box-shadow: var(--p-shadow-lg);
+}
+[data-portal="institution"] .app-main .rounded-3xl {
+  border-radius: 18px;
+}
+
+/* Module-specific controls and linked cards use the same feedback as shared controls. */
+[data-portal="institution"] :where(.app-main, dialog, [role="dialog"]) :where(
+  button:enabled, summary, [role="button"], [role="tab"]
+):not([aria-disabled="true"], [draggable="true"], [class*="cursor-"]) {
+  cursor: pointer;
+}
+[data-portal="institution"] :where(.app-main, dialog, [role="dialog"]) :where(
+  button, a[href], summary, [role="tab"], [role="button"]
+):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+[data-portal="institution"] .app-main :where(
+  [role="tab"], button[aria-pressed], button[aria-expanded], summary,
+  a[href].rounded-xl, a[href].rounded-2xl
+):not(:where(.ui-btn, .card-hover, [class*="transition-"])) {
+  transition: var(--p-feedback);
+}
+[data-portal="institution"] .app-main :where(
+  [role="tab"][aria-selected="true"], button[aria-pressed="true"]
+):not(:disabled, [aria-disabled="true"], [role="switch"]) {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 24%, transparent);
+}
+[data-portal="institution"] .app-main details[open] > summary {
+  font-weight: 600;
+}
+[data-portal="institution"] .app-main details > summary::marker {
+  color: var(--brand);
+}
+[data-portal="institution"] .ui-card:has(:focus-visible) {
+  border-color: var(--p-edge);
+}
+[data-portal="institution"] .card-hover:hover {
+  transform: none;
+}
+@media (hover: hover) {
+  [data-portal="institution"] .app-main :is(
+    button[aria-expanded], button[aria-pressed], [role="tab"], summary
+  ):where(:not(:disabled, [aria-disabled="true"], [aria-selected="true"], [aria-pressed="true"], .ui-btn, [class*="hover:bg-"])):hover {
+    box-shadow: inset 0 0 0 1px var(--p-edge);
+  }
+  [data-portal="institution"] :is(.app-main, .app-popover, .p-drawer) :where(
+    a[href].text-brand, td a[href]:not(.ui-btn, .p-icon-action), summary
+  ):hover {
+    text-decoration: underline;
+    text-underline-offset: 0.22em;
+  }
+  [data-portal="institution"] .app-main :is(a[href], button:enabled):is(
+    .card-hover, .ui-card, .rounded-2xl.border, .rounded-xl.border
+  ):not(.ui-btn, [aria-disabled="true"]):hover {
+    box-shadow: var(--p-shadow-md);
+    border-color: var(--p-edge);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-portal="institution"] .app-popover,
+  [data-portal="institution"] .app-nav-group[aria-expanded="true"] + ul,
+  [data-portal="institution"] .principal-page-header {
+    animation: p-fade-in 160ms ease-out;
+  }
+  [data-portal="institution"] :is(.app-icon-btn, .app-user-btn, .app-topbar-search, .p-icon-action, .ui-btn) {
+    transition: var(--p-feedback), scale 100ms ease;
+  }
+  [data-portal="institution"] :is(.app-icon-btn, .app-user-btn, .app-topbar-search, .p-icon-action, .ui-btn):not(:disabled, [aria-disabled="true"]):active {
+    scale: 0.97;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-portal="institution"] :is(a[href], button:enabled).card-hover:not([aria-disabled="true"]):hover {
+    transform: translateY(-2px);
+  }
+}
+@media (pointer: coarse) {
+  [data-portal="institution"] .app-nav-fav:not([aria-pressed="true"]) {
+    opacity: 1;
+  }
+}
+
+/* ---------- 11. Principal-only components ---------------------------------- */
+/* Segmented status filter (lists). */
+[data-portal="institution"] .p-segment {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 2px;
+  overflow-x: auto;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background-color: var(--surface-2);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--ink-3) 60%, transparent) transparent;
+  scroll-padding-inline: 0.5rem;
+}
+[data-portal="institution"] .p-segment > button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.125rem;
+  padding: 0 0.75rem;
+  border-radius: 9px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+[data-portal="institution"] .p-segment > button:enabled:hover {
+  color: var(--ink);
+  background-color: color-mix(in oklab, var(--surface) 65%, transparent);
+}
+[data-portal="institution"] .p-segment > button[aria-selected="true"]:enabled {
+  background-color: var(--surface);
+  color: var(--brand);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 0.08), 0 0 0 1px var(--line);
+}
+[data-portal="institution"] .p-segment .p-count {
+  min-width: 1.5rem;
+  padding: 0 0.375rem;
+  border-radius: 999px;
+  background-color: color-mix(in oklab, var(--ink) 7%, transparent);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+[data-portal="institution"] .p-segment > button[aria-selected="true"] .p-count {
+  background-color: var(--brand);
+  color: var(--on-brand);
+}
+
+/* Icon-only row action buttons. */
+[data-portal="institution"] .p-icon-action {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
+  color: var(--ink-3);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+[data-portal="institution"] .p-icon-action:hover {
+  background-color: var(--surface-2);
+  color: var(--ink);
+}
+[data-portal="institution"] .p-icon-action[data-tone="danger"]:hover {
+  background-color: var(--rose-soft);
+  color: var(--rose);
+}
+[data-portal="institution"] .p-icon-action:focus-visible {
+  box-shadow: var(--p-focus);
+}
+
+/* Preview drawer (record quick view). */
+[data-portal="institution"] .p-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0 0 0 auto;
+  width: min(30rem, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background-color: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--p-shadow-lg);
+}
+[data-portal="institution"] .p-drawer::backdrop {
+  background-color: rgb(10 14 25 / 0.38);
+  backdrop-filter: blur(2px);
+}
+[data-portal="institution"] .p-drawer[open] {
+  animation: p-drawer-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes p-drawer-in {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+/* Principal dashboard */
+[data-portal="institution"] .p-welcome {
+  background:
+    radial-gradient(ellipse at 100% 0%, color-mix(in oklab, var(--teal) 11%, transparent), transparent 55%),
+    linear-gradient(105deg, color-mix(in oklab, var(--brand) 6%, var(--surface)), var(--surface));
+  box-shadow: inset 4px 0 var(--brand);
+}
+[data-portal="institution"] .p-dashboard-nav a {
+  display: inline-flex;
+  flex: 1 0 auto;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.625rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  transition: background-color 150ms, color 150ms;
+}
+[data-portal="institution"] .p-dashboard-nav a:is(:hover, :focus-visible) {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+/* KPI tiles. */
+[data-portal="institution"] .p-kpi {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background-color: var(--surface);
+  box-shadow: var(--shadow);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+[data-portal="institution"] .p-kpi:has(a:is(:hover, :focus-visible)) {
+  border-color: color-mix(in oklab, var(--brand) 40%, var(--line));
+  box-shadow: var(--p-shadow-md);
+}
+[data-portal="institution"] .p-kpi:focus-within {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+@media print {
+  [data-portal="institution"] .app-main {
+    animation: none;
+  }
+}
+
+/* ---------- 12. Fixes ------------------------------------------------------ */
+/* inputClass carries w-full; call sites that ask for a fixed width (filters in a toolbar)
+   must get it, otherwise every select stretches onto its own row. */
+[data-portal="institution"] .ui-input.w-auto { width: auto; }
+[data-portal="institution"] .ui-input.w-16 { width: 4rem; }
+[data-portal="institution"] .ui-input.w-24 { width: 6rem; }
+[data-portal="institution"] .ui-input.w-28 { width: 7rem; }
+[data-portal="institution"] .ui-input.w-32 { width: 8rem; }
+[data-portal="institution"] .ui-input.w-36 { width: 9rem; }
+[data-portal="institution"] .ui-input.w-40 { width: 10rem; }
+[data-portal="institution"] .ui-input.w-44 { width: 11rem; }
+[data-portal="institution"] .ui-input.w-48 { width: 12rem; }
+[data-portal="institution"] .ui-input.w-56 { width: 14rem; }
+[data-portal="institution"] .ui-input.w-60 { width: 15rem; }
+[data-portal="institution"] .ui-input.w-64 { width: 16rem; }
+[data-portal="institution"] .ui-input.w-72 { width: 18rem; }
+
+/* Older analytics and settings modules use palette steps absent from the tenant theme. */
+[data-portal="institution"] .app-main :is(.text-brand-600, .hover\:text-brand-600:hover) {
+  color: var(--brand);
+}
+[data-portal="institution"] .app-main .border-brand-600 {
+  border-color: var(--brand);
+}
+[data-portal="institution"] .app-main .bg-brand-500 {
+  background-color: var(--brand);
+}
+[data-portal="institution"] .app-main .bg-brand-50 {
+  background-color: var(--brand-soft);
+}
+[data-portal="institution"] .app-main .border-brand-200 {
+  border-color: var(--p-edge);
+}
+[data-portal="institution"] .app-main :is(.text-ink-1, .hover\:text-ink-1:hover) {
+  color: var(--ink);
+}
+[data-portal="institution"] .app-main :is(.bg-surface-3, .hover\:bg-surface-3:hover) {
+  background-color: var(--line);
+}
+[data-portal="institution"] .app-main :is(.border-surface-3, .hover\:border-surface-3:hover) {
+  border-color: var(--line);
+}
+
+/* ModuleHeader supplies the page title. Keep context, status and actions below it. */
+[data-portal="institution"] .p-secondary-title {
+  display: none;
+}
+[data-portal="institution"] .p-module-tools {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+[data-portal="institution"] .p-module-tools > .p-secondary-title + .ui-btn {
+  margin-inline-start: auto;
+}
+[data-portal="institution"] .p-module-tools > :not(.ui-btn) {
+  min-width: 0;
+  max-width: 100%;
+}
+[data-portal="institution"] .p-notification-summary {
+  background: var(--surface);
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+[data-portal="institution"] .p-report-scroll,
+[data-portal="institution"] .p-month-grid {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+[data-portal="institution"] .p-month-grid > .grid {
+  min-width: 38.5rem;
+}
+[data-portal="institution"] .p-month-grid .group:is(:hover, :focus-within) {
+  background-color: var(--p-hover);
+}
+[data-portal="institution"] .p-hover-control:focus-visible,
+[data-portal="institution"] .group:focus-within .p-hover-control {
+  opacity: 1;
+}
+@media (any-pointer: coarse), (hover: none) {
+  [data-portal="institution"] .p-hover-control {
+    opacity: 1;
+    min-width: 2rem;
+    min-height: 2rem;
+  }
+}
+
+/* Keep the overlay stationary. Only the dialog panel scrolls on short screens. */
+[data-portal="institution"] .fixed.inset-0.items-center > .w-full[class*="max-w-"]:not(.absolute, [class*="max-h-"]) {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+[data-portal="institution"] .app-main :where(h1, h2, h3, h4, dd, [role="alert"]) {
+  overflow-wrap: anywhere;
+}
+[data-portal="institution"] .app-main :where(input, textarea, select):not([type="checkbox"], [type="radio"], [type="range"]) {
+  max-width: 100%;
+}
+
+@media screen and (max-width: 68rem) {
+  [data-portal="institution"] .p-curriculum-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-portal="institution"] .p-security-summary,
+  [data-portal="institution"] .p-notification-summary > .flex {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+  }
+}
+@media screen and (max-width: 48rem) {
+  [data-portal="institution"] .principal-page-header nav > span {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  [data-portal="institution"] .principal-page-actions,
+  [data-portal="institution"] .p-status-tabs {
+    flex-wrap: wrap;
+  }
+  [data-portal="institution"] .app-main :where(.ui-btn, .ui-badge):not(table *, .p-segment *) {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    height: auto;
+  }
+  [data-portal="institution"] .app-main .ui-btn:not(table *, .p-segment *) {
+    min-height: 2.5rem;
+    padding-block: 0.5rem;
+  }
+  [data-portal="institution"] .app-main .ui-btn > :is(svg, i) {
+    flex-shrink: 0;
+  }
+}
+@media screen and (max-width: 36rem) {
+  [data-portal="institution"] .p-curriculum-fields,
+  [data-portal="institution"] :is(.fixed.inset-0, dialog) :is(.grid-cols-2, .grid-cols-3):has(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-portal="institution"] :is(.fixed.inset-0, dialog) :is(.grid-cols-2, .grid-cols-3):has(input, select, textarea) > :is(.col-span-2, .col-span-3) {
+    grid-column: 1 / -1;
+  }
+  [data-portal="institution"] .fixed.inset-0.items-center > .w-full.p-6 {
+    padding: 1rem;
+  }
+  [data-portal="institution"] .p-website-sections {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  }
+}

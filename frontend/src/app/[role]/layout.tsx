@@ -5,6 +5,8 @@ import { UNIVERSITY } from "@/config/tenancy";
 import { collegeBrand, collegeContext, feeLock, isModuleEnabled, lockedPaths, requireRole } from "@/lib/auth/server";
 import { can, isRole, ROLE_META } from "@/lib/auth/roles";
 import { FeeReminder } from "@/components/portal/fee-reminder";
+// Principal portal theme: scoped to [data-portal="institution"], inert for every other role.
+import "../principal-theme.css";
 
 export default async function PortalLayout({ children, params }: { children: React.ReactNode; params: Promise<{ role: string }> }) {
   const { role } = await params;

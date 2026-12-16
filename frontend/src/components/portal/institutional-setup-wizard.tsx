@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { Building2, Sparkles, X, Check, Globe, Shield, Palette, School, ArrowRight } from "lucide-react";
+import { Building2, Sparkles, X, Check, Globe, Shield, Palette, School, ArrowRight } from "@/components/ui/fi-icons";
 import { Button, Card, inputClass } from "@/components/ui/primitives";
 import { UNIVERSITY } from "@/config/tenancy";
 import { apiFetch, ApiError } from "@/lib/api/client";

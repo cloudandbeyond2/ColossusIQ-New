@@ -27,7 +27,7 @@ import {
   Save,
   Megaphone,
   UserCheck,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import { apiFetch } from "@/lib/api/client";
 import { downloadCsv } from "@/lib/csv";
 import { SavedEventPlan, SavedEventPlans } from "@/lib/api/event-plan-schemas";
@@ -874,49 +874,36 @@ ${plan.promo.whatsapp}
   return (
     <div className="space-y-6 w-full max-w-full min-w-0">
       {/* ── Top Bar & Stats ─────────────────────────────── */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between border-b border-line pb-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-9 items-center justify-center rounded-xl bg-brand/10 text-brand shrink-0">
-              <Sparkles className="size-5" />
-            </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-bold tracking-tight text-ink">AI Event Generator Studio</h1>
-                <Badge tone="brand">{role.toUpperCase()}</Badge>
-                {campusEventsQuery.isLoading ? (
-                  <Badge tone="sky" className="inline-flex items-center gap-1.5 py-0.5 text-xs">
-                    <Spinner className="size-3" /> Loading events...
-                  </Badge>
-                ) : (
-                  <Link
-                    href={`/${role}/events`}
-                    title="Click to view all live events in Campus Events"
-                    className="inline-flex items-center transition-transform hover:scale-[1.02]"
-                  >
-                    <Badge tone="sky" className="cursor-pointer font-medium hover:ring-1 hover:ring-sky/40 inline-flex items-center gap-1.5">
-                      <span className="size-1.5 rounded-full bg-sky-500 animate-pulse" />
-                      {activeEventsCount} {activeEventsCount === 1 ? "Event" : "Events"} Active
-                    </Badge>
-                  </Link>
-                )}
-                {plan ? (
-                  plan.status === "Published" ? (
-                    <Badge tone="teal" className="inline-flex items-center gap-1">
-                      <CheckCircle2 className="size-3" /> Published to Campus
-                    </Badge>
-                  ) : (
-                    <Badge tone="amber">Draft Blueprint</Badge>
-                  )
-                ) : (
-                  <Badge tone="neutral">No Active Blueprint</Badge>
-                )}
-              </div>
-              <p className="text-xs text-ink-3 truncate mt-0.5">
-                Plan, optimize budgets, schedule agendas, generate marketing copy, and publish directly to Campus Life.
-              </p>
-            </div>
-          </div>
+      <div className="p-module-tools flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between border-b border-line pb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="brand">{role.toUpperCase()}</Badge>
+          {campusEventsQuery.isLoading ? (
+            <Badge tone="sky" className="inline-flex items-center gap-1.5 py-0.5 text-xs">
+              <Spinner className="size-3" /> Loading events...
+            </Badge>
+          ) : (
+            <Link
+              href={`/${role}/events`}
+              title="Click to view all live events in Campus Events"
+              className="inline-flex items-center transition-transform hover:scale-[1.02]"
+            >
+              <Badge tone="sky" className="cursor-pointer font-medium hover:ring-1 hover:ring-sky/40 inline-flex items-center gap-1.5">
+                <span className="size-1.5 rounded-full bg-sky-500 animate-pulse" />
+                {activeEventsCount} {activeEventsCount === 1 ? "Event" : "Events"} Active
+              </Badge>
+            </Link>
+          )}
+          {plan ? (
+            plan.status === "Published" ? (
+              <Badge tone="teal" className="inline-flex items-center gap-1">
+                <CheckCircle2 className="size-3" /> Published to Campus
+              </Badge>
+            ) : (
+              <Badge tone="amber">Draft Blueprint</Badge>
+            )
+          ) : (
+            <Badge tone="neutral">No Active Blueprint</Badge>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">

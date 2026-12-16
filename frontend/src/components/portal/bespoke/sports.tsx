@@ -19,7 +19,7 @@ import {
   Users,
   X,
   Download,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import { useMemo, useState } from "react";
 import { downloadCsv } from "@/lib/csv";
 import { apiFetch, ApiError } from "@/lib/api/client";

@@ -27,7 +27,7 @@ import {
   Volume2,
   Zap,
   Download,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import React, { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { downloadCsv } from "@/lib/csv";
@@ -427,10 +427,10 @@ export function NotificationsConfigModule() {
       )}
 
       {/* Top Banner & Quick Overview */}
-      <div className="relative overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-surface via-surface-2/40 to-brand/[0.04] p-6 lg:p-8">
+      <div className="p-notification-summary relative overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-surface via-surface-2/40 to-brand/[0.04] p-6 lg:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
           <div className="max-w-2xl">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/20 bg-brand/10 px-3 py-1 text-xs font-semibold text-brand">
                 <BellRing className="size-3.5" /> Campus Notification Engine
               </span>
@@ -438,7 +438,7 @@ export function NotificationsConfigModule() {
                 {activeChannelsCount} of 5 Channels Routing
               </span>
             </div>
-            <h1 className="mt-3 text-2xl lg:text-3xl font-bold tracking-tight text-ink">
+            <h1 className="p-secondary-title mt-3 text-2xl lg:text-3xl font-bold tracking-tight text-ink">
               Notification Rules & Routing Policies
             </h1>
             <p className="mt-2 text-sm text-ink-3 leading-relaxed">

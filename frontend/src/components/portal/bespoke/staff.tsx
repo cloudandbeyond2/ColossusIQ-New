@@ -17,11 +17,12 @@ import {
   AlertCircle,
   ChevronDown,
   Download,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import { apiFetch } from "@/lib/api/client";
 import { CollegeOptions } from "@/lib/api/schemas";
 import type { Role } from "@/lib/auth/roles";
-import { Button, Card, Field, Spinner, inputClass } from "@/components/ui/primitives";
+import { Badge, Button, Card, Field, IconChip, Spinner, inputClass } from "@/components/ui/primitives";
+import { Fi } from "@/components/ui/icon";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { LoadError } from "@/components/ui/load-error";
 import { downloadCsv } from "@/lib/csv";
@@ -110,19 +111,22 @@ export function generateNextStaffId(staffList: StaffMember[] = []): string {
 }
 
 function statusBadge(status: StaffStatus) {
-  const cls =
-    status === "Active"   ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" :
-    status === "On Leave" ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300" :
-    "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400";
-  return <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", cls)}>{status}</span>;
+  return <Badge tone={status === "Active" ? "teal" : status === "On Leave" ? "amber" : "neutral"}>{status}</Badge>;
 }
 
 function roleBadge(role: StaffRole) {
-  const cls =
-    role === "HOD"      ? "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300" :
-    role === "Faculty"  ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300" :
-    "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400";
-  return <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", cls)}>{role}</span>;
+  return <Badge tone={role === "HOD" ? "brand" : role === "Faculty" ? "sky" : "neutral"}>{role}</Badge>;
+}
+
+function staffInitials(name: string) {
+  return name
+    .replace(/^(Dr\.|Prof\.|Mr\.|Ms\.|Mrs\.)\s*/i, "")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join("")
+    .toUpperCase();
 }
 
 /* ── Modal ───────────────────────────────────────────── */
@@ -443,147 +447,200 @@ export function StaffModule({ role }: { role: Role }) {
     <div className="space-y-5 pb-10">
       {/* Toast */}
       {toast && (
-        <div className={cn(
-          "fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-lg shadow-lg text-sm font-medium",
-          toast.ok ? "bg-emerald-600 text-white" : "bg-rose-600 text-white"
-        )}>
-          {toast.ok ? <CheckCircle2 className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
+        <div
+          role="status"
+          className={cn(
+            "animate-fade-up fixed right-4 top-20 z-50 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg",
+            toast.ok ? "border-teal/25 bg-teal-soft text-ink" : "border-rose/25 bg-rose-soft text-ink",
+          )}
+        >
+          {toast.ok ? <CheckCircle2 className="size-4 text-teal" /> : <AlertCircle className="size-4 text-rose" />}
           {toast.msg}
         </div>
       )}
 
-      {/* Stats */}
-      <div className="grid grid-cols-3 gap-3">
+      {/* Summary */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {[
-          { label: "Total Staff", value: stats.total, icon: <Users className="h-5 w-5 text-blue-500" /> },
-          { label: "Active", value: stats.active, icon: <CheckCircle2 className="h-5 w-5 text-emerald-500" /> },
-          { label: "On Leave", value: stats.onLeave, icon: <Shield className="h-5 w-5 text-amber-500" /> },
-        ].map((s) => (
-          <Card key={s.label} className="p-4 flex items-center gap-3">
-            {s.icon}
-            <div>
-              <p className="text-xs text-[var(--fg-muted)]">{s.label}</p>
-              <p className="text-xl font-bold">{s.value}</p>
-            </div>
-          </Card>
-        ))}
+          { label: "Total staff", value: stats.total, icon: "users", tone: "brand" as const, filter: "All" as const },
+          { label: "Active", value: stats.active, icon: "user-check", tone: "teal" as const, filter: "Active" as const },
+          { label: "On leave", value: stats.onLeave, icon: "user-time", tone: "amber" as const, filter: "On Leave" as const },
+        ].map((s) => {
+          const active = statusFilter === s.filter;
+          return (
+            <button
+              key={s.label}
+              type="button"
+              onClick={() => setStatusFilter(s.filter as typeof statusFilter)}
+              aria-pressed={active}
+              className={cn(
+                "flex items-center gap-3 rounded-2xl border bg-surface p-4 text-left shadow-card transition-colors",
+                active ? "border-brand/40 ring-4 ring-brand/10" : "border-line hover:border-brand/25",
+              )}
+            >
+              <IconChip tone={s.tone}>
+                <Fi name={s.icon} />
+              </IconChip>
+              <span>
+                <span className="block text-xs font-medium text-ink-3">{s.label}</span>
+                <span className="block text-2xl font-semibold leading-tight tabular-nums text-ink">{s.value}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Toolbar */}
-      <div className="flex flex-wrap gap-2 items-center">
-        <div className="relative flex-1 min-w-[180px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--fg-muted)]" />
-          <input
-            className={cn(inputClass, "pl-9")}
-            placeholder="Search by name, ID, department..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+      <Card className="overflow-hidden">
+        {/* Toolbar: one row of search, filters and actions */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-line p-3 sm:p-4">
+          <div className="relative min-w-0 flex-[1_1_16rem]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
+            <label htmlFor="staff-search" className="sr-only">Search staff</label>
+            <input
+              id="staff-search"
+              type="search"
+              className={cn(inputClass, "h-10 py-0 pl-9!")}
+              placeholder="Search by name, ID or department…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <label htmlFor="staff-role-filter" className="sr-only">Filter by role</label>
+          <select id="staff-role-filter" className={cn(inputClass, "h-10 w-auto! py-0")} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as typeof roleFilter)}>
+            <option value="All">All roles</option>
+            {STAFF_ROLES.map((r) => <option key={r}>{r}</option>)}
+          </select>
+          <label htmlFor="staff-status-filter" className="sr-only">Filter by status</label>
+          <select id="staff-status-filter" className={cn(inputClass, "h-10 w-auto! py-0")} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}>
+            <option value="All">All statuses</option>
+            {STAFF_STATUSES.map((s) => <option key={s}>{s}</option>)}
+          </select>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              disabled={filtered.length === 0}
+              onClick={() =>
+                downloadCsv(`staff-${new Date().toISOString().slice(0, 10)}.csv`, [
+                  ["Staff ID", "Name", "Role", "Department", "Email", "Phone", "Qualifications", "Status", "Joined Date"],
+                  ...filtered.map((s) => [
+                    s.staffId,
+                    s.name,
+                    s.role,
+                    s.department,
+                    s.email ?? "",
+                    s.phone ?? "",
+                    s.qualifications ?? "",
+                    s.status,
+                    s.joinedDate ?? "",
+                  ]),
+                ])
+              }
+            >
+              <Download className="size-4" /> Export CSV
+            </Button>
+            <Button onClick={() => setModal({ open: true, editing: null })}>
+              <UserPlus className="size-4" /> Add staff
+            </Button>
+          </div>
         </div>
-        <select className={cn(inputClass, "w-auto")} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as any)}>
-          <option value="All">All Roles</option>
-          {STAFF_ROLES.map((r) => <option key={r}>{r}</option>)}
-        </select>
-        <select className={cn(inputClass, "w-auto")} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as any)}>
-          <option value="All">All Status</option>
-          {STAFF_STATUSES.map((s) => <option key={s}>{s}</option>)}
-        </select>
-        <Button
-          variant="secondary"
-          disabled={filtered.length === 0}
-          onClick={() =>
-            downloadCsv(`staff-${new Date().toISOString().slice(0, 10)}.csv`, [
-              ["Staff ID", "Name", "Role", "Department", "Email", "Phone", "Qualifications", "Status", "Joined Date"],
-              ...filtered.map((s) => [
-                s.staffId,
-                s.name,
-                s.role,
-                s.department,
-                s.email ?? "",
-                s.phone ?? "",
-                s.qualifications ?? "",
-                s.status,
-                s.joinedDate ?? "",
-              ]),
-            ])
-          }
-        >
-          <Download className="h-4 w-4 mr-1.5" /> Export CSV
-        </Button>
-        <Button onClick={() => setModal({ open: true, editing: null })}>
-          <UserPlus className="h-4 w-4 mr-1.5" /> Add Staff
-        </Button>
-      </div>
 
-      {isError && (
-        <div className="text-xs text-amber-600 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 rounded-lg">
-          Showing demo data — could not connect to server.
-        </div>
-      )}
-
-      {/* Table */}
-      <div className="overflow-x-auto rounded-lg border border-[var(--border)]">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--fg-muted)] text-xs uppercase tracking-wide">
-              <th className="py-3 px-4 text-left">Member</th>
-              <th className="py-3 px-4 text-left">Role</th>
-              <th className="py-3 px-4 text-left hidden sm:table-cell">Contact</th>
-              <th className="py-3 px-4 text-left hidden md:table-cell">Qualifications</th>
-              <th className="py-3 px-4 text-center">Status</th>
-              <th className="py-3 px-4 text-center">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((s) => (
-              <tr key={s.id} className="border-b border-[var(--border)] hover:bg-[var(--bg-subtle)] transition-colors">
-                <td className="py-3 px-4">
-                  <div className="font-medium">{s.name}</div>
-                  <div className="text-xs text-[var(--fg-muted)]">{s.staffId}{s.department ? ` · ${s.department}` : ""}</div>
-                </td>
-                <td className="py-3 px-4">{roleBadge(s.role)}</td>
-                <td className="py-3 px-4 hidden sm:table-cell">
-                  <div className="space-y-0.5">
-                    {s.email && (
-                      <div className="flex items-center gap-1 text-xs text-[var(--fg-muted)]">
-                        <Mail className="h-3 w-3" /> {s.email}
-                      </div>
-                    )}
-                    {s.phone && (
-                      <div className="flex items-center gap-1 text-xs text-[var(--fg-muted)]">
-                        <Phone className="h-3 w-3" /> {s.phone}
-                      </div>
-                    )}
-                  </div>
-                </td>
-                <td className="py-3 px-4 hidden md:table-cell text-xs text-[var(--fg-muted)]">{s.qualifications ?? "—"}</td>
-                <td className="py-3 px-4 text-center">{statusBadge(s.status)}</td>
-                <td className="py-3 px-4">
-                  <div className="flex justify-center gap-1">
-                    <button
-                      onClick={() => setModal({ open: true, editing: s })}
-                      className="p-1.5 rounded hover:bg-[var(--bg-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
-                    >
-                      <Edit3 className="h-4 w-4" />
-                    </button>
-                    <button
-                      onClick={() => { if (confirm(`Remove ${s.name}?`)) deleteMutation.mutate(s.id); }}
-                      className="p-1.5 rounded hover:bg-rose-50 dark:hover:bg-rose-900/20 text-[var(--fg-muted)] hover:text-rose-600"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {filtered.length === 0 && (
-          <p className="text-center text-sm text-[var(--fg-muted)] py-10">No staff members match the current filters.</p>
+        {isError && (
+          <p className="flex items-center gap-2 border-b border-line bg-amber-soft/60 px-4 py-2 text-xs text-ink-2">
+            <AlertCircle className="size-3.5 text-amber" /> Showing demo data — could not connect to server.
+          </p>
         )}
-      </div>
 
-      <p className="text-xs text-[var(--fg-muted)]">Showing {filtered.length} of {staff.length} staff members</p>
+        {/* Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr>
+                <th className="px-4 py-3">Member</th>
+                <th className="px-4 py-3">Role</th>
+                <th className="hidden px-4 py-3 sm:table-cell">Contact</th>
+                <th className="hidden px-4 py-3 md:table-cell">Qualifications</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right"><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {filtered.map((s) => (
+                <tr key={s.id}>
+                  <td className="px-4 py-3">
+                    <div className="flex min-w-52 items-center gap-3">
+                      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand">
+                        {staffInitials(s.name) || <Fi name="user" />}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-ink">{s.name}</p>
+                        <p className="mt-0.5 truncate text-xs text-ink-3">
+                          <span className="font-mono">{s.staffId}</span>
+                          {s.department ? ` · ${s.department}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">{roleBadge(s.role)}</td>
+                  <td className="hidden px-4 py-3 sm:table-cell">
+                    <div className="space-y-1 text-xs text-ink-2">
+                      {s.email && (
+                        <p className="flex items-center gap-1.5">
+                          <Mail className="size-3 text-ink-3" /> {s.email}
+                        </p>
+                      )}
+                      {s.phone && (
+                        <p className="flex items-center gap-1.5">
+                          <Phone className="size-3 text-ink-3" /> {s.phone}
+                        </p>
+                      )}
+                      {!s.email && !s.phone ? <span className="text-ink-3">—</span> : null}
+                    </div>
+                  </td>
+                  <td className="hidden max-w-56 px-4 py-3 text-xs text-ink-2 md:table-cell">{s.qualifications ?? "—"}</td>
+                  <td className="px-4 py-3">{statusBadge(s.status)}</td>
+                  <td className="px-3 py-3">
+                    <div className="flex justify-end gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setModal({ open: true, editing: s })}
+                        className="p-icon-action grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink"
+                        aria-label={`Edit ${s.name}`}
+                        title="Edit"
+                      >
+                        <Edit3 className="size-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { if (confirm(`Remove ${s.name}?`)) deleteMutation.mutate(s.id); }}
+                        className="p-icon-action grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-rose-soft hover:text-rose"
+                        data-tone="danger"
+                        aria-label={`Remove ${s.name}`}
+                        title="Remove"
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {filtered.length === 0 && (
+            <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
+              <span className="grid size-11 place-items-center rounded-xl bg-surface-2 text-lg text-ink-3">
+                <Fi name="users" />
+              </span>
+              <p className="text-sm font-medium text-ink">No staff members match the current filters</p>
+              <p className="text-xs text-ink-3">Try another name, role or status.</p>
+            </div>
+          )}
+        </div>
+
+        <div className="border-t border-line bg-surface-2/40 px-4 py-3 text-sm text-ink-3">
+          Showing <span className="font-semibold tabular-nums text-ink">{filtered.length}</span> of{" "}
+          <span className="font-semibold tabular-nums text-ink">{staff.length}</span> staff members
+        </div>
+      </Card>
 
       {/* Modal */}
       {modal.open && (

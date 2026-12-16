@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { X } from "@/components/ui/fi-icons";
 import { ApiError } from "@/lib/api/client";
 import type { AssignmentItem } from "@/lib/api/assignments-schemas";
 

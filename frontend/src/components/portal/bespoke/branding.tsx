@@ -28,7 +28,7 @@ import {
   Sparkles,
   Sun,
   Undo2,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import React, { useMemo, useState } from "react";
 import { z } from "zod";
 import { apiFetch, ApiError } from "@/lib/api/client";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, ClipboardList, FileText, Layers, NotebookPen, Bot, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, ClipboardList, FileText, Layers, NotebookPen, Bot, Pencil, Plus, Sparkles, Trash2, X } from "@/components/ui/fi-icons";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { ConfirmDelete } from "@/components/crud/confirm-delete";

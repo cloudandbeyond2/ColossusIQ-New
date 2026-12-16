@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@/components/ui/fi-icons";
 import { useMemo, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { RolesOverview, type ModuleClosedReason, type RoleRow } from "@/lib/api/roles-schemas";
@@ -203,7 +203,7 @@ export function RolesPermissionsModule() {
             </div>
           </div>
           <div className="max-h-[65dvh] overflow-auto" role="region" aria-label="Compare permissions by role" tabIndex={0}>
-            <table className="w-full min-w-[54rem] border-separate border-spacing-0 text-sm">
+            <table className="ui-table-raw w-full min-w-[54rem] border-separate border-spacing-0 text-sm">
               <thead className="sticky top-0 z-20">
                 <tr className="bg-surface-2 text-xs text-ink-2">
                   <th scope="col" className="sticky left-0 z-10 w-36 border-r border-line bg-surface-2 px-3 py-3 text-left font-semibold @2xl:w-56 @2xl:px-5">

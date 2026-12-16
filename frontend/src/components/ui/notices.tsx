@@ -1,4 +1,4 @@
-import { Info, ShieldCheck, Sparkles } from "lucide-react";
+import { Info, ShieldCheck, Sparkles } from "@/components/ui/fi-icons";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -10,8 +10,8 @@ export function Notice({ children, tone = "sky", className }: { children: ReactN
   }[tone];
   const Icon = tone === "teal" ? ShieldCheck : Info;
   return (
-    <div className={cn("flex gap-3 rounded-xl border px-4 py-3 text-sm", styles, className)} role="note">
-      <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
+    <div className={cn("ui-notice flex gap-3 rounded-xl border px-4 py-3 text-sm", `ui-notice-${tone}`, styles, className)} role="note">
+      <Icon className="ui-notice-icon mt-0.5 size-4 shrink-0" aria-hidden />
       <div>{children}</div>
     </div>
   );

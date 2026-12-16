@@ -142,7 +142,7 @@ function NewCurriculum({ aiReady, onCreated }: { aiReady: boolean; onCreated: (i
             create.mutate();
           }}
         >
-          <div className="grid gap-4 sm:grid-cols-[140px_1fr_160px_140px]">
+          <div className="p-curriculum-fields grid gap-4 sm:grid-cols-[140px_1fr_160px_140px]">
             <Field label="Degree" htmlFor="nc-deg" error={errors.degree}>
               <input id="nc-deg" className={inputClass} value={b.degree} onChange={(e) => setB({ ...b, degree: e.target.value })} list="nc-degrees" />
               <datalist id="nc-degrees">

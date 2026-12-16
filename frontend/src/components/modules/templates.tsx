@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, ChevronLeft, ChevronRight, Circle, Clock, Copy, Download, Eye, Filter, History, Layers, Printer, RotateCw, Search, Sparkles, Trash2, X } from "lucide-react";
+import { Check, CheckCircle2, ChevronLeft, ChevronRight, Circle, Clock, Copy, Download, Eye, Filter, History, Layers, Printer, RotateCw, Search, Sparkles, Trash2, X } from "@/components/ui/fi-icons";
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { ConfirmDelete } from "@/components/crud/confirm-delete";

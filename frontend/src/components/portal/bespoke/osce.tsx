@@ -376,7 +376,7 @@ export function OsceModule({ role }: { role: Role }) {
                 </span>
               )}
             </div>
-            <h2 className="mt-1.5 text-lg font-semibold text-ink">OSCE Stations & Clinical Skills Lab</h2>
+            <h2 className="p-secondary-title mt-1.5 text-lg font-semibold text-ink">OSCE Stations & Clinical Skills Lab</h2>
             <p className="text-xs text-ink-3">Manage structured examination stations, circuits, bookings and checklist scoring</p>
           </div>
 

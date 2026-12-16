@@ -13,7 +13,7 @@ import {
   Lightbulb,
   ChevronDown,
   ChevronUp,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import { apiFetch } from "@/lib/api/client";
 import { DashboardData } from "@/lib/api/schemas";
 import type { Role } from "@/lib/auth/roles";
@@ -292,8 +292,8 @@ export function BiAnalyticsModule({ role: _role }: Props) {
     <div className="space-y-6 pb-8">
 
       {/* header */}
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
+      <div className="p-module-tools flex items-start justify-between gap-4">
+        <div className="p-secondary-title space-y-1">
           <div className="flex items-center gap-2">
             <BarChart2 className="w-5 h-5 text-brand-600 dark:text-brand-400" />
             <h1 className="text-xl font-bold text-ink-1">Analytics & BI</h1>
@@ -310,7 +310,7 @@ export function BiAnalyticsModule({ role: _role }: Props) {
           className="shrink-0"
         >
           <RefreshCw className={cn("w-4 h-4", isFetching && "animate-spin")} />
-          <span className="ml-1.5 hidden sm:inline">Refresh</span>
+          <span className="ml-1.5">Refresh</span>
         </Button>
       </div>
 

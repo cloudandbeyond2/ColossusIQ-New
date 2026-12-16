@@ -19,6 +19,7 @@ import { ConfirmDelete } from "./confirm-delete";
 import { formatDate, ValueView } from "./fields";
 import { clearFlash, setFlash, useFlash } from "./flash";
 import { QuestionAiDialog } from "./question-ai-dialog";
+import { PrincipalList } from "./principal-list";
 
 const PAGE_SIZE = 10;
 
@@ -218,6 +219,70 @@ export function CrudList({
       setExporting(false);
     }
   };
+
+  const askDelete = (r: ResourceRecord) => {
+    del.reset();
+    setToDelete(r);
+  };
+
+  const dialogs = (
+    <>
+      {aiOpen ? <QuestionAiDialog onClose={() => setAiOpen(false)} /> : null}
+      <ConfirmDelete
+        open={Boolean(toDelete)}
+        recordId={toDelete?.id ?? ""}
+        recordName={String(toDelete?.[resource.titleField] ?? "")}
+        singular={resource.singular}
+        warning={resource.deleteWarning}
+        strong={resource.strongDeleteConfirm}
+        busy={del.isPending}
+        error={del.error instanceof ApiError ? del.error.message : del.error ? "Delete failed." : null}
+        onCancel={() => setToDelete(null)}
+        onConfirm={() => toDelete && del.mutate(toDelete.id)}
+      />
+    </>
+  );
+
+  // Principal portal: the same data and actions, in the principal list layout.
+  if (role === "institution" && !showCollege) {
+    return (
+      <>
+        <PrincipalList
+          mod={mod}
+          role={role}
+          resource={resource}
+          canManage={canManage}
+          base={base}
+          flash={flash}
+          data={data}
+          isLoading={isLoading}
+          isFetching={isFetching}
+          error={error}
+          q={q}
+          onSearch={setQ}
+          searching={q !== "" && cleanText(q, 80) !== debounced}
+          status={status}
+          onStatus={(s) => { setStatus(s); setPage(1); }}
+          statusOptions={statusOptions}
+          totalAll={totalAll}
+          filterFields={filterFields}
+          filters={filters}
+          onFilter={(name, value) => { setFilters((cur) => ({ ...cur, [name]: value })); setPage(1); }}
+          onClearFilters={() => { setFilters({}); setPage(1); }}
+          filtering={filtering}
+          page={page}
+          pages={pages}
+          pageSize={PAGE_SIZE}
+          onPage={setPage}
+          exporting={exporting}
+          onExport={() => void handleExport()}
+          onAi={resource.key === "questions" && canManage ? () => setAiOpen(true) : undefined}
+          onDelete={askDelete}
+        />
+        {dialogs}
+      </>
+    );
+  }
 
   return (
     <div className={compactList ? "@container" : undefined}>

@@ -174,14 +174,14 @@ export function AuditLogModule({}: Props) {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-start justify-between gap-4 flex-wrap">
+      <div className="p-module-tools flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">Audit Log</h1>
+          <h1 className="p-secondary-title text-2xl font-semibold text-gray-900 dark:text-white">Audit Log</h1>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
             Security-relevant actions, configuration changes and score overrides — immutable and tamper-evident.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="secondary" size="sm" onClick={() => void refetch()} disabled={isFetching}>
             {isFetching ? <Spinner className="size-3.5" /> : "Refresh"}
           </Button>
