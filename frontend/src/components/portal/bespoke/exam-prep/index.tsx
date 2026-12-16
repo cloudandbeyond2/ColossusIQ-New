@@ -1,6 +1,16 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  BookOpen,
+  BookOpenText,
+  ClipboardCheck,
+  Compass,
+  Layers,
+  Newspaper,
+  Target,
+  Timer,
+} from "lucide-react";
 import { useState } from "react";
 import { Button, Card, Spinner } from "@/components/ui/primitives";
 import { ApiError, apiFetch } from "@/lib/api/client";
@@ -15,15 +25,15 @@ import { PREP_KEY, type StartTest, type Tab, type TabProps } from "./shared";
 import { SyllabusTab } from "./syllabus-tab";
 import { ResultView, TestRunner } from "./test-runner";
 
-const TABS: Array<[Tab, string]> = [
-  ["plan", "My plan"],
-  ["syllabus", "Syllabus & notes"],
-  ["daily", "Daily test"],
-  ["practice", "Topic practice"],
-  ["mocks", "Practice mocks"],
-  ["english", "English"],
-  ["current-affairs", "Current affairs"],
-  ["catalogue", "Exams & eligibility"],
+const TABS: Array<{ id: Tab; label: string; icon: typeof Target }> = [
+  { id: "plan", label: "My plan", icon: Target },
+  { id: "syllabus", label: "Syllabus & notes", icon: BookOpen },
+  { id: "daily", label: "Daily test", icon: Timer },
+  { id: "practice", label: "Topic practice", icon: Layers },
+  { id: "mocks", label: "Practice mocks", icon: ClipboardCheck },
+  { id: "english", label: "English", icon: BookOpenText },
+  { id: "current-affairs", label: "Current affairs", icon: Newspaper },
+  { id: "catalogue", label: "Exams & eligibility", icon: Compass },
 ];
 
 type Active = { kind: "running"; round: Round; path: string; body?: unknown; againLabel?: string } | { kind: "result"; result: RoundResult; path: string; body?: unknown; againLabel?: string };
@@ -96,19 +106,39 @@ export function ExamPrepHubModule() {
 
   return (
     <div className="space-y-5">
-      <div className="-mx-1 overflow-x-auto px-1">
-        <div className="flex min-w-max gap-1 rounded-2xl bg-surface-2 p-1" role="tablist" aria-label="Exam prep sections">
-          {TABS.map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => go(id)} className={cn("rounded-xl px-3 py-1.5 text-sm font-medium transition-colors", tab === id ? "bg-surface text-ink shadow-sm" : "text-ink-3 hover:text-ink")}>
-              {label}
-            </button>
-          ))}
+      <div className="rounded-2xl border border-line bg-surface p-1.5 shadow-xs">
+        <div
+          className="flex gap-1 overflow-x-auto lg:flex-wrap"
+          role="tablist"
+          aria-label="Exam prep sections"
+        >
+          {TABS.map(({ id, label, icon: Icon }) => {
+            const activeTab = tab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab}
+                onClick={() => go(id)}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium transition-all sm:text-sm",
+                  activeTab
+                    ? "bg-brand text-white shadow-sm"
+                    : "text-ink-2 hover:bg-surface-2 hover:text-ink",
+                )}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {error ? (
-        <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
-          <p role="alert" className="text-sm text-rose">
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-rose/30 bg-rose-soft/40 p-4">
+          <p role="alert" className="text-sm font-medium text-rose">
             {error}
           </p>
           <Button variant="ghost" size="sm" onClick={() => setError(null)}>
@@ -117,20 +147,20 @@ export function ExamPrepHubModule() {
         </Card>
       ) : null}
       {begin.isPending ? (
-        <Card className="flex items-center gap-3 p-4 text-sm text-ink-2">
+        <Card className="flex items-center gap-3 border-brand/25 bg-brand-soft/30 p-4 text-sm font-medium text-ink">
           <Spinner /> Preparing your test…
         </Card>
       ) : null}
 
       <div role="tabpanel">
         {tab === "plan" ? <PlanTab {...props} /> : null}
-        {tab === "syllabus" ? <SyllabusTab {...props} examId={examId} /> : null}
+        {tab === "syllabus" ? <SyllabusTab key={examId ?? "default"} {...props} examId={examId} /> : null}
         {tab === "daily" ? <DailyTab {...props} /> : null}
         {tab === "practice" ? <PracticeTab {...props} /> : null}
         {tab === "mocks" ? <MocksTab {...props} /> : null}
         {tab === "english" ? <EnglishTab {...props} /> : null}
         {tab === "current-affairs" ? <CurrentAffairsFeed {...props} /> : null}
-        {tab === "catalogue" ? <CatalogueTab {...props} openExam={examId} /> : null}
+        {tab === "catalogue" ? <CatalogueTab key={examId ?? "default"} {...props} openExam={examId} /> : null}
       </div>
     </div>
   );
