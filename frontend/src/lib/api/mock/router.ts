@@ -221,6 +221,7 @@ import { dispatchPolicy } from "./policy-assistant";
 import { dispatchQuestionAi, dispatchQuestionBankFolders } from "./question-ai";
 import { dispatchMentor, mentorChat } from "./mentor";
 import { dispatchStudyPlanner } from "./study-planner";
+import { dispatchDailyPlan } from "./daily-plan";
 import { dispatchLanguages, languageChat } from "./languages";
 import { dispatchMissionPlanner } from "./mission-planner";
 import { dispatchResearch, researchChat } from "./research";
@@ -633,6 +634,7 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
   if (segs[0] === "policy") return dispatchPolicy(method, segs, rawBody, session);
   if (segs[0] === "mentor") return dispatchMentor(method, segs, session);
   if (segs[0] === "study-planner") return dispatchStudyPlanner(method, segs, rawBody, session);
+  if (segs[0] === "daily-plan") return dispatchDailyPlan(method, segs, rawBody, session);
   if (segs[0] === "languages") return dispatchLanguages(method, segs, rawBody, session);
   if (segs[0] === "mission-planner") return dispatchMissionPlanner(method, segs, rawBody, session);
   if (segs[0] === "research") return dispatchResearch(method, segs, rawBody, session);

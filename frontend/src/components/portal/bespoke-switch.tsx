@@ -39,6 +39,7 @@ const SportsModule = dynamic(() => import("./bespoke/sports").then((m) => m.Spor
 const SecuritySettingsModule = dynamic(() => import("./bespoke/security-settings").then((m) => m.SecuritySettingsModule), { loading });
 const MentorModule = dynamic(() => import("./bespoke/mentor").then((m) => m.MentorModule), { loading });
 const StudyPlannerModule = dynamic(() => import("./bespoke/study-planner").then((m) => m.StudyPlannerModule), { loading });
+const DailyPlanModule = dynamic(() => import("./bespoke/daily-plan").then((m) => m.DailyPlanModule), { loading });
 const CoursesModule = dynamic(() => import("./bespoke/courses").then((m) => m.CoursesModule), { loading });
 const MockTestsModule = dynamic(() => import("./bespoke/mock-tests").then((m) => m.MockTestsModule), { loading });
 const HandwrittenModule = dynamic(() => import("./bespoke/handwritten").then((m) => m.HandwrittenModule), { loading });
@@ -136,6 +137,7 @@ const BESPOKE: Record<string, (props: { role: Role }) => ReactNode> = {
   "security-settings": () => <SecuritySettingsModule />,
   mentor: () => <MentorModule />,
   "study-planner": () => <StudyPlannerModule />,
+  "daily-plan": () => <DailyPlanModule />,
   courses: () => <CoursesModule />,
   "mock-tests": () => <MockTestsModule />,
   handwritten: ({ role }) => <HandwrittenModule role={role} />,

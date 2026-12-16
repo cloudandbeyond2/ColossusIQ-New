@@ -79,7 +79,7 @@ export const MODULES: ModuleDef[] = [
   // ───────────── Student Success ─────────────
   { slug: "mentor", title: "AI Mentor", description: "Your persistent academic & career mentor that knows your progress, goals and weak areas.", group: "Student Success", roles: ["student"], template: "bespoke", icon: "bot", phase: "MVP", agent: "mentor" },
   { slug: "study-planner", title: "AI Study Planner", description: "Tell the planner your deadline — get a day-by-day schedule with revision slots and mock tests.", group: "Student Success", roles: ["student"], template: "bespoke", icon: "calendar", phase: "MVP", agent: "study-planner" },
-  { slug: "daily-plan", title: "Daily Routine", description: "Classes, study, projects, exercise and clubs combined into one realistic daily schedule.", group: "Student Success", roles: ["student"], template: "calendar", icon: "calendar", phase: "Phase 3" },
+  { slug: "daily-plan", title: "Daily Routine", description: "Classes, study, projects, exercise and clubs combined into one realistic daily schedule.", group: "Student Success", roles: ["student"], template: "bespoke", icon: "calendar", phase: "Phase 3" },
   { slug: "academic-tracker", title: "Academic Tracker", description: "Semester progress, internal marks, attendance and subject-wise performance.", group: "Student Success", roles: ["student"], template: "dashboard", icon: "chart", phase: "MVP" },
   { slug: "skill-graph", title: "Skill Graph", description: "Every skill you are building — learned, in progress, weak, missing or job-ready.", group: "Student Success", roles: ["student"], template: "scorecard", icon: "graph", phase: "Phase 2" },
   { slug: "mission-planner", title: "Mission Planner", description: "Turn \"where do I want to be after graduation?\" into semester, monthly, weekly and daily plans.", group: "Student Success", roles: ["student"], template: "bespoke", icon: "target", phase: "Phase 2" },
@@ -281,8 +281,11 @@ export const SUPER_ADMIN_NAV = new Set([
 ]);
 export const SUPER_ADMIN_COLLEGE_NAV = new Set(["student-fees", "admissions", "staff", "departments", "course-management", "question-bank", "events", "college-website", "gallery", "knowledge-base", "certificate-authority", "hospital-dashboard", "nmc-compliance"]);
 
-/** Whether a module is listed in the role's menu (all roles but the Super Admin list every module they have). */
+export const STUDENT_HIDDEN_NAV = new Set(["wellness"]);
+
+/** Whether a module is listed in the role's menu (all roles but the Super Admin list every module they have, minus explicitly hidden student items). */
 export function inNav(role: Role, slug: string, allColleges: boolean): boolean {
+  if (role === "student") return !STUDENT_HIDDEN_NAV.has(slug);
   if (role !== "admin") return true;
   return SUPER_ADMIN_NAV.has(slug) || (!allColleges && SUPER_ADMIN_COLLEGE_NAV.has(slug));
 }
