@@ -1,13 +1,13 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Award, BookOpen, BriefcaseBusiness, ChartColumn, CircleAlert, Download, Gauge, GraduationCap, Plus, RefreshCw, Search, SlidersHorizontal, Users, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import {
   CreateInterventionInput,
   DepartmentSkillsData,
   type SkillGapItem,
-  type SkillIntervention,
   type SkillStudent,
   type Tone,
 } from "@/lib/api/schemas";
@@ -23,7 +23,7 @@ import {
   CardHeader,
   EmptyState,
   Progress,
-  Spinner,
+  toneClasses,
   inputClass,
   toneForScore,
 } from "@/components/ui/primitives";
@@ -32,7 +32,16 @@ import type { Role } from "@/lib/auth/roles";
 
 type TabKey = "gaps" | "students" | "benchmarks" | "interventions";
 
-export function DepartmentSkillsModule({ role }: { role: Role }) {
+const metricIcons = [Users, BriefcaseBusiness, CircleAlert, Award, Gauge];
+
+const tabs = [
+  { key: "gaps", label: "Skill gaps", icon: ChartColumn },
+  { key: "students", label: "Student skills", icon: GraduationCap },
+  { key: "benchmarks", label: "Benchmarks", icon: Gauge },
+  { key: "interventions", label: "Bridge courses", icon: BookOpen },
+] as const;
+
+export const DepartmentSkillsModule: React.FC<{ role: Role }> = () => {
   const qc = useQueryClient();
   const [activeTab, setActiveTab] = useState<TabKey>("gaps");
   const [selectedDept, setSelectedDept] = useState<string>("All Departments");
@@ -45,7 +54,7 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
   // Modals state
   const [showAddInterventionModal, setShowAddInterventionModal] = useState<boolean>(false);
   const [selectedStudent, setSelectedStudent] = useState<SkillStudent | null>(null);
-  const [quickActionSkill, setQuickActionSkill] = useState<SkillGapItem | null>(null);
+  const [, setQuickActionSkill] = useState<SkillGapItem | null>(null);
 
   // Form state for new bridge course
   const [newTitle, setNewTitle] = useState("");
@@ -198,7 +207,7 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="@container min-w-0 space-y-5">
       {/* Toast Notification */}
       {flashMessage && (
         <div className="flex items-center justify-between rounded-xl border border-teal/20 bg-teal-soft px-4 py-3 text-sm text-teal shadow-xs">
@@ -217,104 +226,36 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
         </div>
       )}
 
-      {/* Main Filter & Scope Bar */}
       <Card className="p-4 sm:p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Department Select */}
-            <div>
-              <label htmlFor="dept-select" className="block text-xs font-semibold uppercase tracking-wider text-ink-3">
-                Department
-              </label>
-              <select
-                id="dept-select"
-                className={cn(inputClass, "mt-1 text-sm font-medium")}
-                value={selectedDept}
-                onChange={(e) => setSelectedDept(e.target.value)}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal className="size-4 text-brand-2" />
+            <h2 className="text-base font-semibold text-ink">Filters</h2>
+            {(selectedDept !== "All Departments" || selectedBatch !== "All Batches" || selectedDomain !== "All Domains" || searchQuery) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedDept("All Departments");
+                  setSelectedBatch("All Batches");
+                  setSelectedDomain("All Domains");
+                  setSearchQuery("");
+                }}
+                className="text-xs font-semibold text-brand-2 hover:underline"
               >
-                {availableDepartments.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Batch Select */}
-            <div>
-              <label htmlFor="batch-select" className="block text-xs font-semibold uppercase tracking-wider text-ink-3">
-                Cohort / Batch
-              </label>
-              <select
-                id="batch-select"
-                className={cn(inputClass, "mt-1 text-sm font-medium")}
-                value={selectedBatch}
-                onChange={(e) => setSelectedBatch(e.target.value)}
-              >
-                {availableBatches.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Domain Select */}
-            <div>
-              <label htmlFor="domain-select" className="block text-xs font-semibold uppercase tracking-wider text-ink-3">
-                Domain / Stream
-              </label>
-              <select
-                id="domain-select"
-                className={cn(inputClass, "mt-1 text-sm font-medium")}
-                value={selectedDomain}
-                onChange={(e) => setSelectedDomain(e.target.value)}
-              >
-                {availableDomains.map((dm) => (
-                  <option key={dm} value={dm}>
-                    {dm}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Search Input */}
-            <div>
-              <label htmlFor="skill-search" className="block text-xs font-semibold uppercase tracking-wider text-ink-3">
-                Search
-              </label>
-              <div className="relative mt-1">
-                <input
-                  id="skill-search"
-                  type="text"
-                  placeholder="Search skill, role, student..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className={cn(inputClass, "pr-8 text-sm")}
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery("")}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-ink-3 hover:text-ink"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-            </div>
+                Reset filters
+              </button>
+            )}
           </div>
-
           {/* Action Buttons */}
-          <div className="flex flex-wrap items-center gap-2 self-start lg:self-end">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="secondary"
               onClick={handleRefresh}
               disabled={isRefreshing}
               title="Recalculate metrics from live assessment data"
-              className="text-xs"
+              className="!px-3 !text-xs @min-[40rem]:!text-sm"
             >
-              <Fi name="refresh" className={cn(isRefreshing && "animate-spin")} />
+              <RefreshCw className={cn("size-4", isRefreshing && "animate-spin")} />
               {isRefreshing ? "Calculating..." : "Sync Live Data"}
             </Button>
 
@@ -322,9 +263,9 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
               variant="secondary"
               onClick={handleExportCsv}
               title="Export complete skill gap matrix"
-              className="text-xs"
+              className="!px-3 !text-xs @min-[40rem]:!text-sm"
             >
-              <Fi name="download" /> Export CSV
+              <Download className="size-4" /> Export CSV
             </Button>
 
             <Button
@@ -339,123 +280,168 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
                 setNewDuration("4 Weeks");
                 setShowAddInterventionModal(true);
               }}
-              className="text-xs"
+              className="!px-3 !text-xs @min-[40rem]:!text-sm"
             >
-              <Fi name="wand" /> Schedule Bridge Course
+              <Plus className="size-4" /> Schedule Bridge Course
             </Button>
           </div>
         </div>
-
-        {/* Applied Filter Tags */}
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/60 pt-3 text-xs text-ink-3">
-          <span>Active filter scope:</span>
-          <span className="rounded-md bg-surface-2 px-2 py-0.5 font-medium text-ink">
-            {selectedDept}
-          </span>
-          <span className="rounded-md bg-surface-2 px-2 py-0.5 font-medium text-ink">
-            {selectedBatch}
-          </span>
-          <span className="rounded-md bg-surface-2 px-2 py-0.5 font-medium text-ink">
-            {selectedDomain}
-          </span>
-          {(selectedDept !== "All Departments" || selectedBatch !== "All Batches" || selectedDomain !== "All Domains" || searchQuery) && (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedDept("All Departments");
-                setSelectedBatch("All Batches");
-                setSelectedDomain("All Domains");
-                setSearchQuery("");
-              }}
-              className="font-medium text-brand hover:underline"
+        <div className="grid gap-3 @min-[30rem]:grid-cols-2 @min-[55rem]:grid-cols-[1.2fr_1fr_1fr_1.1fr]">
+          {/* Department Select */}
+          <div className="min-w-0">
+            <label htmlFor="dept-select" className="block text-xs font-semibold text-ink-2">
+              Department
+            </label>
+            <select
+              id="dept-select"
+              className={cn(inputClass, "mt-1.5 cursor-pointer truncate !pr-7")}
+              value={selectedDept}
+              onChange={(e) => setSelectedDept(e.target.value)}
             >
-              Reset to all
-            </button>
-          )}
+              {availableDepartments.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Batch Select */}
+          <div className="min-w-0">
+            <label htmlFor="batch-select" className="block text-xs font-semibold text-ink-2">
+              Batch
+            </label>
+            <select
+              id="batch-select"
+              className={cn(inputClass, "mt-1.5 cursor-pointer truncate !pr-7")}
+              value={selectedBatch}
+              onChange={(e) => setSelectedBatch(e.target.value)}
+            >
+              {availableBatches.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Domain Select */}
+          <div className="min-w-0">
+            <label htmlFor="domain-select" className="block text-xs font-semibold text-ink-2">
+              Domain
+            </label>
+            <select
+              id="domain-select"
+              className={cn(inputClass, "mt-1.5 cursor-pointer truncate !pr-7")}
+              value={selectedDomain}
+              onChange={(e) => setSelectedDomain(e.target.value)}
+            >
+              {availableDomains.map((dm) => (
+                <option key={dm} value={dm}>
+                  {dm}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Search Input */}
+          <div className="min-w-0">
+            <label htmlFor="skill-search" className="block text-xs font-semibold text-ink-2">
+              Search
+            </label>
+            <div className="relative mt-1.5">
+              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
+              <input
+                id="skill-search"
+                type="text"
+                placeholder="Skill, role or student"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className={cn(inputClass, "!pl-9 !pr-8")}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Clear search"
+                  className="absolute right-1 p-1.5 top-1/2 -translate-y-1/2 text-xs text-ink-3 hover:text-ink"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       </Card>
 
-      {/* Dynamic Key Performance Indicators (5 KPI Cards) */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-        {kpis.map((kpi) => {
-          const toneMap: Record<Tone, { badge: Tone; border: string }> = {
-            brand: { badge: "brand", border: "border-brand/20" },
-            teal: { badge: "teal", border: "border-teal/20" },
-            gold: { badge: "gold", border: "border-gold/20" },
-            rose: { badge: "rose", border: "border-rose/20" },
-            amber: { badge: "amber", border: "border-amber/20" },
-            sky: { badge: "sky", border: "border-sky/20" },
-            neutral: { badge: "neutral", border: "border-line" },
-          };
-          const style = toneMap[kpi.tone] || toneMap.brand;
-
+      <div className="grid grid-cols-2 gap-3 @min-[38rem]:grid-cols-3 @min-[56rem]:grid-cols-5">
+        {kpis.map((kpi, index) => {
+          const Icon = metricIcons[index] ?? ChartColumn;
+          const tone = toneClasses[kpi.tone] ?? toneClasses.brand;
           return (
-            <Card key={kpi.label} className={cn("p-4 transition-all hover:shadow-xs", style.border)}>
-              <div className="flex items-start justify-between gap-1">
-                <span className="text-xs font-medium text-ink-3">{kpi.label}</span>
-                {kpi.delta && (
-                  <Badge tone={style.badge} className="text-[10px] px-1.5 py-0.2">
-                    {kpi.delta}
-                  </Badge>
-                )}
+            <Card key={kpi.label} className="flex min-w-0 flex-col p-3 sm:p-4">
+              <div className="flex items-center gap-2.5">
+                <span className={cn("rounded-xl p-2", tone)}><Icon className="size-5" /></span>
+                <p className="text-xl font-bold tracking-tight text-ink tabular-nums @min-[64rem]:text-2xl">{kpi.value}</p>
               </div>
-              <p className="mt-2 text-2xl font-bold tracking-tight text-ink">{kpi.value}</p>
-              {kpi.hint && <p className="mt-1 line-clamp-1 text-[11px] text-ink-3">{kpi.hint}</p>}
+              <h3 className="mt-3 text-sm font-semibold text-ink">{kpi.label}</h3>
+              {kpi.delta && (
+                <span className={cn("mt-1.5 w-fit rounded-md px-2 py-1 text-xs font-medium [overflow-wrap:anywhere]", tone)}>
+                  {kpi.delta}
+                </span>
+              )}
+              {kpi.hint && <p className="mt-2 text-xs leading-relaxed text-ink-2">{kpi.hint}</p>}
             </Card>
           );
         })}
       </div>
 
-      {/* Navigation Tabs */}
-      <div className="flex overflow-x-auto border-b border-line">
-        {[
-          { key: "gaps", label: "Skill Gap & Industry Demand", icon: "chart" },
-          { key: "students", label: "Student Skill Inventory", icon: "users" },
-          { key: "benchmarks", label: "Recruiter Benchmarks & Trends", icon: "target" },
-          { key: "interventions", label: `Bridge Courses (${interventions.length})`, icon: "wand" },
-        ].map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key as TabKey)}
-              className={cn(
-                "flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors",
-                isActive
-                  ? "border-brand text-brand font-semibold"
-                  : "border-transparent text-ink-2 hover:border-line hover:text-ink"
-              )}
-            >
-              <Fi name={tab.icon} />
-              {tab.label}
-            </button>
-          );
-        })}
+      <div role="group" aria-label="Skill reports" className="grid grid-cols-2 gap-1 rounded-2xl border border-line bg-surface p-1.5 shadow-card @min-[43rem]:grid-cols-4">
+        {tabs.map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={activeTab === key}
+            onClick={() => setActiveTab(key)}
+            className={cn(
+              "flex items-center justify-center gap-2 rounded-xl px-2 py-3 text-xs font-semibold transition-colors @min-[43rem]:text-sm",
+              activeTab === key ? "bg-brand text-on-brand shadow-sm" : "text-ink-2 hover:bg-brand-soft hover:text-brand"
+            )}
+          >
+            <Icon className="size-4 shrink-0" />
+            {label}
+            {key === "interventions" && <span className="rounded-full bg-current/10 px-1.5 text-xs">{interventions.length}</span>}
+          </button>
+        ))}
       </div>
 
       {/* TAB 1: SKILL GAPS & INDUSTRY DEMAND */}
       {activeTab === "gaps" && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Visual Charts Grid */}
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-5 @min-[53rem]:grid-cols-[1.35fr_1fr]">
             <ChartCard spec={demandVsReadiness} />
-            <ChartCard spec={domainRadar} />
+            {/* A radar chart needs at least three categories to form a polygon. */}
+            <ChartCard
+              spec={domainRadar.type === "radar" && domainRadar.data.length < 3
+                ? { ...domainRadar, type: "bar" }
+                : domainRadar}
+            />
           </div>
 
           {/* AI Curricular Interventions Highlight Box */}
-          <div className="rounded-2xl border border-line bg-surface-2/60 p-5">
-            <div className="flex items-center justify-between">
+          <div className="rounded-2xl border border-brand/10 bg-linear-to-br from-brand-soft/70 to-surface p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Fi name="sparkles" className="text-lg text-brand" />
                 <h3 className="text-base font-semibold text-ink">
-                  AI Curricular Intervention Recommendations
+                  Recommended actions
                 </h3>
               </div>
-              <span className="text-xs text-ink-3">Live recommendations based on current deficit</span>
+              <span className="text-xs text-ink-3">Based on cohort performance</span>
             </div>
 
-            <div className="mt-4 grid gap-4 md:grid-cols-3">
+            <div className="mt-4 grid gap-4 @min-[48rem]:grid-cols-3">
               {insights.map((ins, i) => {
                 const toneBg: Record<string, string> = {
                   rose: "border-rose/25 bg-rose-soft/40 text-rose",
@@ -473,10 +459,10 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
                         </span>
                       </div>
                       <h4 className="mt-2 text-sm font-semibold text-ink">{ins.title}</h4>
-                      <p className="mt-1 text-xs text-ink-2 leading-relaxed">{ins.body}</p>
+                      <p className="mt-1 text-sm text-ink-2 leading-relaxed">{ins.body}</p>
                     </div>
                     <div className="mt-4 border-t border-line/60 pt-3">
-                      <p className="text-[11px] text-ink-3">{ins.evidence}</p>
+                      <p className="text-xs text-ink-2">{ins.evidence}</p>
                     </div>
                   </div>
                 );
@@ -485,27 +471,28 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
           </div>
 
           {/* Skill Intelligence Heatmap / Matrix Table */}
-          <Card>
+          <Card className="overflow-hidden">
             <CardHeader
+              className="flex-wrap gap-2"
               title="Skill Intelligence Matrix"
-              subtitle="Comparing hiring demand score against evaluated cohort readiness score"
+              subtitle="Compare syllabus targets with assessed skills across the selected cohort."
               action={
                 <span className="text-xs text-ink-3">
                   Showing {filteredSkillGaps.length} skills
                 </span>
               }
             />
-            <CardBody className="p-0">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-line bg-surface-2 text-xs uppercase tracking-wider text-ink-3">
+            <CardBody className="!p-0">
+              <div className="overflow-x-auto overscroll-x-contain">
+                <table className="w-full min-w-[50rem] text-left text-sm tabular-nums">
+                  <thead className="border-b border-line bg-brand-soft/55 text-xs font-semibold text-ink-2">
                     <tr>
-                      <th className="px-5 py-3.5">Course / Curricular Competency</th>
+                      <th className="px-5 py-3.5">Course or skill</th>
                       <th className="px-4 py-3.5">Syllabus Target</th>
                       <th className="px-4 py-3.5">Cohort Mastery</th>
-                      <th className="px-4 py-3.5">Deficit / Gap</th>
+                      <th className="px-4 py-3.5">Gap</th>
                       <th className="px-4 py-3.5">Status</th>
-                      <th className="px-4 py-3.5">Students Evaluated</th>
+                      <th className="px-4 py-3.5">Assessed</th>
                       <th className="px-5 py-3.5 text-right">Action</th>
                     </tr>
                   </thead>
@@ -532,7 +519,7 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
                         const u = urgencyBadge[skill.urgency];
 
                         return (
-                          <tr key={skill.id} className="transition-colors hover:bg-surface-2/40">
+                          <tr key={skill.id} className="transition-colors hover:bg-brand-soft/30">
                             <td className="px-5 py-4">
                               <p className="font-medium text-ink">{skill.skill}</p>
                               <div className="mt-1 flex items-center gap-2">
@@ -598,11 +585,12 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
 
       {/* TAB 2: STUDENT SKILL INVENTORY */}
       {activeTab === "students" && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           <ChartCard spec={batchProgression} />
 
-          <Card>
+          <Card className="overflow-hidden">
             <CardHeader
+              className="flex-wrap gap-2"
               title="Student Skill Mastery Roster"
               subtitle="Verified skill profiles, assessments completed and placement readiness status"
               action={
@@ -611,10 +599,10 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
                 </span>
               }
             />
-            <CardBody className="p-0">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-line bg-surface-2 text-xs uppercase tracking-wider text-ink-3">
+            <CardBody className="!p-0">
+              <div className="overflow-x-auto overscroll-x-contain">
+                <table className="w-full min-w-[50rem] text-left text-sm tabular-nums">
+                  <thead className="border-b border-line bg-brand-soft/55 text-xs font-semibold text-ink-2">
                     <tr>
                       <th className="px-5 py-3.5">Student Name</th>
                       <th className="px-4 py-3.5">Roll No</th>
@@ -637,7 +625,7 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
                       </tr>
                     ) : (
                       filteredStudents.map((st) => (
-                        <tr key={st.id} className="transition-colors hover:bg-surface-2/40">
+                        <tr key={st.id} className="transition-colors hover:bg-brand-soft/30">
                           <td className="px-5 py-4 font-medium text-ink">{st.name}</td>
                           <td className="px-4 py-4 font-mono text-xs text-ink-2">{st.rollNo}</td>
                           <td className="px-4 py-4 text-xs text-ink-2">{st.department}</td>
@@ -698,8 +686,8 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
 
       {/* TAB 3: RECRUITER BENCHMARKS & TECH TRENDS */}
       {activeTab === "benchmarks" && (
-        <div className="space-y-6">
-          <div className="grid gap-6 lg:grid-cols-2">
+        <div className="space-y-5">
+          <div className="grid gap-5 @min-[53rem]:grid-cols-2">
             <ChartCard spec={certDistribution} />
 
             <Card className="flex flex-col justify-between p-5">
@@ -761,15 +749,16 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
           </div>
 
           {/* Placement Gateways Table */}
-          <Card>
+          <Card className="overflow-hidden">
             <CardHeader
+              className="flex-wrap gap-2"
               title="Placement Gateway Thresholds & Cohort Compliance"
               subtitle="Official criteria enforced across students for campus recruitment readiness"
             />
-            <CardBody className="p-0">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-line bg-surface-2 text-xs uppercase tracking-wider text-ink-3">
+            <CardBody className="!p-0">
+              <div className="overflow-x-auto overscroll-x-contain">
+                <table className="w-full min-w-[50rem] text-left text-sm tabular-nums">
+                  <thead className="border-b border-line bg-brand-soft/55 text-xs font-semibold text-ink-2">
                     <tr>
                       <th className="px-5 py-3.5">Evaluation Gate / Dimension</th>
                       <th className="px-4 py-3.5">Target Requirement</th>
@@ -780,7 +769,7 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
                   </thead>
                   <tbody className="divide-y divide-line">
                     {topHiringPartners.map((partner) => (
-                      <tr key={partner.name} className="transition-colors hover:bg-surface-2/40">
+                      <tr key={partner.name} className="transition-colors hover:bg-brand-soft/30">
                         <td className="px-5 py-4 font-semibold text-ink">{partner.name}</td>
                         <td className="px-4 py-4 text-ink-2">{partner.hiringDomain}</td>
                         <td className="px-4 py-4">
@@ -803,10 +792,10 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
 
       {/* TAB 4: INTERVENTIONS & BRIDGE COURSES */}
       {activeTab === "interventions" && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between">
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-lg font-semibold text-ink">Active Skill Remediation &amp; Bridge Tracks</h3>
+              <h3 className="text-lg font-semibold text-ink">Bridge courses</h3>
               <p className="text-xs text-ink-3">
                 Faculty-led sprints, bootcamps and micro-credentials closing measured deficits
               </p>
@@ -861,7 +850,7 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
               </div>
             </Card>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 @min-[42rem]:grid-cols-2">
               {interventions.map((item) => (
                 <Card key={item.id} className="flex flex-col justify-between p-5">
                   <div>
@@ -919,20 +908,21 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
       {/* CREATE BRIDGE COURSE MODAL */}
       {showAddInterventionModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-xl animate-in fade-in zoom-in-95 duration-200">
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-line bg-surface p-4 sm:p-6 shadow-xl animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b border-line pb-4">
               <div>
-                <h3 className="text-lg font-bold text-ink">Schedule Curricular Bridge Course</h3>
+                <h3 className="text-lg font-bold text-ink">Schedule Bridge Course</h3>
                 <p className="text-xs text-ink-3">
-                  Deploy targeted remediation for identified cohort skill deficits
+                  Choose a skill, cohort and faculty mentor.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowAddInterventionModal(false)}
-                className="text-ink-3 hover:text-ink"
+                aria-label="Close dialog"
+                className="rounded-lg p-2 text-ink-3 hover:bg-surface-2 hover:text-ink"
               >
-                <Fi name="cross" />
+                <X className="size-4" />
               </button>
             </div>
 
@@ -960,10 +950,11 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
               className="mt-4 space-y-4"
             >
               <div>
-                <label className="block text-xs font-semibold text-ink">Intervention Title</label>
+                <label htmlFor="bridge-Title" className="block text-sm font-medium text-ink">Intervention Title</label>
                 <input
                   type="text"
                   placeholder="e.g. AWS Cloud Native Practitioner Sprint"
+                  id="bridge-Title"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                   className={cn(inputClass, "mt-1 w-full text-sm")}
@@ -972,10 +963,11 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-ink">Target Skill</label>
+                <label htmlFor="bridge-TargetSkill" className="block text-sm font-medium text-ink">Target Skill</label>
                 <input
                   type="text"
                   placeholder="e.g. Cloud Architecture (AWS / Azure / GCP)"
+                  id="bridge-TargetSkill"
                   value={newTargetSkill}
                   onChange={(e) => setNewTargetSkill(e.target.value)}
                   className={cn(inputClass, "mt-1 w-full text-sm")}
@@ -983,10 +975,11 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-ink">Department</label>
+                  <label htmlFor="bridge-Dept" className="block text-sm font-medium text-ink">Department</label>
                   <select
+                    id="bridge-Dept"
                     value={newDept}
                     onChange={(e) => setNewDept(e.target.value)}
                     className={cn(inputClass, "mt-1 w-full text-sm")}
@@ -1000,8 +993,9 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-ink">Target Cohort</label>
+                  <label htmlFor="bridge-Batch" className="block text-sm font-medium text-ink">Target Cohort</label>
                   <select
+                    id="bridge-Batch"
                     value={newBatch}
                     onChange={(e) => setNewBatch(e.target.value)}
                     className={cn(inputClass, "mt-1 w-full text-sm")}
@@ -1015,11 +1009,12 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-ink">Faculty Mentor / Lead</label>
+                  <label htmlFor="bridge-FacultyLead" className="block text-sm font-medium text-ink">Faculty Mentor / Lead</label>
                   {availableFaculty.length > 0 ? (
                     <select
+                      id="bridge-FacultyLead"
                       value={newFacultyLead}
                       onChange={(e) => setNewFacultyLead(e.target.value)}
                       className={cn(inputClass, "mt-1 w-full text-sm")}
@@ -1036,6 +1031,7 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
                     <input
                       type="text"
                       placeholder="Enter assigned faculty name"
+                      id="bridge-FacultyLead"
                       value={newFacultyLead}
                       onChange={(e) => setNewFacultyLead(e.target.value)}
                       className={cn(inputClass, "mt-1 w-full text-sm")}
@@ -1045,8 +1041,9 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-ink">Duration</label>
+                  <label htmlFor="bridge-Duration" className="block text-sm font-medium text-ink">Duration</label>
                   <select
+                    id="bridge-Duration"
                     value={newDuration}
                     onChange={(e) => setNewDuration(e.target.value)}
                     className={cn(inputClass, "mt-1 w-full text-sm")}
@@ -1059,7 +1056,7 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
                 </div>
               </div>
 
-              <div className="mt-6 flex justify-end gap-3 border-t border-line pt-4">
+              <div className="mt-6 flex flex-wrap justify-end gap-3 border-t border-line pt-4">
                 <Button
                   type="button"
                   variant="secondary"
@@ -1079,7 +1076,7 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
       {/* STUDENT PROFILE INSPECTION MODAL */}
       {selectedStudent && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-xl animate-in fade-in zoom-in-95 duration-200">
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-line bg-surface p-4 sm:p-6 shadow-xl animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b border-line pb-4">
               <div>
                 <h3 className="text-lg font-bold text-ink">{selectedStudent.name}</h3>
@@ -1090,16 +1087,17 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
               <button
                 type="button"
                 onClick={() => setSelectedStudent(null)}
-                className="text-ink-3 hover:text-ink"
+                aria-label="Close dialog"
+                className="rounded-lg p-2 text-ink-3 hover:bg-surface-2 hover:text-ink"
               >
-                <Fi name="cross" />
+                <X className="size-4" />
               </button>
             </div>
 
             <div className="mt-5 space-y-4">
-              <div className="flex items-center justify-between rounded-xl bg-surface-2 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand-soft/60 p-4">
                 <div>
-                  <span className="text-xs text-ink-3">Placement Readiness Total</span>
+                  <span className="text-xs text-ink-3">Placement readiness</span>
                   <p className="text-2xl font-bold text-ink">{selectedStudent.overallScore} / 100</p>
                 </div>
                 <Badge tone={selectedStudent.status === "Placement ready" ? "teal" : selectedStudent.status === "Almost ready" ? "amber" : "rose"}>
@@ -1157,4 +1155,4 @@ export function DepartmentSkillsModule({ role }: { role: Role }) {
       )}
     </div>
   );
-}
+};
