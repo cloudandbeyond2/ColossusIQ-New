@@ -2,11 +2,16 @@ import "server-only";
 import type { Stream } from "@/config/streams";
 import type { SessionPayload } from "@/lib/auth/session";
 import type { ScorecardData, DashboardData, CalendarData, GalleryData, ListData, WorkflowData } from "@/lib/api/schemas";
-import { dataBackend } from "@/lib/data";
-import { db, isUuid } from "@/lib/data/postgres/db";
+import { StoredInterview } from "@/lib/api/interview-schemas";
+import { dataBackend, getStore } from "@/lib/data";
+import { db, isUuid, requestUser } from "@/lib/data/postgres/db";
 import { collegeStream } from "./records";
 import { personName, seeded, hashString } from "./fixtures";
 import { alumniStore } from "./alumni-store";
+import { getCommunicationOverview } from "./communication";
+import { prepAttemptStore } from "./prep-attempt-store";
+import { listProjects } from "./projects";
+import { studentStateStore } from "./student-state-store";
 
 export interface EnrolledSubject {
   code: string;
@@ -1243,44 +1248,338 @@ export async function generateDynamicPassport(
   };
 }
 
+interface CareerProjectSummary {
+  title: string;
+  progress: number;
+  repoUrl: string;
+  demoUrl: string;
+  reviewAvg: number;
+}
+
+const CAREER_TARGETS = {
+  technical: 85,
+  projects: 80,
+  aptitude: 75,
+  communication: 75,
+  interview: 75,
+} as const;
+
+function parseReviewAvg(raw: unknown): number {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return 0;
+  const r = raw as Record<string, unknown>;
+  const keys = ["architecture", "documentation", "codeQuality", "testing", "innovation"] as const;
+  const nums = keys.map((k) => Number(r[k])).filter((n) => Number.isFinite(n) && n > 0);
+  if (nums.length === 0) return 0;
+  return Math.round(nums.reduce((a, b) => a + b, 0) / nums.length);
+}
+
+async function loadCareerProjects(
+  fullSession: SessionPayload,
+  profileName: string,
+): Promise<CareerProjectSummary[]> {
+  if (dataBackend() === "postgres") {
+    try {
+      const userId = requestUser() || (isUuid(fullSession.sub) ? fullSession.sub : null);
+      if (!userId) return [];
+      const rows = await db().project.findMany({
+        where: { userId, status: "Active" },
+        orderBy: { createdAt: "desc" },
+        select: { title: true, progress: true, review: true, repoUrl: true, demoUrl: true },
+      });
+      return rows.map((p) => ({
+        title: p.title,
+        progress: p.progress,
+        repoUrl: p.repoUrl || "",
+        demoUrl: p.demoUrl || "",
+        reviewAvg: parseReviewAvg(p.review),
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  try {
+    const all = await listProjects(fullSession);
+    const mine = all.filter(
+      (p) =>
+        p.status !== "Archived" &&
+        p.team.some((member) => member.trim().toLowerCase() === profileName.trim().toLowerCase()),
+    );
+    return mine.map((p) => ({
+      title: p.title,
+      progress: p.progress,
+      repoUrl: p.repoUrl || "",
+      demoUrl: p.demoUrl || "",
+      reviewAvg: parseReviewAvg(p.review),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function computeTechnicalScore(
+  profile: StudentAcademicProfile,
+  quizAverage: number,
+  certificates: number,
+): number {
+  const scoredSubjects = profile.enrolledSubjects.filter(
+    (s) => s.ia1Marks > 0 || s.ia2Marks > 0 || s.units.some((u) => u.mastery > 0),
+  );
+  const avgSubjectScore =
+    scoredSubjects.length > 0
+      ? Math.round(
+          scoredSubjects.reduce((sum, s) => {
+            const marksAvg = (s.ia1Marks + s.ia2Marks) / 2;
+            const unitAvg = s.units.length
+              ? s.units.reduce((uSum, u) => uSum + u.mastery, 0) / s.units.length
+              : 0;
+            return sum + (marksAvg > 0 ? marksAvg : unitAvg);
+          }, 0) / scoredSubjects.length,
+        )
+      : 0;
+
+  let base =
+    quizAverage > 0 && avgSubjectScore > 0
+      ? Math.round(quizAverage * 0.6 + avgSubjectScore * 0.4)
+      : quizAverage || avgSubjectScore;
+
+  if (base === 0 && profile.cgpa > 0) {
+    base = Math.min(100, Math.round(profile.cgpa * 10));
+  }
+  if (base === 0 && certificates === 0) return 0;
+  return Math.min(100, base + Math.min(12, certificates * 4));
+}
+
+function computeProjectsScore(projects: CareerProjectSummary[]): number {
+  if (projects.length === 0) return 0;
+  const total = projects.reduce((sum, p) => {
+    const deployBonus = (p.repoUrl.trim() ? 5 : 0) + (p.demoUrl.trim() ? 5 : 0);
+    const core =
+      p.reviewAvg > 0
+        ? Math.round(p.progress * 0.5 + p.reviewAvg * 0.5)
+        : Math.round(p.progress * 0.85);
+    return sum + Math.min(100, core + deployBonus);
+  }, 0);
+  return Math.round(total / projects.length);
+}
+
+/** Builds live Career Planner & Twin scorecard from quizzes, projects, aptitude drills, communication, and mock interviews. */
 export async function generateDynamicCareer(
   session: SessionPayload | { sub: string; name?: string; college: string }
 ): Promise<ScorecardData> {
   const profile = await getStudentAcademicProfile(session);
-  const isNew = profile.cgpa === 0 && profile.streakDays === 0;
+  const fullSession: SessionPayload =
+    "role" in session
+      ? session
+      : {
+          sub: session.sub,
+          name: session.name ?? profile.name,
+          tenant: "tntu",
+          college: session.college,
+          role: "student",
+          mfa: true,
+          exp: 9e9,
+        };
+
+  const isPg = dataBackend() === "postgres";
+
+  // Run sequentially to preserve single-transaction safety in PostgreSQL mode.
+  let quizAverage = 0;
+  let certificates = 0;
+  let readinessAptitude = 0;
+  let readinessInterview = 0;
+  try {
+    const r = await getStore().readiness.forStudent(fullSession);
+    quizAverage = r.quizAverage;
+    certificates = r.certificates;
+    if (isPg) {
+      readinessAptitude = r.aptitude;
+      readinessInterview = r.interview;
+    }
+  } catch {
+    // Fallback to zeroed readiness when outside a user context
+  }
+
+  const projects = await loadCareerProjects(fullSession, profile.name);
+
+  let prepAvg = 0;
+  try {
+    const prepRows = await prepAttemptStore().mine(fullSession);
+    if (prepRows.length > 0) {
+      prepAvg = Math.round(prepRows.reduce((sum, a) => sum + a.percent, 0) / prepRows.length);
+    }
+  } catch {
+    prepAvg = 0;
+  }
+
+  let commScore = 0;
+  try {
+    const comm = await getCommunicationOverview(fullSession);
+    commScore = comm.overall;
+  } catch {
+    commScore = 0;
+  }
+
+  let ivScore = 0;
+  let practicedRole = "";
+  try {
+    const rawIv = await studentStateStore().get(fullSession.sub, "interview");
+    const parsedIv = StoredInterview.safeParse(rawIv);
+    if (parsedIv.success) {
+      const completed = parsedIv.data.history.filter((h) => h.scorecard !== null);
+      const counted = completed.filter((h) => h.scorecard?.countsForReadiness);
+      const pool = counted.length > 0 ? counted : completed;
+      if (pool.length > 0) {
+        ivScore = Math.round(pool.reduce((sum, h) => sum + (h.scorecard?.overall ?? 0), 0) / pool.length);
+        practicedRole = pool.find((h) => h.role.trim().length > 0)?.role.trim() ?? "";
+      }
+    }
+  } catch {
+    ivScore = 0;
+  }
+  if (ivScore === 0 && readinessInterview > 0) {
+    ivScore = readinessInterview;
+  }
+
+  const techScore = computeTechnicalScore(profile, quizAverage, certificates);
+  const projectsScore = computeProjectsScore(projects);
+  const aptitudeScore =
+    readinessAptitude > 0 && prepAvg > 0
+      ? Math.round((readinessAptitude + prepAvg) / 2)
+      : readinessAptitude || prepAvg;
+
+  const dimensions = [
+    { name: "Technical Core Skills", score: techScore, target: CAREER_TARGETS.technical },
+    { name: "Hands-on Projects", score: projectsScore, target: CAREER_TARGETS.projects },
+    { name: "Aptitude & Problem Solving", score: aptitudeScore, target: CAREER_TARGETS.aptitude },
+    { name: "Communication & Soft Skills", score: commScore, target: CAREER_TARGETS.communication },
+    { name: "Mock Interview Readiness", score: ivScore, target: CAREER_TARGETS.interview },
+  ];
+
+  const overall = Math.round(dimensions.reduce((sum, d) => sum + d.score, 0) / dimensions.length);
+  const hasAnyActivity = dimensions.some((d) => d.score > 0) || profile.cgpa > 0 || certificates > 0 || projects.length > 0;
+
+  const hasRepo = projects.some((p) => p.repoUrl.trim().length > 0);
+  const hasDemo = projects.some((p) => p.demoUrl.trim().length > 0);
+
+  const strengths: string[] = [];
+  const gaps: string[] = [];
+  const plan: string[] = [];
+
+  if (!hasAnyActivity) {
+    strengths.push(`Enrolled in ${profile.degree} (${profile.department})`);
+    strengths.push("Career Twin initialized and ready to track quizzes, projects, aptitude, communication, and mock interviews");
+    gaps.push("No quizzes, projects, aptitude drills, communication practice, or mock interviews recorded yet");
+    plan.push("Take a department quiz in My Quizzes to benchmark Technical Core Skills");
+    plan.push("Create or update a project in Project Hub with a repository and demo link");
+    plan.push("Complete a session in AI Mock Interview or Communication Lab");
+  } else {
+    for (const d of dimensions) {
+      if (d.score >= d.target && strengths.length < 3) {
+        strengths.push(`${d.name} meets target (${d.score}% vs ${d.target}%)`);
+      }
+    }
+
+    const bestDim = [...dimensions].sort((a, b) => b.score - a.score)[0];
+    if (bestDim && bestDim.score > 0 && bestDim.score < bestDim.target && strengths.length < 3) {
+      strengths.push(`Strongest area so far: ${bestDim.name} (${bestDim.score}% / target ${bestDim.target}%)`);
+    }
+
+    const bestSubject = [...profile.enrolledSubjects]
+      .filter((s) => s.ia1Marks > 0 || s.ia2Marks > 0)
+      .sort((a, b) => b.ia1Marks + b.ia2Marks - (a.ia1Marks + a.ia2Marks))[0];
+    if (bestSubject && strengths.length < 3) {
+      const avg = Math.round((bestSubject.ia1Marks + bestSubject.ia2Marks) / 2);
+      if (avg >= 70) {
+        strengths.push(`Strong core foundations in ${bestSubject.title} (${avg}%)`);
+      }
+    }
+
+    if (certificates > 0 && strengths.length < 3) {
+      strengths.push(`${certificates} verified certificate${certificates > 1 ? "s" : ""} earned`);
+    }
+    if (profile.cgpa >= 7 && strengths.length < 3) {
+      strengths.push(`Strong academic standing with CGPA ${profile.cgpa.toFixed(2)}`);
+    }
+    if (projects.length > 0 && (hasRepo || hasDemo) && strengths.length < 3) {
+      strengths.push(`Portfolio project "${projects[0]!.title}" includes ${hasDemo ? "live demo" : "repository"} link`);
+    }
+    if (strengths.length === 0) {
+      strengths.push(`Active profile in ${profile.degree} (${profile.department})`);
+    }
+
+    const deficits = dimensions
+      .filter((d) => d.score < d.target)
+      .sort((a, b) => b.target - b.score - (a.target - a.score));
+
+    for (const d of deficits) {
+      if (gaps.length >= 3) break;
+      gaps.push(
+        d.score === 0
+          ? `No ${d.name.toLowerCase()} activity recorded yet (target ${d.target}%)`
+          : `${d.name} is below target (${d.score}% vs ${d.target}%)`,
+      );
+    }
+
+    if (projects.length > 0 && !hasDemo && gaps.length < 3) {
+      gaps.push(`"${projects[0]!.title}" lacks a live demo URL in Project Hub`);
+    } else if (projects.length > 0 && !hasRepo && gaps.length < 3) {
+      gaps.push(`"${projects[0]!.title}" lacks a public repository link in Project Hub`);
+    }
+    if (profile.cgpa > 0 && profile.cgpa < 6 && gaps.length < 3) {
+      gaps.push(`Academic CGPA (${profile.cgpa.toFixed(2)}) is below the 6.0 placement threshold`);
+    }
+    if (gaps.length === 0) {
+      gaps.push("All 5 career dimensions meet or exceed target benchmarks");
+    }
+
+    for (const d of deficits) {
+      if (plan.length >= 3) break;
+      switch (d.name) {
+        case "Mock Interview Readiness":
+          plan.push(`Complete technical mock interviews in AI Mock Interview (${ivScore}% -> ${CAREER_TARGETS.interview}%)`);
+          break;
+        case "Hands-on Projects":
+          if (projects.length === 0) {
+            plan.push("Start a project in Project Hub with architecture notes and a GitHub repository");
+          } else if (!hasDemo || !hasRepo) {
+            plan.push(`Add repository and live demo links to "${projects[0]!.title}" in Project Hub`);
+          } else {
+            plan.push(`Advance "${projects[0]!.title}" milestones and complete faculty review in Project Hub`);
+          }
+          break;
+        case "Aptitude & Problem Solving":
+          plan.push(`Practice daily aptitude drills in Competitive Exam Prep Hub (${aptitudeScore}% -> ${CAREER_TARGETS.aptitude}%)`);
+          break;
+        case "Communication & Soft Skills":
+          plan.push(`Complete a presentation or STAR drill in Communication Lab (${commScore}% -> ${CAREER_TARGETS.communication}%)`);
+          break;
+        case "Technical Core Skills":
+          plan.push(`Attempt department quizzes in My Quizzes and earn certificates (${techScore}% -> ${CAREER_TARGETS.technical}%)`);
+          break;
+      }
+    }
+
+    if (projects.length > 0 && (!hasDemo || !hasRepo) && plan.length < 3 && !plan.some((p) => p.includes("Project Hub"))) {
+      plan.push(`Add repository and live demo links to "${projects[0]!.title}" in Project Hub`);
+    }
+    if (plan.length === 0) {
+      plan.push("Explore matched openings in Opportunity Marketplace");
+      plan.push("Tailor role-specific resumes in Resume Builder");
+      plan.push("Maintain readiness with periodic AI Mock Interview sessions");
+    }
+  }
+
+  const benchmarkLabel = practicedRole ? `${practicedRole} Benchmark (${profile.degree})` : `Industry Role Benchmark (${profile.degree})`;
 
   return {
     template: "scorecard",
-    headline: `${profile.name} vs. Industry Role Benchmark (${profile.degree})`,
-    overall: isNew ? 0 : 66,
-    dimensions: [
-      { name: "Technical Core Skills", score: isNew ? 0 : 74, target: 85 },
-      { name: "Hands-on Projects", score: isNew ? 0 : 68, target: 80 },
-      { name: "Aptitude & Problem Solving", score: isNew ? 0 : 70, target: 75 },
-      { name: "Communication & Soft Skills", score: isNew ? 0 : 62, target: 75 },
-      { name: "Mock Interview Readiness", score: isNew ? 0 : 58, target: 75 },
-    ],
-    strengths: isNew
-      ? [
-        `Enrolled in accredited program (${profile.degree})`,
-        "Curriculum aligned to industry standard role competencies",
-      ]
-      : [
-        `Strong core foundations in ${profile.enrolledSubjects[0]?.shortName || "major subjects"}`,
-        `Good academic standing with CGPA ${profile.cgpa}`,
-        "Active participation in campus innovation and projects",
-      ],
-    gaps: isNew
-      ? ["Complete first semester milestones and technical certifications to unlock role benchmark score"]
-      : [
-        "Technical mock interview score is below target (58% vs 75%)",
-        "Portfolio lacks deployment to public cloud / live demonstration",
-      ],
-    plan: [
-      "Take 2 mock technical interviews weekly on AI Mock Interview",
-      "Deploy capstone project on GitHub with live architecture diagram",
-      "Complete 30-minute daily aptitude practice questions",
-    ],
+    headline: `${profile.name} vs. ${benchmarkLabel}`,
+    overall,
+    dimensions,
+    strengths: strengths.slice(0, 3),
+    gaps: gaps.slice(0, 3),
+    plan: plan.slice(0, 3),
   };
 }
 

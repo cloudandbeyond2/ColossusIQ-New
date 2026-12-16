@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink, Info, Search, Star } from "lucide-react";
+import { ExternalLink, Search, Star } from "lucide-react";
 import { useMemo, useState } from "react";
 import { LoadError } from "@/components/ui/load-error";
 import { Badge, Button, Card, EmptyState, inputClass, Skeleton, Spinner } from "@/components/ui/primitives";
@@ -9,7 +9,7 @@ import { ApiError, apiFetch } from "@/lib/api/client";
 import { Catalogue, ExamDetail, MAX_TARGETS, type ExamGroup } from "@/lib/api/exam-prep-schemas";
 import { cn } from "@/lib/utils";
 import { useOverview, useSaveTargets } from "./plan-tab";
-import { EligibilityBadge, PREP_KEY, type TabProps } from "./shared";
+import { EligibilityBadge, PagerBar, PREP_KEY, type TabProps, usePagedList } from "./shared";
 
 export function CatalogueTab({ start, study, go, openExam }: TabProps & { openExam: string | null }) {
   const q = useQuery({ queryKey: [...PREP_KEY, "catalogue"], queryFn: () => apiFetch("/api/v1/exam-prep/catalogue", Catalogue) });
@@ -26,6 +26,7 @@ export function CatalogueTab({ start, study, go, openExam }: TabProps & { openEx
       (e) => (group === "all" || (group === "eligible" ? e.eligibility === "eligible" || e.eligibility === "eligible-final-year" : e.group === group)) && (!t || `${e.name} ${e.fullName} ${e.conductedBy}`.toLowerCase().includes(t))
     );
   }, [q.data, group, text]);
+  const pager = usePagedList(shown, 6);
 
   if (q.isPending) return <Skeleton className="h-96" />;
   if (q.isError) return <LoadError error={q.error} onRetry={() => void q.refetch()} />;
@@ -43,21 +44,32 @@ export function CatalogueTab({ start, study, go, openExam }: TabProps & { openEx
 
   return (
     <div className="space-y-4">
-      <Card className="flex items-start gap-3 p-4 text-sm text-ink-2">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
-        <p>{q.data.disclaimer}</p>
-      </Card>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Exam groups">
+      <div className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative flex-1 sm:max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
+            <input aria-label="Search exams" className={cn(inputClass, "pl-9")} placeholder="Search exams or bodies…" value={text} onChange={(e) => setText(e.target.value)} />
+          </div>
+          <span className="text-xs font-medium text-ink-3">
+            Showing {shown.length} of {q.data.exams.length} exams
+          </span>
+        </div>
+        <div className="flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:pb-0" role="tablist" aria-label="Exam groups">
           {([["all", "All exams"], ["eligible", "I can apply"], ...q.data.groups.map((g) => [g.id, g.label])] as Array<[string, string]>).map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={group === id} onClick={() => setGroup(id as typeof group)} className={cn("rounded-full px-3 py-1 text-xs font-medium", group === id ? "bg-brand text-white" : "bg-surface-2 text-ink-2 hover:bg-line")}>
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={group === id}
+              onClick={() => setGroup(id as typeof group)}
+              className={cn(
+                "shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
+                group === id ? "bg-brand text-white shadow-xs" : "bg-surface-2 text-ink-2 hover:bg-line",
+              )}
+            >
               {label}
             </button>
           ))}
-        </div>
-        <div className="relative min-w-[200px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
-          <input aria-label="Search exams" className={cn(inputClass, "pl-9")} placeholder="Search exams…" value={text} onChange={(e) => setText(e.target.value)} />
         </div>
       </div>
       {error ? (
@@ -67,7 +79,7 @@ export function CatalogueTab({ start, study, go, openExam }: TabProps & { openEx
       ) : null}
       {!shown.length ? <EmptyState title="No exams match" body="Try another group or search word." /> : null}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {shown.map((e) => (
+        {pager.visible.map((e) => (
           <Card key={e.id} className={cn("flex flex-col p-5", e.isTarget && "ring-2 ring-brand")}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -93,6 +105,7 @@ export function CatalogueTab({ start, study, go, openExam }: TabProps & { openEx
           </Card>
         ))}
       </div>
+      <PagerBar {...pager} itemLabel="exams" />
     </div>
   );
 }
@@ -108,7 +121,7 @@ function ExamDetails({ id, start, study, go }: { id: string; start: TabProps["st
   if (q.isError) return <p className="mt-4 text-sm text-rose">Could not load the exam details.</p>;
   const d = q.data;
   return (
-    <div className="mt-4 space-y-3 border-t border-line pt-4 text-sm">
+    <div className="mt-4 space-y-3 rounded-xl border border-line/80 bg-surface-2/40 p-3.5 text-sm">
       <p className="text-ink-2">
         <span className="font-medium text-ink">{d.fullName}</span> · {d.conductedBy}
       </p>
