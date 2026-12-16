@@ -17,30 +17,8 @@ import { DashboardData } from "@/lib/api/schemas";
 import type { Role } from "@/lib/auth/roles";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { LoadError } from "@/components/ui/load-error";
-import { Badge, Button, Card, Progress } from "@/components/ui/primitives";
+import { Button, Card, Progress, toneClasses } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
-
-function toneText(tone?: string) {
-  switch (tone) {
-    case "teal":    return "text-teal-600 dark:text-teal-400";
-    case "gold":    return "text-amber-500 dark:text-amber-400";
-    case "sky":     return "text-sky-600 dark:text-sky-400";
-    case "rose":    return "text-rose-600 dark:text-rose-400";
-    case "amber":   return "text-amber-600 dark:text-amber-400";
-    case "neutral": return "text-ink-3";
-    default:        return "text-brand-600 dark:text-brand-400";
-  }
-}
-
-function toneBg(tone?: string) {
-  switch (tone) {
-    case "teal":  return "bg-teal-50 dark:bg-teal-900/20 border-teal-200 dark:border-teal-800";
-    case "gold":  return "bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800";
-    case "sky":   return "bg-sky-50 dark:bg-sky-900/20 border-sky-200 dark:border-sky-800";
-    case "amber": return "bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800";
-    default:      return "bg-brand-50 dark:bg-brand-900/20 border-brand-200 dark:border-brand-800";
-  }
-}
 
 function kpiIcon(label: string) {
   const l = label.toLowerCase();
@@ -50,29 +28,27 @@ function kpiIcon(label: string) {
   return <Users className="w-5 h-5" />;
 }
 
-function MiniBar({ data, seriesKey, color }: {
+function MiniBar({ data, seriesKey }: {
   data: Record<string, string | number>[];
   seriesKey: string;
-  color: string;
 }) {
   const values = data.map((d) => Number(d[seriesKey]) || 0);
   const max = values.reduce((a, b) => (b > a ? b : a), 1);
   return (
-    <div className="flex items-end gap-1 h-16">
+    <div className="flex items-start gap-1 sm:gap-3">
       {data.map((d, i) => {
         const val = values[i] ?? 0;
         const h = Math.round((val / max) * 100);
         const name = String(d.name ?? "");
         return (
-          <div key={i} className="flex flex-col items-center gap-0.5 flex-1 min-w-0">
-            <div
-              className="w-full rounded-t transition-all duration-500"
-              style={{ height: `${h}%`, backgroundColor: color, minHeight: val > 0 ? 4 : 0 }}
-              title={`${name}: ${val}`}
-            />
-            <span className="text-[9px] text-ink-3 truncate w-full text-center leading-tight">
-              {name.split(" ")[0]}
-            </span>
+          <div key={i} className="flex flex-col items-center gap-2 flex-1 min-w-0 text-center text-xs">
+            <div className="flex h-36 w-full flex-col items-center justify-end gap-1 border-b border-line" title={`${name}: ${val}`}>
+              <span className="font-semibold text-ink tabular-nums">{val.toLocaleString()}</span>
+              <div className="flex w-2/3 max-w-12 items-end" style={{ height: `${h * 0.8}%` }}>
+                <div className="w-full rounded-t-md bg-teal" style={{ height: "100%", minHeight: val > 0 ? 4 : 0 }} />
+              </div>
+            </div>
+            <span className="text-ink-2">{name}</span>
           </div>
         );
       })}
@@ -88,27 +64,29 @@ function FunnelRow({ stage, count, max, prev, active, onClick }: {
   return (
     <button
       className={cn(
-        "w-full text-left p-2 rounded-lg transition-colors",
+        "w-full cursor-pointer text-left p-2 rounded-lg transition-colors focus-visible:outline-brand",
         active
-          ? "bg-brand-50 dark:bg-brand-900/20 ring-1 ring-brand-300 dark:ring-brand-700"
+          ? "bg-brand-soft ring-1 ring-brand/30"
           : "hover:bg-surface-2",
       )}
+      aria-expanded={active}
       onClick={onClick}
     >
-      <div className="flex items-center justify-between mb-1 text-sm">
-        <span className="font-medium text-ink">{stage}</span>
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-1 mb-2 text-sm">
+        <span className="flex items-center gap-1 font-medium text-ink">
+          <ChevronRight className={cn("size-4 shrink-0 text-ink-3 transition-transform", active && "rotate-90")} />
+          {stage}</span>
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           {drop !== null && drop > 0 && (
-            <span className="text-xs text-rose-500 font-medium">-{drop}% drop</span>
+            <span className="rounded-md bg-rose-soft px-1.5 py-0.5 text-xs text-rose font-medium">{drop}% drop</span>
           )}
-          <span className="text-ink-2 tabular-nums w-14 text-right">{count.toLocaleString()}</span>
-          <span className="text-xs text-ink-3 w-10 text-right">{pct}%</span>
+          <span className="font-semibold text-ink tabular-nums min-w-5 text-right">{count.toLocaleString()}</span>
+          <span className="text-xs text-ink-2 tabular-nums w-9 text-right">{pct}%</span>
         </div>
       </div>
-      <Progress value={pct} className="h-2" />
+      <Progress value={pct} label={stage} className="h-2" />
       {active && (
-        <div className="mt-2 pt-2 border-t border-line text-xs text-ink-3 flex items-center gap-1">
-          <ChevronRight className="w-3 h-3 shrink-0" />
+        <div className="mt-2 pt-2 border-t border-line text-sm text-ink-2">
           <span>
             <strong className="text-ink">{count.toLocaleString()}</strong> applicants reached{" "}
             <strong className="text-ink">{stage}</strong>
@@ -122,10 +100,10 @@ function FunnelRow({ stage, count, max, prev, active, onClick }: {
   );
 }
 
-const DONUT_COLORS = ["#6366f1","#22d3ee","#f59e0b","#10b981","#f43f5e","#8b5cf6","#fb923c"];
+const DONUT_COLORS = ["var(--brand)","var(--teal)","#f59e0b","#10b981","#f43f5e","#8b5cf6","#fb923c"];
 
 function DonutMini({ data }: { data: { name: string; value: number }[] }) {
-  const total = data.reduce((s, d) => s + d.value, 0) || 1;
+  const total = data.reduce((s, d) => s + d.value, 0);
   const r = 36; const cx = 44; const cy = 44;
   const circumference = 2 * Math.PI * r;
   const slices = data.reduce<{
@@ -133,7 +111,7 @@ function DonutMini({ data }: { data: { name: string; value: number }[] }) {
     items: Array<{ name: string; value: number; pct: number; offset: number; dash: number; color: string }>;
   }>(
     (acc, d, i) => {
-      const pct = d.value / total;
+      const pct = total ? d.value / total : 0;
       const offset = -circumference * acc.cum;
       acc.items.push({ ...d, pct, offset, dash: circumference * pct, color: DONUT_COLORS[i % DONUT_COLORS.length] ?? "#6366f1" });
       return { cum: acc.cum + pct, items: acc.items };
@@ -141,24 +119,29 @@ function DonutMini({ data }: { data: { name: string; value: number }[] }) {
     { cum: 0, items: [] },
   ).items;
   return (
-    <div className="flex items-center gap-4">
-      <svg width={88} height={88} className="shrink-0">
-        <circle cx={cx} cy={cy} r={r} fill="none" stroke="currentColor" strokeWidth={14} className="text-ink-3/10" />
+    <div className="flex flex-wrap items-center justify-center gap-5">
+      <div className="relative size-32 shrink-0">
+        <svg viewBox="0 0 88 88" aria-hidden="true">
+          <circle cx={cx} cy={cy} r={r} fill="none" stroke="currentColor" strokeWidth={14} className="text-ink-3/10" />
+          {slices.map((s, i) => (
+            <circle key={i} cx={cx} cy={cy} r={r} fill="none" stroke={s.color} strokeWidth={14}
+              strokeDasharray={`${s.dash} ${circumference}`} strokeDashoffset={s.offset}
+              transform={`rotate(-90 ${cx} ${cy})`} className="transition-all duration-500" />
+          ))}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-xs text-ink-2">
+          <strong className="text-xl text-ink">{total.toLocaleString()}</strong>Total
+        </div>
+      </div>
+      <div className="flex flex-1 basis-36 flex-col gap-2 min-w-0">
         {slices.map((s, i) => (
-          <circle key={i} cx={cx} cy={cy} r={r} fill="none" stroke={s.color} strokeWidth={14}
-            strokeDasharray={`${s.dash} ${circumference}`} strokeDashoffset={s.offset}
-            transform={`rotate(-90 ${cx} ${cy})`} className="transition-all duration-500" />
-        ))}
-      </svg>
-      <div className="flex flex-col gap-1.5 min-w-0">
-        {slices.slice(0, 5).map((s, i) => (
-          <div key={i} className="flex items-center gap-2 text-xs min-w-0">
+          <div key={i} className="flex items-center gap-2 text-sm min-w-0">
             <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: s.color }} />
-            <span className="truncate text-ink">{s.name}</span>
-            <span className="ml-auto text-ink-3 tabular-nums shrink-0">{Math.round(s.pct * 100)}%</span>
+            <span className="break-all text-ink">{s.name}</span>
+            <span className="ml-auto text-ink tabular-nums">{s.value.toLocaleString()}</span>
+            <span className="w-10 text-right text-ink-2 tabular-nums shrink-0">{Math.round(s.pct * 100)}%</span>
           </div>
         ))}
-        {slices.length > 5 && <span className="text-xs text-ink-3">+{slices.length - 5} more</span>}
       </div>
     </div>
   );
@@ -167,7 +150,7 @@ function DonutMini({ data }: { data: { name: string; value: number }[] }) {
 export function AdmissionInsightsModule({ role: _role }: { role?: Role }) {
   const [activeStage, setActiveStage] = useState<string | null>(null);
 
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ["admission-insights"],
     queryFn: () => apiFetch("/api/v1/modules/admission-insights", DashboardData),
     staleTime: 60_000,
@@ -192,7 +175,7 @@ export function AdmissionInsightsModule({ role: _role }: { role?: Role }) {
 
   const funnelData = funnelChart?.data ?? [];
   const funnelSeriesKey = funnelChart?.series[0] ?? "Applicants";
-  const funnelMax = funnelData.reduce((a, d) => { const v = Number(d[funnelSeriesKey] ?? 0); return v > a ? v : a; }, 1);
+  const funnelMax = funnelData.reduce((a, d) => { const v = Number(d[funnelSeriesKey] ?? 0); return v > a ? v : a; }, 0);
 
   const categoryData = useMemo(
     () => (categoryChart?.data ?? []).map((d) => ({ name: String(d.name ?? ""), value: Number(d.value ?? 0) })),
@@ -209,108 +192,107 @@ export function AdmissionInsightsModule({ role: _role }: { role?: Role }) {
   const { kpis, insights } = data;
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-4 pb-8">
 
-      {/* KPI row */}
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold text-ink">Admission overview</h2>
+        <Button variant="ghost" size="sm" aria-busy={isFetching} onClick={() => refetch()}>
+          <RefreshCw className={cn("size-4", isFetching && "motion-safe:animate-spin")} />
+          Refresh data
+        </Button>
+      </div>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {kpis.map((kpi) => (
-          <Card key={kpi.label} className="p-4 flex flex-col gap-2">
-            <div className={cn("flex items-center gap-2", toneText(kpi.tone))}>
-              {kpiIcon(kpi.label)}
-              <span className="text-xs font-medium uppercase tracking-wide">{kpi.label}</span>
+          <Card key={kpi.label} className="p-3 sm:p-4">
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-sm font-medium text-ink-2">{kpi.label}</p>
+              <div className={cn("hidden shrink-0 rounded-xl p-2 sm:block", toneClasses[kpi.tone ?? "brand"])}>
+                {kpiIcon(kpi.label)}
+              </div>
             </div>
-            <p className="text-3xl font-bold text-ink tabular-nums">{kpi.value}</p>
+            <p className="my-1 text-2xl sm:text-3xl font-bold text-ink tabular-nums">{kpi.value}</p>
             {(kpi.delta || kpi.hint) && (
-              <p className="text-xs text-ink-3">{kpi.delta ?? kpi.hint}</p>
+              <p className="text-xs text-ink-2">{kpi.delta ?? kpi.hint}</p>
             )}
           </Card>
         ))}
       </div>
 
-      {/* Admission funnel */}
-      {funnelData.length > 0 && (
-        <Card className="p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="font-semibold text-ink">Admission Funnel</h3>
-              <p className="text-xs text-ink-3 mt-0.5">Click a stage to inspect drop-off</p>
+      <div className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">
+        {/* Admission funnel */}
+        {funnelData.length > 0 && (
+          <Card className="min-w-0 p-4 sm:p-5 only:col-span-full">
+            <div className="mb-3">
+              <h3 className="font-semibold text-ink">Admission funnel</h3>
+              <p className="mt-1 text-sm text-ink-2">Select a stage for details. Percentages are based on the largest stage ({funnelMax.toLocaleString()}).</p>
             </div>
-            <Badge tone="neutral">{funnelData.length} stages</Badge>
-          </div>
-          <div className="space-y-1">
-            {funnelData.map((row, i) => {
-              const count = Number(row[funnelSeriesKey] ?? 0);
-              const prevRow = i > 0 ? funnelData[i - 1] : undefined;
-              const prev = prevRow ? Number(prevRow[funnelSeriesKey] ?? 0) : undefined;
-              const stageName = String(row.name ?? "");
-              return (
-                <FunnelRow
-                  key={stageName}
-                  stage={stageName}
-                  count={count}
-                  max={funnelMax}
-                  prev={prev}
-                  active={activeStage === stageName}
-                  onClick={() => setActiveStage(activeStage === stageName ? null : stageName)}
-                />
-              );
-            })}
-          </div>
-        </Card>
-      )}
-
-      {/* Category mix + programme demand */}
-      <div className="grid md:grid-cols-2 gap-4">
-        {categoryData.length > 0 && (
-          <Card className="p-5">
-            <h3 className="font-semibold text-ink mb-1">{categoryChart?.title ?? "Category Mix"}</h3>
-            <p className="text-xs text-ink-3 mb-4">Applicant distribution by community</p>
-            <DonutMini data={categoryData} />
-          </Card>
-        )}
-        {programData.length > 0 && (
-          <Card className="p-5">
-            <h3 className="font-semibold text-ink mb-1">{programChart?.title ?? "Programme Demand"}</h3>
-            <p className="text-xs text-ink-3 mb-4">Applications by programme (top 8)</p>
-            <div className="space-y-2.5">
-              {programData.map((row) => {
-                const count = Number(row[programSeriesKey] ?? 0);
-                const name = String(row.name ?? "");
-                const pct = Math.round((count / programMax) * 100);
+            <div className="space-y-1">
+              {funnelData.map((row, i) => {
+                const count = Number(row[funnelSeriesKey] ?? 0);
+                const prevRow = i > 0 ? funnelData[i - 1] : undefined;
+                const prev = prevRow ? Number(prevRow[funnelSeriesKey] ?? 0) : undefined;
+                const stageName = String(row.name ?? "");
                 return (
-                  <div key={name}>
-                    <div className="flex items-center justify-between text-xs mb-0.5">
-                      <span className="text-ink truncate max-w-[65%]">{name}</span>
-                      <span className="text-ink-3 tabular-nums">{count}</span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-surface-2 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-brand-500 transition-all duration-500"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
+                  <FunnelRow
+                    key={stageName}
+                    stage={stageName}
+                    count={count}
+                    max={funnelMax}
+                    prev={prev}
+                    active={activeStage === stageName}
+                    onClick={() => setActiveStage(activeStage === stageName ? null : stageName)}
+                  />
                 );
               })}
             </div>
           </Card>
         )}
+        <div className="grid content-start gap-4 md:grid-cols-2 xl:grid-cols-1 empty:hidden only:col-span-full">
+          {categoryData.length > 0 && (
+            <Card className="min-w-0 p-4 sm:p-5 only:col-span-full">
+              <h3 className="font-semibold text-ink mb-1">{categoryChart?.title ?? "Category Mix"}</h3>
+              <p className="text-sm text-ink-2 mb-4">Applicant distribution by community</p>
+              <DonutMini data={categoryData} />
+            </Card>
+          )}
+          {programData.length > 0 && (
+            <Card className="min-w-0 p-4 sm:p-5 only:col-span-full">
+              <h3 className="font-semibold text-ink mb-1">{programChart?.title ?? "Programme Demand"}</h3>
+              <p className="text-sm text-ink-2 mb-4">{(programChart?.data.length ?? 0) > 8 ? "Top 8 by applications" : "Applications by programme"}</p>
+              <div className="space-y-2.5">
+                {programData.map((row, index) => {
+                  const count = Number(row[programSeriesKey] ?? 0);
+                  const name = String(row.name ?? "");
+                  const pct = Math.round((count / programMax) * 100);
+                  return (
+                    <div key={`${name}-${index}`}>
+                      <div className="flex items-center justify-between gap-3 text-sm mb-1">
+                        <span className="text-ink break-words">{name}</span>
+                        <span className="text-ink font-semibold tabular-nums">{count.toLocaleString()}</span>
+                      </div>
+                      <Progress value={pct} label={name} tone="teal" />
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          )}
+        </div>
       </div>
 
       {/* Weekly trend */}
       {weeklyChart && weeklyChart.data.length > 0 && (
-        <Card className="p-5">
+        <Card className="min-w-0 p-4 sm:p-5 only:col-span-full">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="font-semibold text-ink">{weeklyChart.title}</h3>
-              <p className="text-xs text-ink-3 mt-0.5">Last 6 weeks of application activity</p>
+              <p className="text-sm text-ink-2 mt-1">Applications received over {weeklyChart.data.length} weeks</p>
             </div>
             <TrendingUp className="w-4 h-4 text-ink-3" />
           </div>
           <MiniBar
             data={weeklyChart.data}
             seriesKey={weeklyChart.series[0] ?? "Applications"}
-            color="#6366f1"
           />
         </Card>
       )}
@@ -324,28 +306,16 @@ export function AdmissionInsightsModule({ role: _role }: { role?: Role }) {
           </div>
           <div className="grid md:grid-cols-2 gap-3">
             {insights.map((ins) => (
-              <Card key={ins.title} className={cn("p-4 border", toneBg(ins.tone))}>
-                <p className={cn("text-sm font-semibold mb-1", toneText(ins.tone))}>{ins.title}</p>
+              <Card key={ins.title} className="p-4">
+                <p className={cn("mb-2 w-fit rounded-md px-2 py-1 text-sm font-semibold", toneClasses[ins.tone ?? "neutral"])}>{ins.title}</p>
                 <p className="text-sm text-ink mb-2">{ins.body}</p>
-                <p className="text-xs text-ink-3 italic">Evidence: {ins.evidence}</p>
+                <p className="text-xs text-ink-2">Evidence: {ins.evidence}</p>
               </Card>
             ))}
           </div>
         </div>
       )}
 
-      {/* Refresh */}
-      <div className="flex justify-end">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-xs text-ink-3 gap-1.5"
-          onClick={() => refetch()}
-        >
-          <RefreshCw className="w-3 h-3" />
-          Refresh data
-        </Button>
-      </div>
     </div>
   );
 }
