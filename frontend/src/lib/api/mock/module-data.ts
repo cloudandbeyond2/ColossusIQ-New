@@ -31,6 +31,7 @@ import { sportsData } from "./sports-data";
 import { visibleCalendarItems } from "./academic-calendar";
 import { generateDynamicDailyPlan } from "./daily-plan";
 import { generateDynamicCommunication } from "./communication";
+import { buildGdModuleData } from "./gd";
 import { getStudentsList } from "./students-store";
 import { kbStore } from "./knowledge-store";
 import { aiGovernancePage, aiObservabilityPage, developerApiPage } from "./platform-pages";
@@ -1050,6 +1051,7 @@ const DATA: Record<string, (collegeScope: string, live: ScopeData) => ModuleData
   career: (scope, live) => generateDynamicCareer(live.session ?? { college: scope, sub: "demo-student" }),
   readiness: (scope, live) => generateDynamicReadiness(live.session ?? { college: scope, sub: "demo-student" }),
   communication: (scope, live) => generateDynamicCommunication(live.session ?? { college: scope, sub: "demo-student" }),
+  "group-discussion": (scope, live) => buildGdModuleData(scope, live.session),
   "project-review": async (scope, live) => {
     let projects: any[] = [];
     try {
@@ -1373,7 +1375,6 @@ const DATA: Record<string, (collegeScope: string, live: ScopeData) => ModuleData
 /* ── chat & generator configs ── */
 const CHAT: Record<string, Omit<ChatData, "template">> = {
   viva: { intro: "I'll act as your viva examiner for **Smart Campus AI**. I'll start with basics and follow up based on your answers.", suggestions: ["Start my project viva", "Ask me architecture questions", "Give me a tough follow-up on security"], context: ["Project: Smart Campus AI", "Stack: Python, FastAPI, React", "Mode: Technical viva"] },
-  "group-discussion": { intro: "Welcome to the GD room. Three AI participants — **Asha** (pro), **Vikram** (against) and **Neha** (moderator) — will join you.", suggestions: ["Topic: Should AI be allowed in exams?", "Topic: Work from home vs office", "Give me feedback on my last point"], context: ["Mode: Group discussion", "Participants: 3 AI + you", "Duration: 10 minutes"] },
   research: { intro: "I can help you frame research questions, find and compare literature, and plan your paper. I will flag when a claim needs a verified source.", suggestions: ["Research questions on IoT for agriculture", "Compare approaches to handwriting OCR", "Outline an IEEE conference paper"], context: ["Field: Computer Science", "Level: UG"] },
   "campus-assistant": {
     intro: "Ask me anything about Anna Institute of Technology. I answer from **institution-approved sources** with official citations.",

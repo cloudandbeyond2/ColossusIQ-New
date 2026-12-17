@@ -22,6 +22,7 @@ import { prefetchQuizAi } from "@/lib/api/mock/quiz-ai";
 import { prefetchVivaAi } from "@/lib/api/mock/viva";
 import { prefetchInterviewAi } from "@/lib/api/mock/interview";
 import { prefetchCommunicationAi } from "@/lib/api/mock/communication";
+import { prefetchGdAi } from "@/lib/api/mock/gd";
 import { prefetchMentorAi } from "@/lib/api/mock/mentor";
 import { prefetchStudyPlanAi } from "@/lib/api/mock/study-planner";
 import { prefetchLanguageAi } from "@/lib/api/mock/languages";
@@ -333,6 +334,9 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
   // The AI Mentor's answer is written before the transaction too.
   const mEarly = await prefetchMentorAi(method, segs, body, session);
   if (mEarly) return json(mEarly.body, mEarly.status);
+  // GD & Debate Simulator turns are written before the transaction too.
+  const gdEarly = await prefetchGdAi(method, segs, body, session);
+  if (gdEarly) return json(gdEarly.body, gdEarly.status);
   // The Study Planner's AI note is written before the transaction too.
   const pEarly = await prefetchStudyPlanAi(method, segs, body, session);
   if (pEarly) return json(pEarly.body, pEarly.status);
