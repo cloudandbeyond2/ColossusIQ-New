@@ -10,6 +10,7 @@ import { usePrefs } from "@/components/providers";
 import { tGroup, tModule } from "@/lib/i18n/dict";
 
 const compactHeaders: Record<string, { icon?: string; description?: string }> = {
+  "notifications-config": { icon: "bell", description: "Choose how and when to notify people on campus, send a test or review delivery history." },
   "student-fees": { icon: "credit-card", description: "Track app fee payments and review outstanding balances for the academic year." },
   "early-warning": {},
   "notice-board": { icon: "megaphone", description: "Campus announcements, deadlines and updates." },
