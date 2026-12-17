@@ -25,7 +25,7 @@ import {
   UserCheck,
   Users,
   X,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import { z } from "zod";
 import { apiFetch } from "@/lib/api/client";
 import { Project } from "@/lib/api/schemas";

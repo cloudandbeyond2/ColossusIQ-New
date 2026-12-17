@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Sparkles } from "lucide-react";
+import { Sparkles } from "@/components/ui/fi-icons";
 import { ChatPanel } from "@/components/ai/chat-panel";
 import { LoadError } from "@/components/ui/load-error";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Field, Progress, Skeleton, Spinner, inputClass } from "@/components/ui/primitives";

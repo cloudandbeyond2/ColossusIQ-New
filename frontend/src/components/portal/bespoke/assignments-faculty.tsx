@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Eye, Pencil, Plus, Search, Send, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, Pencil, Plus, Search, Send, Trash2, X } from "@/components/ui/fi-icons";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { apiFetch } from "@/lib/api/client";

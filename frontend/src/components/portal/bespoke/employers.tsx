@@ -19,7 +19,7 @@ import {
   TrendingUp,
   User,
   Users,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { LoadError } from "@/components/ui/load-error";

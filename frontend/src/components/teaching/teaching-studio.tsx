@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useMemo, type KeyboardEvent } from "react";
 import { z } from "zod";
-import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, RotateCcw } from "@/components/ui/fi-icons";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { ILLUSTRATIONS, SavedOutline, StaffSummary, TeachingPack, TeachingSources, type Illustration } from "@/lib/api/teaching-schemas";
 import { TopicIllustration } from "@/components/learning/illustration";

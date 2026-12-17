@@ -16,7 +16,7 @@ import {
   BookOpen,
   TrendingUp,
   Zap,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import { apiFetch } from "@/lib/api/client";
 import type { Role } from "@/lib/auth/roles";
 import {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Cpu, KeyRound, Star, Trash2, XCircle, Zap } from "lucide-react";
+import { CheckCircle2, Cpu, KeyRound, Star, Trash2, XCircle, Zap } from "@/components/ui/fi-icons";
 import { useState } from "react";
 import { LoadError } from "@/components/ui/load-error";
 import { Badge, Button, Card, Field, inputClass, Skeleton, Spinner } from "@/components/ui/primitives";

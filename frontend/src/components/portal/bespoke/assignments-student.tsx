@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Send } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Send } from "@/components/ui/fi-icons";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api/client";
 import { MAX_ANSWER, Submission, type AssignmentItem } from "@/lib/api/assignments-schemas";

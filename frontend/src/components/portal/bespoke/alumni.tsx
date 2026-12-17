@@ -20,7 +20,7 @@ import {
   Users,
   Video,
   X,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { apiFetch, ApiError } from "@/lib/api/client";

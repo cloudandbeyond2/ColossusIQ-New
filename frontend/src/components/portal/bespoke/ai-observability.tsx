@@ -13,7 +13,7 @@ import {
   RefreshCw,
   Search,
   Server,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import { apiFetch } from "@/lib/api/client";
 import { ListData } from "@/lib/api/schemas";
 import type { Role } from "@/lib/auth/roles";

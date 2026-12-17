@@ -19,7 +19,8 @@ import { ConfirmDelete } from "./confirm-delete";
 import { formatDate, ValueView } from "./fields";
 import { clearFlash, setFlash, useFlash } from "./flash";
 import { QuestionAiDialog } from "./question-ai-dialog";
-import { PrincipalList } from "./principal-list";
+import { usesProUi } from "@/lib/portal-theme";
+import { PortalList } from "./portal-list";
 
 const PAGE_SIZE = 10;
 
@@ -243,11 +244,11 @@ export function CrudList({
     </>
   );
 
-  // Principal portal: the same data and actions, in the principal list layout.
-  if (role === "institution" && !showCollege) {
+  // Principal and Super Admin portals: the same data and actions, in the portal list layout.
+  if (usesProUi(role)) {
     return (
       <>
-        <PrincipalList
+        <PortalList
           mod={mod}
           role={role}
           resource={resource}
@@ -278,6 +279,10 @@ export function CrudList({
           onExport={() => void handleExport()}
           onAi={resource.key === "questions" && canManage ? () => setAiOpen(true) : undefined}
           onDelete={askDelete}
+          showCollege={showCollege}
+          college={college}
+          onCollege={(id) => { setCollege(id); setPage(1); }}
+          collegeOptions={collegeOptions.data?.colleges}
         />
         {dialogs}
       </>

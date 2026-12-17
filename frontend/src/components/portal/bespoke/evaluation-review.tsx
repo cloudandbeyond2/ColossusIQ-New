@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, History } from "lucide-react";
+import { ChevronDown, ChevronUp, History } from "@/components/ui/fi-icons";
 import { z } from "zod";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { EvaluationQueueItem } from "@/lib/api/schemas";

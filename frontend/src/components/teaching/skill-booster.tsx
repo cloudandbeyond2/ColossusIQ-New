@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import { CheckCircle2, X } from "lucide-react";
+import { CheckCircle2, X } from "@/components/ui/fi-icons";
 import type { Role } from "@/lib/auth/roles";
 import { apiFetch } from "@/lib/api/client";
 import { Booster } from "@/lib/api/teaching-schemas";

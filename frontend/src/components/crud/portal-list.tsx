@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { FieldDef, ResourceDef, ResourceRecord } from "@/config/resources";
 import type { ModuleDef } from "@/config/modules";
 import type { Role } from "@/lib/auth/roles";
@@ -9,18 +9,20 @@ import { ApiError } from "@/lib/api/client";
 import { mask } from "@/lib/security/sanitize";
 import { ModuleHeader } from "@/components/modules/module-header";
 import { Fi } from "@/components/ui/icon";
+import { SideDrawer } from "@/components/ui/side-drawer";
 import { Badge, Button, Card, EmptyState, inputClass, LinkButton, Progress, Skeleton, Spinner, toneForStatus } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { formatDate, ValueView } from "./fields";
 import { clearFlash } from "./flash";
 
 /**
- * Principal portal list view for CRUD resources (admissions, users, departments, gallery, …).
- * Same data, filters and actions as the generic list; only the presentation differs:
- * one toolbar row, segmented status tabs, a calm table (or photo grid), numbered pages
- * and a slide-in preview so a record can be checked without leaving the list.
+ * List view for CRUD resources (admissions, users, colleges, departments, gallery, …) in the
+ * Principal and Super Admin portals. Same data, filters and actions as the generic list; only the
+ * presentation differs: one toolbar row, segmented status tabs, a calm table (or photo grid),
+ * numbered pages and a slide-in preview so a record can be checked without leaving the list.
+ * At "All colleges" the Super Admin also gets a College column and filter.
  */
-export type PrincipalListProps = {
+export type PortalListProps = {
   mod: ModuleDef;
   role: Role;
   resource: ResourceDef;
@@ -51,9 +53,16 @@ export type PrincipalListProps = {
   onExport: () => void;
   onAi?: () => void;
   onDelete: (record: ResourceRecord) => void;
+  /** Super Admin at "All colleges": College column, filter and preview detail. */
+  showCollege?: boolean;
+  college?: string;
+  onCollege?: (id: string) => void;
+  collegeOptions?: Array<{ id: string; name: string }>;
 };
 
 const PEOPLE = new Set(["admissions", "users", "staff"]);
+/** Resources whose rows are organisations, shown with an icon tile instead of initials. */
+const ORG_ICON: Record<string, string> = { colleges: "building", departments: "school" };
 const PRIMARY_LABEL: Record<string, string> = { admissions: "Applicant", users: "User", staff: "Staff member" };
 const HEADER_LABEL: Record<string, Record<string, string>> = {
   admissions: { hscPercent: "HSC", program: "Programme", category: "Category", status: "Stage" },
@@ -89,14 +98,21 @@ function Avatar({ name, size = "md" }: { name: string; size?: "md" | "lg" }) {
   );
 }
 
-export function PrincipalList(props: PrincipalListProps) {
+export function PortalList(props: PortalListProps) {
   const { mod, role, resource, canManage, base, flash, data, isLoading, isFetching, error } = props;
   const columns = resource.fields.filter((f) => f.column);
   const imageField = resource.fields.find((f) => f.type === "image" && f.column);
   const people = PEOPLE.has(resource.key);
   const [view, setView] = useState<"table" | "grid">(imageField ? "grid" : "table");
   const [preview, setPreview] = useState<ResourceRecord | null>(null);
-  const filtered = Boolean(props.q.trim() || props.status || props.filtering);
+  const showCollege = Boolean(props.showCollege);
+  const filtered = Boolean(props.q.trim() || props.status || props.filtering || (showCollege && props.college));
+  const resetAll = () => {
+    props.onSearch("");
+    props.onStatus("");
+    props.onClearFilters();
+    props.onCollege?.("");
+  };
 
   // Name + ID live together in the first column; contact details go to the subline for people.
   const groupedField = resource.key === "admissions" ? "phone" : people ? "email" : undefined;
@@ -178,6 +194,22 @@ export function PrincipalList(props: PrincipalListProps) {
               />
               {props.searching ? <Spinner className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-3" /> : null}
             </div>
+            {showCollege ? (
+              <div className="relative min-w-0 flex-[1_1_12rem] @5xl:w-56 @5xl:flex-none">
+                <Fi name="school" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-3" />
+                <label htmlFor="crud-college" className="sr-only">
+                  Filter by college
+                </label>
+                <select id="crud-college" value={props.college ?? ""} onChange={(e) => props.onCollege?.(e.target.value)} className={cn(inputClass, "h-10 py-0 pl-9!")}>
+                  <option value="">All colleges</option>
+                  {(props.collegeOptions ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
             {props.filterFields.map((f) => (
               <div key={f.name} className="min-w-0 flex-[1_1_10rem] @5xl:w-44 @5xl:flex-none">
                 <label htmlFor={`crud-filter-${f.name}`} className="sr-only">
@@ -198,8 +230,8 @@ export function PrincipalList(props: PrincipalListProps) {
                 </select>
               </div>
             ))}
-            {props.filtering ? (
-              <Button variant="ghost" size="sm" onClick={props.onClearFilters} className="h-10">
+            {props.filtering || (showCollege && props.college) ? (
+              <Button variant="ghost" size="sm" onClick={() => { props.onClearFilters(); props.onCollege?.(""); }} className="h-10">
                 <Fi name="cross-small" /> Clear
               </Button>
             ) : null}
@@ -238,7 +270,7 @@ export function PrincipalList(props: PrincipalListProps) {
                     <Fi name="plus" /> Add the first one
                   </LinkButton>
                 ) : filtered ? (
-                  <Button variant="secondary" onClick={() => { props.onSearch(""); props.onStatus(""); props.onClearFilters(); }}>
+                  <Button variant="secondary" onClick={resetAll}>
                     <Fi name="rotate-left" /> Reset filters
                   </Button>
                 ) : undefined
@@ -288,6 +320,11 @@ export function PrincipalList(props: PrincipalListProps) {
                     <th scope="col" className="px-4 py-3">
                       {PRIMARY_LABEL[resource.key] ?? columns.find((c) => c.name === resource.titleField)?.label ?? "Name"}
                     </th>
+                    {showCollege ? (
+                      <th scope="col" className="px-4 py-3">
+                        College
+                      </th>
+                    ) : null}
                     {tableColumns.map((c) => (
                       <th key={c.name} scope="col" className={cn("px-4 py-3", c.column === "number" && "text-right")}>
                         {headerLabel(c)}
@@ -313,7 +350,7 @@ export function PrincipalList(props: PrincipalListProps) {
                       <tr key={r.id} className="group">
                         <td className="px-4 py-3 align-middle">
                           <div className="flex min-w-56 items-center gap-3">
-                            {people ? <Avatar name={title} /> : imageField ? <Thumb field={imageField} value={r[imageField.name]} /> : null}
+                            {people ? <Avatar name={title} /> : imageField ? <Thumb field={imageField} value={r[imageField.name]} /> : ORG_ICON[resource.key] ? <OrgTile icon={ORG_ICON[resource.key]!} /> : null}
                             <div className="min-w-0">
                               <Link href={`${base}/${encodeURIComponent(r.id)}`} className="block truncate font-semibold text-ink transition-colors hover:text-brand" title={title}>
                                 {title || "—"}
@@ -325,6 +362,11 @@ export function PrincipalList(props: PrincipalListProps) {
                             </div>
                           </div>
                         </td>
+                        {showCollege ? (
+                          <td className="px-4 py-3 align-middle">
+                            <CollegeName name={r.collegeName} />
+                          </td>
+                        ) : null}
                         {tableColumns.map((c) => (
                           <td key={c.name} className={cn("px-4 py-3 align-middle text-ink-2", c.column === "number" && "text-right tabular-nums")}>
                             {c.column === "masked" ? (
@@ -360,7 +402,7 @@ export function PrincipalList(props: PrincipalListProps) {
                 const title = String(r[resource.titleField] ?? r.id);
                 return (
                   <li key={r.id} className="flex items-start gap-3 p-4">
-                    {people ? <Avatar name={title} /> : imageField ? <Thumb field={imageField} value={r[imageField.name]} /> : null}
+                    {people ? <Avatar name={title} /> : imageField ? <Thumb field={imageField} value={r[imageField.name]} /> : ORG_ICON[resource.key] ? <OrgTile icon={ORG_ICON[resource.key]!} /> : null}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <Link href={`${base}/${encodeURIComponent(r.id)}`} className="min-w-0 font-semibold leading-snug text-ink [overflow-wrap:anywhere] hover:text-brand">
@@ -369,6 +411,11 @@ export function PrincipalList(props: PrincipalListProps) {
                         {resource.statusField ? <Badge tone={toneForStatus(String(r[resource.statusField] ?? ""))}>{String(r[resource.statusField] ?? "—")}</Badge> : null}
                       </div>
                       <p className="mt-0.5 font-mono text-xs text-ink-3">{r.id}</p>
+                      {showCollege && r.collegeName ? (
+                        <p className="mt-1.5">
+                          <CollegeName name={r.collegeName} />
+                        </p>
+                      ) : null}
                       <p className="mt-1.5 text-xs text-ink-2">
                         {resource.subtitleFields.map((f) => r[f]).filter(Boolean).map(String).join(" · ") || " "}
                       </p>
@@ -401,6 +448,7 @@ export function PrincipalList(props: PrincipalListProps) {
         base={base}
         canManage={canManage}
         people={people}
+        showCollege={showCollege}
         onClose={() => setPreview(null)}
         onDelete={(r) => {
           setPreview(null);
@@ -408,6 +456,24 @@ export function PrincipalList(props: PrincipalListProps) {
         }}
       />
     </div>
+  );
+}
+
+function OrgTile({ icon }: { icon: string }) {
+  return (
+    <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-sm text-brand ring-1 ring-inset ring-brand/10">
+      <Fi name={icon} />
+    </span>
+  );
+}
+
+function CollegeName({ name }: { name: unknown }) {
+  const label = name ? String(name) : "—";
+  return (
+    <span className="inline-flex max-w-56 items-center gap-1.5 text-sm text-ink-2" title={label}>
+      <Fi name="school" className="shrink-0 text-xs text-ink-3" />
+      <span className="truncate">{label}</span>
+    </span>
   );
 }
 
@@ -520,6 +586,7 @@ function PreviewDrawer({
   base,
   canManage,
   people,
+  showCollege,
   onClose,
   onDelete,
 }: {
@@ -528,18 +595,10 @@ function PreviewDrawer({
   base: string;
   canManage: boolean;
   people: boolean;
+  showCollege: boolean;
   onClose: () => void;
   onDelete: (record: ResourceRecord) => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (record && !dialog.open) dialog.showModal();
-    if (!record && dialog.open) dialog.close();
-  }, [record]);
-
   const title = record ? String(record[resource.titleField] ?? record.id) : "";
   const status = record && resource.statusField ? String(record[resource.statusField] ?? "") : "";
   const imageField = resource.fields.find((f) => f.type === "image");
@@ -573,6 +632,11 @@ function PreviewDrawer({
               <p className="mt-0.5 font-mono text-xs text-ink-3">{record.id}</p>
               <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                 {status ? <Badge tone={toneForStatus(status)}>{status}</Badge> : null}
+                {showCollege && record.collegeName ? (
+                  <Badge tone="brand">
+                    <Fi name="school" className="text-[10px]" /> {String(record.collegeName)}
+                  </Badge>
+                ) : null}
                 {resource.subtitleFields
                   .filter((f) => f !== resource.statusField)
                   .map((f) => record[f])
@@ -658,26 +722,8 @@ function PreviewDrawer({
   }
 
   return (
-    <dialog
-      ref={ref}
-      className="p-drawer"
-      aria-labelledby="preview-title"
-      onClose={onClose}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="relative flex h-full flex-col">
-        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
-          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-3">
-            <Fi name="eye" /> {resource.singular} preview
-          </p>
-          <button type="button" onClick={onClose} className="p-icon-action" aria-label="Close preview">
-            <Fi name="cross-small" className="text-base" />
-          </button>
-        </div>
-        {body}
-      </div>
-    </dialog>
+    <SideDrawer open={Boolean(record)} onClose={onClose} label={`${resource.singular} preview`} labelledBy="preview-title">
+      {body}
+    </SideDrawer>
   );
 }

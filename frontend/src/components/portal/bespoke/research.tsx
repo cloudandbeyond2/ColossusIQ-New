@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, ExternalLink, FlaskConical, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Check, Copy, ExternalLink, FlaskConical, Plus, Sparkles, Trash2 } from "@/components/ui/fi-icons";
 import { useState } from "react";
 import { ChatPanel } from "@/components/ai/chat-panel";
 import { LoadError } from "@/components/ui/load-error";

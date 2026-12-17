@@ -15,6 +15,7 @@ import { Topbar } from "./topbar";
 import { IdleGuard } from "./idle-guard";
 import { MentorDrawer } from "./mentor-drawer";
 import { CollegeSwitcher } from "./college-switcher";
+import { usesProUi } from "@/lib/portal-theme";
 
 type NavItem = { slug: string; title: string; icon: IconName; phase: string };
 export interface NavGroup {
@@ -111,6 +112,7 @@ export function AppShell({
   const snapshot = useSyncExternalStore(subscribeToShortcuts, () => readShortcutSnapshot(storageKey), () => EMPTY_SHORTCUTS);
   const shortcuts = parseShortcuts(snapshot);
   const defaultFavorites = role === "student" ? STUDENT_FAVORITES : [];
+  const proUi = usesProUi(role);
   const favorites = shortcuts.favorites ?? defaultFavorites;
   const recent = shortcuts.recent.filter((slug) => slug !== currentModule && !favorites.includes(slug));
 
@@ -130,10 +132,12 @@ export function AppShell({
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.portal = role;
+    if (proUi) root.dataset.ui = "pro";
     return () => {
       if (root.dataset.portal === role) delete root.dataset.portal;
+      if (proUi) delete root.dataset.ui;
     };
-  }, [role]);
+  }, [role, proUi]);
 
   useEffect(() => {
     const dialog = mobileDialog.current;
@@ -167,7 +171,7 @@ export function AppShell({
 
   return (
     <PortalNavigation.Provider value={nav}>
-      <div className="app-shell flex min-h-dvh bg-bg print:block print:min-h-0" data-portal={role}>
+      <div className="app-shell flex min-h-dvh bg-bg print:block print:min-h-0" data-portal={role} data-ui={proUi ? "pro" : undefined}>
         <aside className="app-sidebar sticky top-0 hidden h-dvh w-60 shrink-0 flex-col bg-[#23234d] text-white lg:flex xl:w-64 print:hidden" aria-label="Primary">
           <SidebarContent {...sidebarProps} />
         </aside>

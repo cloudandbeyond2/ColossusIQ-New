@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { toneBar } from "@/components/ui/primitives";
 import { CommandPalette } from "./command-palette";
 import { Fi } from "@/components/ui/icon";
+import { usesProUi } from "@/lib/portal-theme";
 
 export function Topbar({
   role,
@@ -342,13 +343,13 @@ function UserMenu({ name, roleLabel, departmentName, initials, signOutLabel, rol
     <div className="relative" ref={ref}>
       <button onClick={() => setOpen((o) => !o)} className="app-user-btn flex items-center gap-2 rounded-lg p-1.5 hover:bg-surface-2" aria-expanded={open} aria-label="Account menu">
         <span className="app-avatar bg-brand-gradient flex size-9 items-center justify-center rounded-full text-xs font-semibold text-white ring-2 ring-surface">{initials}</span>
-        {role === "institution" ? (
+        {usesProUi(role) ? (
           <span className="hidden min-w-0 text-left leading-tight xl:block">
             <span className="block max-w-40 truncate text-sm font-semibold text-ink">{name}</span>
             <span className="block text-[11px] text-ink-3">{roleLabel}</span>
           </span>
         ) : null}
-        {role === "institution" ? <Fi name="angle-small-down" className="hidden text-sm text-ink-3 xl:inline-flex" /> : null}
+        {usesProUi(role) ? <Fi name="angle-small-down" className="hidden text-sm text-ink-3 xl:inline-flex" /> : null}
       </button>
       {open ? (
         <div className="app-popover absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-xl border border-line bg-surface shadow-card">

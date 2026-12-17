@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, UserCheck, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, UserCheck, XCircle } from "@/components/ui/fi-icons";
 import type { EvaluationResult } from "@/lib/api/schemas";
 import { AiLabel } from "@/components/ui/notices";
 import { Badge, Card, CardBody, CardHeader, Progress, toneForScore } from "@/components/ui/primitives";

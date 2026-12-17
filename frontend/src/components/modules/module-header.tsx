@@ -8,6 +8,7 @@ import { Notice } from "@/components/ui/notices";
 import { Fi, ModuleIcon } from "@/components/ui/icon";
 import { usePrefs } from "@/components/providers";
 import { tGroup, tModule } from "@/lib/i18n/dict";
+import { usesProUi } from "@/lib/portal-theme";
 
 const compactHeaders: Record<string, { icon?: string; description?: string }> = {
   "notifications-config": { icon: "bell", description: "Choose how and when to notify people on campus, send a test or review delivery history." },
@@ -26,6 +27,14 @@ const institutionHeaders: typeof compactHeaders = {
   admissions: { icon: "graduation-cap", description: "Track applications from enquiry to enrolment and review each applicant’s progress." },
   users: { icon: "users-alt", description: "Manage accounts, roles and sign-in access for your college." },
   staff: { icon: "id-badge", description: "Find staff by name, employee ID or department and review their employment status." },
+};
+
+/** Super Admin wording: the same modules, described at university scope. */
+const adminHeaders: typeof compactHeaders = {
+  colleges: { icon: "building", description: "Every college in the university: status, plan, intake and the module areas each one can use." },
+  users: { icon: "users-alt", description: "Accounts, roles and sign-in access across the university and its colleges." },
+  "notice-board": { icon: "megaphone", description: "University announcements, deadlines and updates published to colleges." },
+  "roles-permissions": { icon: "shield-check", description: "Compare what each role can open, and review account and module access." },
 };
 
 export function ModuleHeader({
@@ -54,13 +63,13 @@ export function ModuleHeader({
     ...crumbs,
   ];
 
-  // Principal portal: one calm page header everywhere (no gradient banner or grid texture), so every
-  // module, record and form page opens the same way: breadcrumb, icon, title, summary, then actions.
-  if (role === "institution") {
-    const meta = institutionHeaders[mod.slug] ?? compactHeaders[mod.slug];
+  // Principal and Super Admin portals: one calm page header everywhere (no gradient banner or grid texture),
+  // so every module, record and form page opens the same way: breadcrumb, icon, title, summary, then actions.
+  if (usesProUi(role)) {
+    const meta = (role === "admin" ? adminHeaders[mod.slug] : undefined) ?? institutionHeaders[mod.slug] ?? compactHeaders[mod.slug];
     const summary = description ?? meta?.description ?? mod.description;
     return (
-      <header className="principal-page-header mb-6">
+      <header className="pro-page-header mb-6">
         <nav aria-label="Breadcrumb" className="mb-3 flex flex-wrap items-center gap-1 text-xs text-ink-3">
           {trail.map((c, i) => (
             <span key={`${c.label}-${i}`} className="inline-flex items-center gap-1">
@@ -80,7 +89,7 @@ export function ModuleHeader({
         </nav>
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex min-w-0 items-start gap-3.5">
-            <span className="principal-page-icon grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-lg text-brand">
+            <span className="pro-page-icon grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-lg text-brand">
               {meta?.icon ? <Fi name={meta.icon} /> : <ModuleIcon name={mod.icon} />}
             </span>
             <div className="min-w-0">
@@ -88,7 +97,7 @@ export function ModuleHeader({
               {summary ? <p className="mt-1 max-w-3xl text-sm leading-relaxed text-ink-2">{summary}</p> : null}
             </div>
           </div>
-          {actions ? <div className="principal-page-actions flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+          {actions ? <div className="pro-page-actions flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
         </div>
         {mod.notice && !crumbs.length ? (
           <Notice tone="amber" className="mt-4">

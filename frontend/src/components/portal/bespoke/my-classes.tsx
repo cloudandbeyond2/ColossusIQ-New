@@ -25,7 +25,7 @@ import {
   FileSpreadsheet,
   Send,
   UserCheck,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import * as XLSX from "xlsx";
 import { apiFetch } from "@/lib/api/client";
 import type { Role } from "@/lib/auth/roles";

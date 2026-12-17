@@ -22,7 +22,7 @@ import {
   TrendingUp,
   Users,
   X,
-} from "lucide-react";
+} from "@/components/ui/fi-icons";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { z } from "zod";

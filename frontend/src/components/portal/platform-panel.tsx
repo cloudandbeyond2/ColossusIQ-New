@@ -88,8 +88,10 @@ export function PlatformPanel() {
         <CardHeader title="Platform controls" subtitle="Everything the Super Admin runs" />
         <CardBody className="grid grid-cols-2 gap-2">
           {LINKS.map(([slug, label, icon]) => (
-            <Link key={slug} href={`/admin/${slug}`} className="flex items-center gap-2 rounded-xl border border-line px-2.5 py-2 text-xs leading-tight text-ink-2 transition hover:border-brand/40 hover:bg-brand-soft hover:text-brand">
-              <Fi name={icon} className="shrink-0 text-base" />
+            <Link key={slug} href={`/admin/${slug}`} className="group flex items-center gap-2.5 rounded-xl border border-line px-2.5 py-2 text-xs font-medium leading-tight text-ink-2 transition-colors hover:border-brand/30 hover:bg-brand-soft/50 hover:text-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15">
+              <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-2 text-sm text-ink-2 transition-colors group-hover:bg-brand group-hover:text-on-brand" aria-hidden>
+                <Fi name={icon} />
+              </span>
               <span>{label}</span>
             </Link>
           ))}

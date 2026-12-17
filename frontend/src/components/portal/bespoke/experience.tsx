@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Award, Check, Clock, ExternalLink, Filter, Pencil, Plus, Printer, RotateCcw, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { Award, Check, Clock, ExternalLink, Filter, Pencil, Plus, Printer, RotateCcw, Search, ShieldCheck, Trash2 } from "@/components/ui/fi-icons";
 import { useRef, useState } from "react";
 import { z } from "zod";
 import { LoadError } from "@/components/ui/load-error";

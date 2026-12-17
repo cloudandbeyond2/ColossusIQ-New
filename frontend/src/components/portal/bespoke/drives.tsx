@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Clock, Download, MapPin, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
+import { CalendarDays, Clock, Download, MapPin, Pencil, Plus, Search, Trash2, Users } from "@/components/ui/fi-icons";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { LoadError } from "@/components/ui/load-error";

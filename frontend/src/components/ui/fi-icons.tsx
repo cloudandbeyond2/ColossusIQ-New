@@ -42,9 +42,9 @@ function fontSizeFromClass(className?: string): string | undefined {
   return found;
 }
 
-function make(name: string, displayName: string) {
+function make(name: string, displayName: string, alwaysSolid = false) {
   function FiIcon({ className, size, style, fill, color, title, onClick, "aria-label": ariaLabel, "aria-hidden": ariaHidden }: FiIconProps) {
-    const solid = Boolean(className && /(^|\s)fill-(current|\S+)/.test(className)) || (fill !== undefined && fill !== "none");
+    const solid = alwaysSolid || Boolean(className && /(^|\s)fill-(current|\S+)/.test(className)) || (fill !== undefined && fill !== "none");
     const fontSize = size !== undefined ? (typeof size === "number" ? `${size}px` : size) : fontSizeFromClass(className);
     return (
       <i
@@ -178,3 +178,26 @@ export const UserRound = make("user", "UserRound");
 export const Users = make("users", "Users");
 export const Volume2 = make("volume", "Volume2");
 export const Zap = make("bolt", "Zap");
+
+/* Staff tools reached from the Super Admin portal */
+export const Activity = make("pulse", "Activity");
+export const ArrowUpRight = make("arrow-up-right", "ArrowUpRight");
+export const BarChart3 = make("chart-histogram", "BarChart3");
+export const Bookmark = make("bookmark", "Bookmark");
+export const BookmarkCheck = make("bookmark", "BookmarkCheck", true);
+export const Code = make("code-simple", "Code");
+export const Code2 = make("brackets-curly", "Code2");
+export const Coins = make("coins", "Coins");
+export const Cpu = make("microchip", "Cpu");
+export const FileImage = make("file-image", "FileImage");
+export const Flame = make("flame", "Flame");
+export const FlaskConical = make("flask", "FlaskConical");
+export const Handshake = make("handshake", "Handshake");
+export const Kanban = make("square-kanban", "Kanban");
+export const Loader2 = make("spinner", "Loader2");
+export const Mic = make("microphone", "Mic");
+export const MoreVertical = make("menu-dots-vertical", "MoreVertical");
+export const Rocket = make("rocket-lunch", "Rocket");
+export const Server = make("hdd", "Server");
+export const Video = make("video-camera", "Video");
+export const XCircle = make("cross-circle", "XCircle");
