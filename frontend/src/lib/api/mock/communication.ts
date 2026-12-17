@@ -6,6 +6,7 @@ import type { SessionPayload } from "@/lib/auth/session";
 import { withRequestContext } from "@/lib/data";
 import { cleanText } from "@/lib/security/sanitize";
 import type { ScorecardData } from "@/lib/api/schemas";
+import { StoredGdState } from "@/lib/api/gd-schemas";
 import { StoredInterview } from "@/lib/api/interview-schemas";
 import { StoredLanguageState } from "@/lib/api/languages-schemas";
 import { StoredViva } from "@/lib/api/viva-schemas";
@@ -374,6 +375,7 @@ function buildOverviewData(
   ivState: StoredInterview | null,
   vivaState: StoredViva | null,
   langState: StoredLanguageState | null,
+  gdState: StoredGdState | null = null,
 ): CommOverview {
   const prompts = buildPrompts(profile);
   const signalsUsed: string[] = [];
@@ -432,6 +434,16 @@ function buildOverviewData(
     const langBoost = clamp(45 + langState.vocab.length * 4 + langState.chatCount * 3);
     buckets["Grammar & Syntax"].push(langBoost);
     buckets["Vocabulary & Terminology"].push(langBoost);
+  }
+
+  if (gdState && gdState.history.length > 0) {
+    signalsUsed.push("GD & Debate Simulator");
+    for (const attempt of gdState.history.slice(0, 8)) {
+      for (const dim of COMM_DIMENSIONS) {
+        const val = attempt.dimensions[dim];
+        if (typeof val === "number") buckets[dim].push(val);
+      }
+    }
   }
 
   const hasActivity = signalsUsed.length > 0;
@@ -545,7 +557,16 @@ export async function getCommunicationOverview(session: SessionPayload): Promise
     langState = null;
   }
 
-  return buildOverviewData(profile, commState, ivState, vivaState, langState);
+  let gdState: StoredGdState | null = null;
+  try {
+    const raw = await studentStateStore().get(session.sub, "gd");
+    const parsed = StoredGdState.safeParse(raw);
+    if (parsed.success) gdState = parsed.data;
+  } catch {
+    gdState = null;
+  }
+
+  return buildOverviewData(profile, commState, ivState, vivaState, langState, gdState);
 }
 
 /** Compatibility adapter for GET /api/v1/modules/communication (ScorecardData shape). */

@@ -223,6 +223,7 @@ import { dispatchMentor, mentorChat } from "./mentor";
 import { dispatchStudyPlanner } from "./study-planner";
 import { dispatchDailyPlan } from "./daily-plan";
 import { dispatchCommunication } from "./communication";
+import { gdChat } from "./gd";
 import { dispatchLanguages, languageChat } from "./languages";
 import { dispatchMissionPlanner } from "./mission-planner";
 import { dispatchResearch, researchChat } from "./research";
@@ -2255,6 +2256,7 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
       if (parsed.data.agent === "language") return languageChat(session, parsed.data);
       if (parsed.data.agent === "research") return researchChat(session, parsed.data);
       if (parsed.data.agent === "knowledge") return campusAssistantChat(session, parsed.data);
+      if (parsed.data.agent === "gd") return gdChat(session, parsed.data);
       return ok(chatReply(parsed.data.agent, cleanText(parsed.data.message, 2000)));
     }
     case "POST ai/generate": {
