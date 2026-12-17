@@ -26,9 +26,10 @@ export function isLocked(slug: string, role: Role): boolean {
   return role === "admin" && LOCKED_FOR_ADMIN.has(slug);
 }
 
-async function savedPairs(): Promise<Set<string>> {
+/** `fresh` skips the 15 s cache (Module Control itself must show and compare against the stored state). */
+async function savedPairs(fresh = false): Promise<Set<string>> {
   if (dataBackend() !== "postgres") return memory.pairs;
-  if (Date.now() - cache.at < TTL_MS) return cache.pairs;
+  if (!fresh && Date.now() - cache.at < TTL_MS) return cache.pairs;
   try {
     const { loadDisabledPairs } = await import("@/lib/data/postgres/module-access");
     cache.pairs = new Set(await loadDisabledPairs());
@@ -41,9 +42,9 @@ async function savedPairs(): Promise<Set<string>> {
 }
 
 /** Pairs that are switched off ("slug|role"). Unknown, ungranted or locked pairs are ignored. */
-export async function disabledPairs(): Promise<Set<string>> {
+export async function disabledPairs(opts: { fresh?: boolean } = {}): Promise<Set<string>> {
   const out = new Set<string>();
-  for (const k of await savedPairs()) {
+  for (const k of await savedPairs(opts.fresh)) {
     const [slug, role] = k.split("|") as [string, Role];
     const mod = findModule(slug);
     if (mod && mod.roles.includes(role) && !isLocked(slug, role)) out.add(k);

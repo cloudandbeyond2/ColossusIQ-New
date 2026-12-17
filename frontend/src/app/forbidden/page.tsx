@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ShieldAlert } from "lucide-react";
+import { ShieldAlert } from "@/components/ui/fi-icons";
 import { LinkButton } from "@/components/ui/primitives";
 import { getSession } from "@/lib/auth/server";
 

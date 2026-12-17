@@ -37,6 +37,15 @@ const adminHeaders: typeof compactHeaders = {
   "roles-permissions": { icon: "shield-check", description: "Compare what each role can open, and review account and module access." },
 };
 
+/** Recruiter wording: hiring language for the talent workspace. */
+const recruiterHeaders: typeof compactHeaders = {
+  "talent-search": { icon: "users-alt", description: "Find verified students by skill, department, readiness and CGPA, preview their profile and shortlist them for a role." },
+  shortlists: { icon: "square-kanban", description: "Track shortlisted candidates through each hiring stage, schedule interviews and record assessment scores." },
+  "recruiter-interviews": { icon: "calendar-clock", description: "Today’s and upcoming interview panels, meeting details and the feedback each round still needs." },
+};
+
+const roleHeaders: Partial<Record<Role, typeof compactHeaders>> = { admin: adminHeaders, recruiter: recruiterHeaders };
+
 export function ModuleHeader({
   mod,
   role,
@@ -63,10 +72,10 @@ export function ModuleHeader({
     ...crumbs,
   ];
 
-  // Principal and Super Admin portals: one calm page header everywhere (no gradient banner or grid texture),
+  // Principal, Super Admin and Recruiter portals: one calm page header everywhere (no gradient banner or grid texture),
   // so every module, record and form page opens the same way: breadcrumb, icon, title, summary, then actions.
   if (usesProUi(role)) {
-    const meta = (role === "admin" ? adminHeaders[mod.slug] : undefined) ?? institutionHeaders[mod.slug] ?? compactHeaders[mod.slug];
+    const meta = roleHeaders[role]?.[mod.slug] ?? institutionHeaders[mod.slug] ?? compactHeaders[mod.slug];
     const summary = description ?? meta?.description ?? mod.description;
     return (
       <header className="pro-page-header mb-6">

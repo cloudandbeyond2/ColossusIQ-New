@@ -234,7 +234,7 @@ import { dispatchCurrentAffairs } from "./current-affairs";
 import { dispatchPrepContent } from "./prep-content";
 import { dispatchAiProviders } from "./ai-providers";
 import { dispatchCertificateDesk } from "./certificate-desk";
-import { dispatchModuleControl } from "./module-control";
+import { dispatchModuleAccessMine, dispatchModuleControl } from "./module-control";
 import { dispatchEventPlans } from "./event-plans";
 import { agentAllowed, AgentStoreError, getAgentStore, setAgentEnabled } from "./agent-store";
 import { dispatchNotices, noticeNotifications } from "./notices";
@@ -608,6 +608,7 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
     return { status: 403, body: { error: { code: "module_disabled", message: "This module has been switched off for your role." } } };
   }
   if (segs[0] === "module-control") return dispatchModuleControl(method, segs, rawBody, session);
+  if (segs[0] === "module-access") return dispatchModuleAccessMine(method, segs, session);
   if (segs[0] === "notifications") return dispatchNotifications(method, segs, rawBody, session);
   if (segs[0] === "notice-board") return dispatchNotices(method, segs, rawBody, session);
   if (segs[0] === "content-desk") return dispatchContentDesk(method, segs, rawBody, session);

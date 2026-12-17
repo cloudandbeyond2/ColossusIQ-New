@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { ArrowRight, RefreshCw } from "@/components/ui/fi-icons";
 import { apiFetch } from "@/lib/api/client";
 import { RoleHome } from "@/lib/api/schemas";
 import { ROLE_META, type Role } from "@/lib/auth/roles";

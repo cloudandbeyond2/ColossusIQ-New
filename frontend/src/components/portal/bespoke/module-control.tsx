@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Fi, ModuleIcon } from "@/components/ui/icon";
 import { LoadError } from "@/components/ui/load-error";
@@ -10,40 +11,116 @@ import { ApiError, apiFetch } from "@/lib/api/client";
 import { ModuleControlOverview, type ControlModule } from "@/lib/api/module-control-schemas";
 import type { Role } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
+import { MODULE_ACCESS_KEY } from "@/components/shell/module-access-sync";
 
 const KEY = ["module-control"] as const;
 const pk = (slug: string, role: Role) => `${slug}|${role}`;
+/** Order-independent signature of a set of "slug|role" pairs. */
+const sig = (pairs: Iterable<string>) => [...pairs].sort().join(",");
 
 /** Module Control (Super Admin): switch modules on or off for each role, university-wide. */
 export function ModuleControlModule() {
-  const q = useQuery({ queryKey: KEY, queryFn: () => apiFetch("/api/v1/module-control", ModuleControlOverview) });
-  // Kept here: the matrix remounts with fresh data after a save, and the confirmation must survive that.
-  const [message, setMessage] = useState<Message | null>(null);
+  // Live: re-read every 30 s and when the tab regains focus, so changes saved elsewhere show up here.
+  const q = useQuery({
+    queryKey: KEY,
+    queryFn: () => apiFetch("/api/v1/module-control", ModuleControlOverview),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+  });
   if (q.isPending) return <Skeleton className="h-[640px]" />;
   if (q.isError) return <LoadError error={q.error} onRetry={() => void q.refetch()} />;
-  return <Matrix key={q.data.disabled.join(",")} d={q.data} message={message} setMessage={setMessage} />;
+  return (
+    <Matrix
+      d={q.data}
+      syncedAt={q.dataUpdatedAt}
+      syncing={q.isFetching}
+      onRefresh={() => void q.refetch()}
+    />
+  );
 }
 
-type Message = { tone: "ok" | "error"; text: string };
+type Message = { tone: "ok" | "error" | "info"; text: string };
 
-function Matrix({ d, message, setMessage }: { d: ModuleControlOverview; message: Message | null; setMessage: (m: Message | null) => void }) {
+function Matrix({
+  d,
+  syncedAt,
+  syncing,
+  onRefresh,
+}: {
+  d: ModuleControlOverview;
+  syncedAt: number;
+  syncing: boolean;
+  onRefresh: () => void;
+}) {
   const qc = useQueryClient();
+  const [message, setMessage] = useState<Message | null>(null);
+  const router = useRouter();
+  // `base` is the stored state the draft was started from; `draft` holds the switches as edited.
+  const [base, setBase] = useState(() => new Set(d.disabled));
   const [draft, setDraft] = useState(() => new Set(d.disabled));
+  const [seen, setSeen] = useState(() => sig(d.disabled));
+  // The stored state changed while there were unsaved edits: the editor must review before saving.
+  const [stale, setStale] = useState(false);
   const [search, setSearch] = useState("");
   const [group, setGroup] = useState("");
   const [focus, setFocus] = useState<Role | "">("");
   const [preview, setPreview] = useState<Role>("student");
   const locked = useMemo(() => new Set(d.locked), [d.locked]);
-  const saved = useMemo(() => new Set(d.disabled), [d.disabled]);
-  const changes = useMemo(() => [...draft].filter((k) => !saved.has(k)).length + [...saved].filter((k) => !draft.has(k)).length, [draft, saved]);
+  const changes = [...draft].filter((k) => !base.has(k)).length + [...base].filter((k) => !draft.has(k)).length;
+
+  // New stored state from the server (a save here, elsewhere, or the 30 s re-read). Adopt it when there is
+  // nothing unsaved (or the edits already match it); otherwise keep the edits and flag them for review.
+  const serverSig = sig(d.disabled);
+  if (serverSig !== seen) {
+    setSeen(serverSig);
+    const draftSig = sig(draft);
+    if (draftSig === serverSig || draftSig === sig(base)) {
+      setBase(new Set(d.disabled));
+      setDraft(new Set(d.disabled));
+      setStale(false);
+      if (draftSig !== serverSig) setMessage({ tone: "info", text: "Module access was just changed elsewhere. This page now shows the latest settings." });
+    } else {
+      setStale(true);
+    }
+  }
+
+  const adoptLatest = (keepMine: boolean) => {
+    const latest = new Set(d.disabled);
+    if (keepMine) {
+      // Re-apply only what this editor changed, on top of the latest stored state.
+      for (const k of draft) if (!base.has(k) && !locked.has(k)) latest.add(k);
+      for (const k of base) if (!draft.has(k)) latest.delete(k);
+    }
+    setBase(new Set(d.disabled));
+    setDraft(latest);
+    setStale(false);
+    setMessage(null);
+  };
 
   const save = useMutation({
-    mutationFn: () => apiFetch("/api/v1/module-control", ModuleControlOverview, { method: "PUT", body: { disabled: [...draft] } }),
+    mutationFn: () => apiFetch("/api/v1/module-control", ModuleControlOverview, { method: "PUT", body: { disabled: [...draft], base: [...base] } }),
     onSuccess: (r) => {
       qc.setQueryData(KEY, r);
-      setMessage({ tone: "ok", text: `Saved. ${r.disabled.length ? `${r.disabled.length} module switch${r.disabled.length === 1 ? " is" : "es are"} off across all roles.` : "Every module is on for every role it is granted to."}` });
+      setMessage({
+        tone: "ok",
+        text: `Saved. ${r.disabled.length ? `${r.disabled.length} module switch${r.disabled.length === 1 ? " is" : "es are"} off across all roles.` : "Every module is on for every role it is granted to."} Menus update for signed-in users within about 30 seconds.`,
+      });
+      // Pages and panels that show module access, and this portal's own menu, pick the change up now.
+      void qc.invalidateQueries({ queryKey: MODULE_ACCESS_KEY });
+      void qc.invalidateQueries({ queryKey: ["platform-health"] });
+      void qc.invalidateQueries({ queryKey: ["roles-permissions"] });
+      void qc.invalidateQueries({ queryKey: ["search"] });
+      router.refresh();
     },
-    onError: (e) => setMessage({ tone: "error", text: e instanceof ApiError ? e.message : "Could not save module access." }),
+    onError: (e) => {
+      if (e instanceof ApiError && e.status === 409) {
+        onRefresh();
+        setMessage({ tone: "error", text: "Someone changed module access while you were editing, so nothing was saved. Your changes are kept: review the latest settings below, then save again." });
+        return;
+      }
+      setMessage({ tone: "error", text: e instanceof ApiError ? e.message : "Could not save module access." });
+    },
   });
 
   const roles = focus ? d.roles.filter((r) => r.id === focus) : d.roles;
@@ -72,6 +149,37 @@ function Matrix({ d, message, setMessage }: { d: ModuleControlOverview; message:
 
   return (
     <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="flex flex-wrap items-center gap-2 text-xs text-ink-3" aria-live="polite">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-soft px-2.5 py-0.5 font-medium text-teal">
+            <span className="size-1.5 rounded-full bg-teal" aria-hidden />
+            {syncing ? "Updating" : "Live"}
+          </span>
+          {syncedAt ? <span>Synced {new Date(syncedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })} · re-checks every 30 s</span> : null}
+          <span>· {d.disabled.length ? `${d.disabled.length} switch${d.disabled.length === 1 ? "" : "es"} off` : "everything on"}</span>
+        </p>
+        <Button size="sm" variant="secondary" onClick={onRefresh} disabled={syncing}>
+          <Fi name="refresh" className={cn(syncing && "animate-spin")} /> {syncing ? "Refreshing…" : "Refresh"}
+        </Button>
+      </div>
+
+      {stale ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber/30 bg-amber-soft px-4 py-3 text-sm text-ink">
+          <p className="flex min-w-0 items-start gap-2">
+            <Fi name="exclamation" className="mt-0.5 shrink-0 text-amber" />
+            <span>Module access was changed elsewhere while you had unsaved changes. Merge your changes into the latest settings, or discard them.</span>
+          </p>
+          <div className="flex shrink-0 gap-2">
+            <Button size="sm" variant="secondary" onClick={() => adoptLatest(false)}>
+              Discard mine
+            </Button>
+            <Button size="sm" onClick={() => adoptLatest(true)}>
+              <Fi name="code-merge" /> Merge my changes
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((s) => (
           <button
@@ -101,9 +209,24 @@ function Matrix({ d, message, setMessage }: { d: ModuleControlOverview; message:
         </Card>
       ) : null}
       {message ? (
-        <p role={message.tone === "error" ? "alert" : "status"} className={cn("rounded-xl px-4 py-2 text-sm", message.tone === "error" ? "bg-rose-soft text-rose" : "bg-teal-soft text-teal")}>
-          {message.text}
-        </p>
+        <div
+          role={message.tone === "error" ? "alert" : "status"}
+          className={cn(
+            "flex items-start justify-between gap-3 rounded-xl border px-4 py-2.5 text-sm text-ink",
+            message.tone === "error" ? "border-rose/25 bg-rose-soft" : message.tone === "info" ? "border-sky/25 bg-sky-soft" : "border-teal/25 bg-teal-soft",
+          )}
+        >
+          <span className="flex items-start gap-2">
+            <Fi
+              name={message.tone === "error" ? "exclamation" : message.tone === "info" ? "info" : "check-circle"}
+              className={cn("mt-0.5 shrink-0", message.tone === "error" ? "text-rose" : message.tone === "info" ? "text-sky" : "text-teal")}
+            />
+            {message.text}
+          </span>
+          <button type="button" onClick={() => setMessage(null)} className="p-icon-action -my-1 shrink-0" aria-label="Dismiss">
+            <Fi name="cross-small" />
+          </button>
+        </div>
       ) : null}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -212,10 +335,10 @@ function Matrix({ d, message, setMessage }: { d: ModuleControlOverview; message:
             <b>{changes}</b> unsaved change{changes === 1 ? "" : "s"}. Saving applies them to every college at once and records them in the audit log.
           </p>
           <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => setDraft(new Set(d.disabled))} disabled={save.isPending}>
+            <Button variant="secondary" onClick={() => setDraft(new Set(base))} disabled={save.isPending}>
               Discard
             </Button>
-            <Button onClick={() => save.mutate()} disabled={save.isPending || !d.canEdit}>
+            <Button onClick={() => save.mutate()} disabled={save.isPending || !d.canEdit || stale} title={stale ? "Merge or discard first: the settings changed elsewhere" : undefined}>
               {save.isPending ? <Spinner /> : <Fi name="disk" />} Save changes
             </Button>
           </div>

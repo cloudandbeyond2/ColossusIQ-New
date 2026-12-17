@@ -28,10 +28,18 @@ export const ModuleControlOverview = z.object({
 });
 export type ModuleControlOverview = z.infer<typeof ModuleControlOverview>;
 
+const PairKey = z.string().regex(/^[a-z0-9-]{2,60}\|[a-z]{3,12}$/);
+
 export const ModuleControlBody = z.object({
-  disabled: z.array(z.string().regex(/^[a-z0-9-]{2,60}\|[a-z]{3,12}$/)).max(1200),
+  disabled: z.array(PairKey).max(1200),
+  /** The switched-off pairs the editor started from. When given, the save is refused if they changed meanwhile. */
+  base: z.array(PairKey).max(1200).optional(),
 });
 export type ModuleControlBody = z.infer<typeof ModuleControlBody>;
+
+/** Any signed-in user: modules switched off for their own role (the portal menu re-syncs when this changes). */
+export const ModuleAccessMine = z.object({ blocked: z.array(z.string()) });
+export type ModuleAccessMine = z.infer<typeof ModuleAccessMine>;
 
 /* Super Admin home → platform health. */
 export const PlatformHealth = z.object({

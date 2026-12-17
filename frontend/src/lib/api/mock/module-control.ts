@@ -4,7 +4,7 @@ import { MODULE_GROUPS, MODULES } from "@/config/modules";
 import { ROLE_META, ROLES } from "@/lib/auth/roles";
 import type { SessionPayload } from "@/lib/auth/session";
 import { ModuleControlBody, type ModuleControlOverview } from "@/lib/api/module-control-schemas";
-import { disabledPairs, isLocked, pairKey, saveDisabledPairs } from "@/lib/module-access";
+import { blockedSlugs, disabledPairs, isLocked, pairKey, saveDisabledPairs } from "@/lib/module-access";
 import { audit } from "./audit";
 import { rateLimit } from "./rate-limit";
 import type { MockResult } from "./router";
@@ -25,10 +25,17 @@ async function overview(s: SessionPayload): Promise<ModuleControlOverview> {
     modules: MODULES.map((m) => ({ slug: m.slug, title: m.title, description: m.description, group: m.group, icon: m.icon, phase: m.phase, roles: [...m.roles] })),
     groups: MODULE_GROUPS.filter((g) => MODULES.some((m) => m.group === g)),
     roles: ROLES.map((id) => ({ id, label: ROLE_META[id].label })),
-    disabled: [...(await disabledPairs())].sort(),
+    disabled: [...(await disabledPairs({ fresh: true }))].sort(),
     locked,
     canEdit: s.mfa && s.college === ALL_COLLEGES,
   };
+}
+
+/** GET /module-access: the modules switched off for the caller's own role (every signed-in role). */
+export async function dispatchModuleAccessMine(method: string, segs: string[], s: SessionPayload): Promise<MockResult> {
+  if (segs.length !== 1) return err(404, "not_found", "Not found.");
+  if (method !== "GET") return err(405, "method_not_allowed", "Method not allowed.");
+  return ok({ blocked: await blockedSlugs(s.role) });
 }
 
 export async function dispatchModuleControl(method: string, segs: string[], rawBody: unknown, s: SessionPayload): Promise<MockResult> {
@@ -50,7 +57,15 @@ export async function dispatchModuleControl(method: string, segs: string[], rawB
     if (isLocked(slug, role)) return err(422, "locked", role === "student" ? `${mod.title} stays on for students: they need it to pay their fee.` : `${mod.title} cannot be switched off for the Super Admin.`);
     next.add(k);
   }
-  const before = await disabledPairs();
+  const before = await disabledPairs({ fresh: true });
+  // Someone else (another Super Admin, or this one in another tab) saved since this editor loaded: refuse rather
+  // than silently replacing their changes. The page reloads the latest state and offers to merge.
+  if (parsed.data.base) {
+    const base = new Set(parsed.data.base);
+    if (base.size !== before.size || [...before].some((k) => !base.has(k))) {
+      return err(409, "conflict", "Module access was changed elsewhere while you were editing. Review the latest settings, then save again.");
+    }
+  }
   const off = [...next].filter((k) => !before.has(k));
   const on = [...before].filter((k) => !next.has(k));
   await saveDisabledPairs([...next].sort(), s.name);

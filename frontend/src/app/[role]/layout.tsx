@@ -43,6 +43,7 @@ export default async function PortalLayout({ children, params }: { children: Rea
         isSuperAdmin={role === "admin"}
         nav={nav}
         canChat={can(role, "ai:chat")}
+        accessSignature={[...ctx.blocked].sort().join(",")}
       >
       {role === "student" ? <FeeReminder /> : null}
       {children}

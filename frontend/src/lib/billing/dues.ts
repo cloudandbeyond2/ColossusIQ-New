@@ -122,5 +122,7 @@ export function allowedWhileLocked(segs: string[], role: string): boolean {
   if (a === "auth") return true;
   if (a === "notice-board") return true;
   if (a === "notifications") return true;
+  // Which modules are switched off for the caller's role: the portal menu polls it, nothing private.
+  if (a === "module-access") return true;
   return role === "student" && a === "fees" && b === "me";
 }

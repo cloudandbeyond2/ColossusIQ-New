@@ -4,7 +4,8 @@ vi.mock("server-only", () => ({}));
 
 import { findModule } from "@/config/modules";
 import { ListData, ModuleData } from "@/lib/api/schemas";
-import { ModuleControlOverview, PlatformHealth } from "@/lib/api/module-control-schemas";
+import { ModuleAccessMine, ModuleControlOverview, PlatformHealth } from "@/lib/api/module-control-schemas";
+import { allowedWhileLocked } from "@/lib/billing/dues";
 import { recordAiCall, resetAiLog } from "@/lib/ai/ai-log";
 import { dispatch, moduleEnabled } from "@/lib/api/mock/router";
 import { resetModuleAccessMemory } from "@/lib/module-access";
@@ -69,6 +70,37 @@ describe("Module Control", () => {
     await put(["question-bank|faculty"]);
     expect((await call(faculty, "GET", "modules/question-bank")).status).not.toBe(200);
     expect((await call(admin, "GET", "modules/question-bank")).status).toBe(200);
+  });
+});
+
+describe("Module Control stays in sync", () => {
+  it("refuses a save made from outdated settings instead of overwriting them", async () => {
+    // Another tab or Super Admin switches Clubs off for students.
+    expect((await call(admin, "PUT", "module-control", { disabled: ["clubs|student"], base: [] })).status).toBe(200);
+    // This editor still started from "everything on": its save would silently undo that change.
+    const stale = await call(admin, "PUT", "module-control", { disabled: ["sports|student"], base: [] });
+    expect(stale.status).toBe(409);
+    expect(JSON.stringify(stale.body)).toContain("conflict");
+    expect(ModuleControlOverview.parse((await call(admin, "GET", "module-control")).body).disabled).toEqual(["clubs|student"]);
+    // Saving again from the latest settings (merged) goes through, in any order.
+    const merged = await call(admin, "PUT", "module-control", { disabled: ["sports|student", "clubs|student"], base: ["clubs|student"] });
+    expect(merged.status).toBe(200);
+    expect(ModuleControlOverview.parse(merged.body).disabled).toEqual(["clubs|student", "sports|student"]);
+    // Saves without a base (older clients) still replace the whole set.
+    expect((await put([])).status).toBe(200);
+  });
+
+  it("tells every signed-in role which of its modules are off, for the menu to re-sync", async () => {
+    const mine = async (s: SessionPayload) => ModuleAccessMine.parse((await call(s, "GET", "module-access")).body).blocked;
+    expect(await mine(student)).toEqual([]);
+    await put(["clubs|student", "question-bank|faculty"]);
+    expect(await mine(student)).toEqual(["clubs"]);
+    expect(await mine(faculty)).toEqual(["question-bank"]);
+    expect(await mine(admin)).toEqual([]);
+    expect((await call(student, "POST", "module-access", {})).status).toBe(405);
+    // Reachable while a fee lock holds everything else back.
+    expect(allowedWhileLocked(["module-access"], "student")).toBe(true);
+    expect(allowedWhileLocked(["module-access"], "faculty")).toBe(true);
   });
 });
 

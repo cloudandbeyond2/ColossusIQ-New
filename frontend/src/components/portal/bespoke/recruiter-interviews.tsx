@@ -1,480 +1,682 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AlertCircle,
-  Award,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  ExternalLink,
-  Filter,
-  MapPin,
-  MessageSquare,
-  Plus,
-  Search,
-  Sparkles,
-  Star,
-  Trash2,
-  User,
-  Users,
-  Video,
-  X,
-} from "lucide-react";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import {
-  INTERVIEW_RECOMMENDATIONS,
   INTERVIEW_ROUNDS,
   INTERVIEW_STATUSES,
-  InterviewRecommendation,
-  InterviewRound,
   InterviewScheduleItem,
-  InterviewStatus,
   InterviewsOverview,
+  type InterviewStatus,
   type SubmitInterviewFeedbackInput,
 } from "@/lib/api/recruiter-schemas";
 import type { Role } from "@/lib/auth/roles";
 import { TemplateSkeleton } from "@/components/modules/shared";
+import { Fi } from "@/components/ui/icon";
 import { LoadError } from "@/components/ui/load-error";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  EmptyState,
-  Progress,
-  inputClass,
-} from "@/components/ui/primitives";
+import { SideDrawer } from "@/components/ui/side-drawer";
+import { Badge, Button, buttonClass, Card, EmptyState, Field, inputClass, LinkButton } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
+import {
+  CandidateAvatar,
+  ConfirmDialog,
+  dialogBodyClass,
+  dialogFooterClass,
+  FormDialog,
+  INTERVIEW_STATUS_META,
+  RECOMMENDATION_TONE,
+  ScoreMeter,
+  StatTile,
+  Toast,
+  useToast,
+} from "./recruiter-kit";
 
-const STATUS_TONES: Record<InterviewStatus, "brand" | "amber" | "teal" | "sky" | "rose"> = {
-  Scheduled: "brand",
-  "In Progress": "amber",
-  Completed: "teal",
-  Rescheduled: "sky",
-  Cancelled: "rose",
-};
+type Verdict = SubmitInterviewFeedbackInput["recommendation"];
+type Quick = "none" | "today" | "feedback";
 
-const REC_TONES: Record<InterviewRecommendation, "teal" | "brand" | "amber" | "rose" | "neutral"> = {
-  "Strong Hire": "teal",
-  Hire: "brand",
-  Hold: "amber",
-  "No Hire": "rose",
-  "Pending Evaluation": "neutral",
-};
+const VERDICTS: Array<{ value: Verdict; label: string; hint: string; icon: string }> = [
+  { value: "Strong Hire", label: "Strong hire", hint: "Fast-track to the next round or offer", icon: "star" },
+  { value: "Hire", label: "Hire", hint: "Meets the bar", icon: "check-circle" },
+  { value: "Hold", label: "Hold", hint: "Needs a second review", icon: "pause" },
+  { value: "No Hire", label: "No hire", hint: "Does not meet the bar", icon: "cross-circle" },
+];
+
+const isToday = (i: InterviewScheduleItem) => i.status === "Scheduled" && i.dateTime.toLowerCase().includes("today");
+const awaitingFeedback = (i: InterviewScheduleItem) => i.status === "Completed" && i.recommendation === "Pending Evaluation";
+const canJoin = (i: InterviewScheduleItem) => !!i.meetingLink && (i.status === "Scheduled" || i.status === "In Progress" || i.status === "Rescheduled");
 
 export function RecruiterInterviewsModule({ role: _role }: { role?: Role }) {
   const qc = useQueryClient();
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [roundFilter, setRoundFilter] = useState("All");
+  const { toast, show, dismiss } = useToast();
+  const [status, setStatus] = useState<"All" | InterviewStatus>("All");
+  const [round, setRound] = useState("All");
+  const [quick, setQuick] = useState<Quick>("none");
+  const [search, setSearch] = useState("");
+  const [view, setView] = useState<"table" | "grid">("table");
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [feedbackFor, setFeedbackFor] = useState<InterviewScheduleItem | null>(null);
+  const [cancelling, setCancelling] = useState<InterviewScheduleItem | null>(null);
 
-  // Modals
-  const [feedbackInterview, setFeedbackInterview] = useState<InterviewScheduleItem | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  // One request for the whole schedule: the status tabs show counts, and filtering happens here.
+  const { data, isPending, isError, error, refetch, isFetching } = useQuery({
+    queryKey: ["recruiter-interviews", "all"],
+    queryFn: () => apiFetch("/api/v1/recruiter/interviews", InterviewsOverview),
+  });
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 4000);
+  const feedback = useMutation({
+    mutationFn: ({ id, input }: { id: string; input: SubmitInterviewFeedbackInput }) => apiFetch(`/api/v1/recruiter/interviews/${id}`, z.any(), { method: "PATCH", body: input }),
+    onSuccess: (updated) => {
+      void qc.invalidateQueries({ queryKey: ["recruiter-interviews"] });
+      void qc.invalidateQueries({ queryKey: ["recruiter-shortlists"] });
+      void qc.invalidateQueries({ queryKey: ["home"] });
+      setFeedbackFor(null);
+      show(`Feedback saved for ${updated.candidateName}: ${updated.recommendation}.`);
+    },
+    onError: (err) => show(err instanceof ApiError ? err.message : "Could not save the feedback. Try again.", "error"),
+  });
+
+  const cancel = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/v1/recruiter/interviews/${id}`, z.any(), { method: "DELETE" }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["recruiter-interviews"] });
+      void qc.invalidateQueries({ queryKey: ["home"] });
+      show(`Interview with ${cancelling?.candidateName ?? "the candidate"} cancelled.`);
+      if (cancelling && previewId === cancelling.id) setPreviewId(null);
+      setCancelling(null);
+    },
+    onError: (err) => show(err instanceof ApiError ? err.message : "Could not cancel the interview. Try again.", "error"),
+  });
+
+  const all = useMemo(() => data?.interviews ?? [], [data?.interviews]);
+  const base = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return all.filter((i) => {
+      if (round !== "All" && i.round !== round) return false;
+      if (quick === "today" && !isToday(i)) return false;
+      if (quick === "feedback" && !awaitingFeedback(i)) return false;
+      if (q && ![i.candidateName, i.roll, i.roleRequisition, i.panelists].some((v) => v.toLowerCase().includes(q))) return false;
+      return true;
+    });
+  }, [all, round, quick, search]);
+  const statusCounts = useMemo(() => Object.fromEntries(INTERVIEW_STATUSES.map((s) => [s, base.filter((i) => i.status === s).length])) as Record<InterviewStatus, number>, [base]);
+  const rows = useMemo(() => (status === "All" ? base : base.filter((i) => i.status === status)), [base, status]);
+  const preview = previewId ? (all.find((i) => i.id === previewId) ?? null) : null;
+  const filtered = status !== "All" || round !== "All" || quick !== "none" || !!search.trim();
+
+  const resetFilters = () => {
+    setStatus("All");
+    setRound("All");
+    setQuick("none");
+    setSearch("");
+  };
+  const toggleQuick = (q: Quick) => {
+    setStatus("All");
+    setQuick((cur) => (cur === q ? "none" : q));
+  };
+  const toggleStatus = (s: InterviewStatus) => {
+    setQuick("none");
+    setStatus((cur) => (cur === s ? "All" : s));
   };
 
-  // Build query
-  const queryString = useMemo(() => {
-    const params = new URLSearchParams();
-    if (statusFilter !== "All") params.set("status", statusFilter);
-    if (roundFilter !== "All") params.set("round", roundFilter);
-    return params.toString();
-  }, [statusFilter, roundFilter]);
-
-  // Fetch Interviews
-  const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["recruiter-interviews", queryString],
-    queryFn: () =>
-      apiFetch(
-        `/api/v1/recruiter/interviews${queryString ? `?${queryString}` : ""}`,
-        InterviewsOverview
-      ),
-  });
-
-  // Submit Feedback Mutation
-  const feedbackMutation = useMutation({
-    mutationFn: ({ id, input }: { id: string; input: SubmitInterviewFeedbackInput }) =>
-      apiFetch(`/api/v1/recruiter/interviews/${id}`, z.any(), {
-        method: "PATCH",
-        body: input,
-      }),
-    onSuccess: (updated) => {
-      qc.invalidateQueries({ queryKey: ["recruiter-interviews"] });
-      qc.invalidateQueries({ queryKey: ["recruiter-shortlists"] });
-      qc.invalidateQueries({ queryKey: ["home"] });
-      setFeedbackInterview(null);
-      showToast(
-        `Feedback recorded for ${updated.candidateName}: recommendation "${updated.recommendation}"`
-      );
-    },
-    onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Failed to submit feedback");
-    },
-  });
-
-  // Cancel Interview Mutation
-  const cancelMutation = useMutation({
-    mutationFn: (id: string) =>
-      apiFetch(`/api/v1/recruiter/interviews/${id}`, z.any(), {
-        method: "DELETE",
-      }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["recruiter-interviews"] });
-      qc.invalidateQueries({ queryKey: ["home"] });
-      showToast("Interview round cancelled");
-    },
-    onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Failed to cancel interview");
-    },
-  });
-
-  if (isLoading) return <TemplateSkeleton />;
-  if (isError || !data) return <LoadError error={error} onRetry={() => { refetch(); }} />;
+  if (isPending) return <TemplateSkeleton />;
+  if (isError) return <LoadError error={error} onRetry={() => void refetch()} />;
 
   return (
-    <div className="space-y-6">
-      {/* Toast Notification */}
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl bg-ink px-4 py-3 text-sm text-surface shadow-2xl animate-in fade-in slide-in-from-bottom-2">
-          <Sparkles className="size-4 text-gold shrink-0" />
-          <span>{toast}</span>
-        </div>
-      )}
+    <div className="@container space-y-6">
+      <Toast toast={toast} onDismiss={dismiss} />
 
-      {/* METRIC KPI SUMMARY CARDS */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
-        {/* KPI 1: Upcoming Today */}
-        <Card className="p-3 sm:p-4 border-l-4 border-l-brand">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-ink-3">
-              Panels Today
-            </span>
-            <span className="rounded-lg bg-brand-soft p-1.5 text-brand">
-              <Calendar className="size-4" />
-            </span>
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-xl sm:text-2xl font-bold tracking-tight text-ink">
-              {data.upcomingTodayCount}
-            </span>
-            <Badge tone="brand" className="text-[10px]">
-              Live Today
-            </Badge>
-          </div>
-          <p className="mt-1 text-[11px] text-ink-3">Scheduled evaluation rounds</p>
-        </Card>
+      <section aria-label="Interview overview" className="grid grid-cols-1 gap-3 @min-[19rem]:grid-cols-2 @min-[60rem]:grid-cols-4">
+        <StatTile label="Panels today" value={data.upcomingTodayCount} note="Scheduled for today" tone="brand" icon="calendar-clock" onClick={() => toggleQuick("today")} active={quick === "today"} />
+        <StatTile label="Scheduled" value={data.thisWeekCount} note="Upcoming technical and HR rounds" tone="sky" icon="calendar" onClick={() => toggleStatus("Scheduled")} active={status === "Scheduled" && quick === "none"} />
+        <StatTile label="Completed" value={data.completedCount} note="Rounds held" tone="teal" icon="check-circle" onClick={() => toggleStatus("Completed")} active={status === "Completed" && quick === "none"} />
+        <StatTile
+          label="Awaiting feedback"
+          value={data.pendingFeedbackCount}
+          note={data.pendingFeedbackCount ? "Verdicts still to record" : "Every verdict is in"}
+          tone="amber"
+          icon="comment-alt"
+          onClick={() => toggleQuick("feedback")}
+          active={quick === "feedback"}
+        />
+      </section>
 
-        {/* KPI 2: This Week */}
-        <Card className="p-3 sm:p-4 border-l-4 border-l-sky">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-ink-3">
-              Scheduled (7 Days)
-            </span>
-            <span className="rounded-lg bg-sky-soft p-1.5 text-sky">
-              <Clock className="size-4" />
-            </span>
+      <Card className="overflow-hidden">
+        <div className="space-y-3 border-b border-line p-3 sm:p-4">
+          <div className="flex flex-col gap-3 @5xl:flex-row @5xl:items-center @5xl:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-0 flex-[1_1_16rem] @5xl:w-72 @5xl:flex-none">
+                <Fi name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-3" />
+                <label htmlFor="iv-search" className="sr-only">
+                  Search interviews
+                </label>
+                <input
+                  id="iv-search"
+                  type="search"
+                  value={search}
+                  maxLength={80}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search candidate, role or panel…"
+                  className={cn(inputClass, "h-10 py-0 pl-9!")}
+                />
+              </div>
+              <label htmlFor="iv-round-filter" className="sr-only">
+                Round
+              </label>
+              <select id="iv-round-filter" value={round} onChange={(e) => setRound(e.target.value)} className={cn(inputClass, "h-10 w-auto! py-0", round !== "All" && "border-brand/40! bg-brand-soft/40!")}>
+                <option value="All">All rounds</option>
+                {INTERVIEW_ROUNDS.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+              {quick !== "none" ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-brand/20 bg-brand-soft py-0.5 pl-2.5 pr-1 text-xs font-medium text-brand">
+                  {quick === "today" ? "Today only" : "Awaiting feedback"}
+                  <button type="button" onClick={() => setQuick("none")} className="grid size-5 place-items-center rounded-full hover:bg-brand/15" aria-label="Remove filter">
+                    <Fi name="cross-small" className="text-[10px]" />
+                  </button>
+                </span>
+              ) : null}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+                <Fi name="refresh" className={cn(isFetching && "animate-spin")} /> {isFetching ? "Refreshing…" : "Refresh"}
+              </Button>
+              <div className="p-segment shrink-0" role="tablist" aria-label="Layout">
+                <button type="button" role="tab" aria-selected={view === "table"} onClick={() => setView("table")} aria-label="Table view" title="Table view">
+                  <Fi name="list" />
+                </button>
+                <button type="button" role="tab" aria-selected={view === "grid"} onClick={() => setView("grid")} aria-label="Card view" title="Card view">
+                  <Fi name="apps" />
+                </button>
+              </div>
+            </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-xl sm:text-2xl font-bold tracking-tight text-ink">
-              {data.thisWeekCount}
-            </span>
-            <span className="text-[11px] text-sky font-semibold">Active</span>
-          </div>
-          <p className="mt-1 text-[11px] text-ink-3">Across coding & HR panels</p>
-        </Card>
-
-        {/* KPI 3: Completed */}
-        <Card className="p-3 sm:p-4 border-l-4 border-l-teal">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-ink-3">
-              Completed Rounds
-            </span>
-            <span className="rounded-lg bg-teal-soft p-1.5 text-teal">
-              <CheckCircle2 className="size-4" />
-            </span>
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-xl sm:text-2xl font-bold tracking-tight text-ink">
-              {data.completedCount}
-            </span>
-            <span className="text-[11px] text-teal font-semibold">Evaluated</span>
-          </div>
-          <p className="mt-1 text-[11px] text-ink-3">Finished panel discussions</p>
-        </Card>
-
-        {/* KPI 4: Pending Feedback */}
-        <Card className="p-3 sm:p-4 border-l-4 border-l-amber">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-ink-3">
-              Pending Feedback
-            </span>
-            <span className="rounded-lg bg-amber-soft p-1.5 text-amber">
-              <MessageSquare className="size-4" />
-            </span>
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-xl sm:text-2xl font-bold tracking-tight text-ink">
-              {data.pendingFeedbackCount}
-            </span>
-            <span className="text-[11px] text-amber font-semibold">Action Needed</span>
-          </div>
-          <p className="mt-1 text-[11px] text-ink-3">Interviews awaiting panel verdict</p>
-        </Card>
-      </div>
-
-      {/* FILTER TOOLBAR */}
-      <Card className="p-3 sm:p-4">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Calendar className="size-4 text-brand" />
-            <h3 className="text-xs sm:text-sm font-bold text-ink">
-              Candidate Interview Schedule & Evaluation Desk
-            </h3>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Status Filter */}
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 rounded-xl border border-line bg-surface px-2.5 text-xs text-ink focus:border-brand focus:outline-hidden"
-            >
-              <option value="All">All Statuses</option>
-              {INTERVIEW_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
+          <div className="-mx-1 overflow-x-auto px-1 pb-0.5">
+            <div className="p-segment w-max" role="tablist" aria-label="Filter by status">
+              <button type="button" role="tab" aria-selected={status === "All"} onClick={() => setStatus("All")}>
+                All <span className="p-count">{base.length}</span>
+              </button>
+              {INTERVIEW_STATUSES.map((s) => (
+                <button key={s} type="button" role="tab" aria-selected={status === s} onClick={() => setStatus(s)}>
+                  {s} <span className="p-count">{statusCounts[s]}</span>
+                </button>
               ))}
-            </select>
-
-            {/* Round Filter */}
-            <select
-              value={roundFilter}
-              onChange={(e) => setRoundFilter(e.target.value)}
-              className="h-9 rounded-xl border border-line bg-surface px-2.5 text-xs text-ink focus:border-brand focus:outline-hidden"
-            >
-              <option value="All">All Rounds</option>
-              {INTERVIEW_ROUNDS.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
+            </div>
           </div>
         </div>
+
+        {rows.length === 0 ? (
+          <div className="p-6">
+            {all.length === 0 ? (
+              <EmptyState
+                title="No interviews yet"
+                body="Schedule a panel from Shortlists: open a candidate, then choose Schedule interview."
+                action={
+                  <LinkButton href="/recruiter/shortlists">
+                    <Fi name="square-kanban" /> Go to shortlists
+                  </LinkButton>
+                }
+              />
+            ) : (
+              <EmptyState
+                title="No interviews match"
+                body={filtered ? "Try another status, round or search term." : undefined}
+                action={
+                  <Button variant="secondary" onClick={resetFilters}>
+                    <Fi name="rotate-left" /> Reset filters
+                  </Button>
+                }
+              />
+            )}
+          </div>
+        ) : view === "grid" ? (
+          <ul className="grid gap-4 p-4 @2xl:grid-cols-2 @6xl:grid-cols-3">
+            {rows.map((i) => (
+              <li key={i.id}>
+                <InterviewCard item={i} onPreview={() => setPreviewId(i.id)} onFeedback={() => setFeedbackFor(i)} onCancel={() => setCancelling(i)} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <>
+            <div className="hidden overflow-x-auto @4xl:block">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr>
+                    <th scope="col" className="px-4 py-3">Candidate</th>
+                    <th scope="col" className="px-4 py-3">Round</th>
+                    <th scope="col" className="px-4 py-3">When</th>
+                    <th scope="col" className="hidden px-4 py-3 @6xl:table-cell">Panel</th>
+                    <th scope="col" className="px-4 py-3">Status</th>
+                    <th scope="col" className="px-4 py-3">Verdict</th>
+                    <th scope="col" className="px-4 py-3 text-right">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {rows.map((i) => (
+                    <tr key={i.id}>
+                      <td className="px-4 py-3">
+                        <div className="flex min-w-52 items-center gap-3">
+                          <CandidateAvatar name={i.candidateName} />
+                          <div className="min-w-0">
+                            <button type="button" onClick={() => setPreviewId(i.id)} className="block max-w-full truncate text-left font-medium text-ink hover:text-brand">
+                              {i.candidateName}
+                            </button>
+                            <p className="truncate text-xs text-ink-3">{i.roleRequisition}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="whitespace-nowrap text-ink">{i.round}</p>
+                        <p className="text-xs text-ink-3">{i.durationMinutes} min</p>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <span className={cn("inline-flex items-center gap-1.5", isToday(i) ? "font-medium text-brand" : "text-ink")}>
+                          <Fi name="clock" className="text-ink-3" /> {i.dateTime}
+                        </span>
+                      </td>
+                      <td className="hidden max-w-56 px-4 py-3 @6xl:table-cell">
+                        <span className="block truncate text-ink-2" title={i.panelists}>
+                          {i.panelists}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge tone={INTERVIEW_STATUS_META[i.status].tone}>
+                          <Fi name={INTERVIEW_STATUS_META[i.status].icon} /> {i.status}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        <VerdictCell item={i} />
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1">
+                          <button type="button" className="p-icon-action" onClick={() => setPreviewId(i.id)} aria-label={`Preview interview with ${i.candidateName}`} title="Preview">
+                            <Fi name="eye" />
+                          </button>
+                          {canJoin(i) ? (
+                            <a href={i.meetingLink} target="_blank" rel="noopener noreferrer" className="p-icon-action" aria-label={`Join meeting with ${i.candidateName}`} title="Join meeting">
+                              <Fi name="video-camera" />
+                            </a>
+                          ) : null}
+                          {i.status === "Scheduled" ? (
+                            <button type="button" className="p-icon-action" data-tone="danger" onClick={() => setCancelling(i)} aria-label={`Cancel interview with ${i.candidateName}`} title="Cancel interview">
+                              <Fi name="calendar-xmark" />
+                            </button>
+                          ) : null}
+                          <Button size="sm" variant={awaitingFeedback(i) ? "primary" : "secondary"} onClick={() => setFeedbackFor(i)} className="ml-1">
+                            <Fi name="comment-alt" /> {i.status === "Completed" && !awaitingFeedback(i) ? "Edit verdict" : "Feedback"}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="divide-y divide-line @4xl:hidden">
+              {rows.map((i) => (
+                <li key={i.id} className="flex items-start gap-3 px-4 py-3.5">
+                  <CandidateAvatar name={i.candidateName} />
+                  <div className="min-w-0 flex-1">
+                    <button type="button" onClick={() => setPreviewId(i.id)} className="block max-w-full truncate text-left font-medium text-ink">
+                      {i.candidateName}
+                    </button>
+                    <p className="truncate text-xs text-ink-3">
+                      {i.round} · {i.dateTime}
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <Badge tone={INTERVIEW_STATUS_META[i.status].tone}>{i.status}</Badge>
+                      {i.status === "Completed" ? <Badge tone={RECOMMENDATION_TONE[i.recommendation]}>{i.recommendation}</Badge> : null}
+                    </div>
+                  </div>
+                  <Button size="sm" variant="secondary" onClick={() => setFeedbackFor(i)}>
+                    <Fi name="comment-alt" /> Feedback
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {rows.length ? (
+          <p className="border-t border-line px-4 py-3 text-xs text-ink-3">
+            Showing <span className="font-semibold text-ink">{rows.length}</span> of <span className="font-semibold text-ink">{all.length}</span> interview{all.length === 1 ? "" : "s"}
+          </p>
+        ) : null}
       </Card>
 
-      {/* INTERVIEWS LIST */}
-      {data.interviews.length === 0 ? (
-        <Card className="p-8">
-          <EmptyState
-            title="No scheduled interviews found"
-            body="No interviews matched the selected filter criteria. To schedule interviews, head over to the Shortlists tab and click 'Interview' on any candidate."
-          />
-        </Card>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {data.interviews.map((item) => (
-            <Card
-              key={item.id}
-              className="flex flex-col justify-between overflow-hidden border border-line bg-surface hover:shadow-md transition"
-            >
-              <div className="p-4 sm:p-5">
-                {/* Header Row: Badges */}
-                <div className="flex items-center justify-between gap-2 mb-2.5">
-                  <Badge tone={STATUS_TONES[item.status]} className="text-[10px] font-semibold">
-                    {item.status}
-                  </Badge>
-                  <span className="text-[11px] font-mono font-semibold text-brand flex items-center gap-1">
-                    <Clock className="size-3" /> {item.dateTime}
-                  </span>
-                </div>
+      <SideDrawer open={!!preview} onClose={() => setPreviewId(null)} label="Interview details" icon="calendar-clock" labelledBy="iv-preview-title">
+        {preview ? <InterviewPreview item={preview} onFeedback={() => setFeedbackFor(preview)} onCancel={() => setCancelling(preview)} /> : null}
+      </SideDrawer>
 
-                {/* Candidate & Role */}
-                <h3 className="text-base font-bold text-ink">{item.candidateName}</h3>
-                <p className="text-xs font-semibold text-brand mt-0.5">
-                  {item.roleRequisition} · {item.roll}
-                </p>
+      <FormDialog
+        open={!!feedbackFor}
+        onClose={() => setFeedbackFor(null)}
+        title={feedbackFor?.status === "Completed" && !awaitingFeedback(feedbackFor) ? "Update verdict" : "Record interview feedback"}
+        description={feedbackFor ? `${feedbackFor.candidateName} · ${feedbackFor.round}` : undefined}
+        icon="comment-alt"
+      >
+        {feedbackFor ? <FeedbackForm item={feedbackFor} busy={feedback.isPending} onCancel={() => setFeedbackFor(null)} onSubmit={(input) => feedback.mutate({ id: feedbackFor.id, input })} /> : null}
+      </FormDialog>
 
-                {/* Round Badge */}
-                <div className="mt-2.5">
-                  <Badge tone="neutral" className="text-xs font-medium">
-                    {item.round}
-                  </Badge>
-                  <span className="text-[11px] text-ink-3 ml-2">
-                    ({item.durationMinutes} mins)
-                  </span>
-                </div>
-
-                {/* Panelists */}
-                <div className="mt-3 rounded-xl border border-line bg-surface-2/40 p-2.5 text-xs space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-ink-3 block">
-                    Assigned Evaluation Panel
-                  </span>
-                  <p className="font-semibold text-ink line-clamp-1">{item.panelists}</p>
-                </div>
-
-                {/* Location / Meeting link */}
-                <div className="mt-2.5 flex items-center justify-between text-[11px] text-ink-3">
-                  <span className="flex items-center gap-1 truncate max-w-[180px]">
-                    <MapPin className="size-3 text-amber shrink-0" />
-                    <span className="truncate">{item.location}</span>
-                  </span>
-
-                  {item.meetingLink && (
-                    <a
-                      href={item.meetingLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-brand font-semibold hover:underline inline-flex items-center gap-1"
-                    >
-                      <span>Join Meet</span>
-                      <ExternalLink className="size-3" />
-                    </a>
-                  )}
-                </div>
-
-                {/* Completed Verdict / Recommendation */}
-                {item.status === "Completed" && (
-                  <div className="mt-3.5 rounded-xl border border-teal/30 bg-teal-soft/20 p-2.5 text-xs">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-semibold text-ink">Score: {item.feedbackScore}/100</span>
-                      <Badge tone={REC_TONES[item.recommendation]} className="text-[10px] font-bold">
-                        {item.recommendation}
-                      </Badge>
-                    </div>
-                    {item.feedbackNotes && (
-                      <p className="text-[11px] text-ink-2 italic line-clamp-2">
-                        &quot;{item.feedbackNotes}&quot;
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Card Footer Actions */}
-              <div className="flex items-center justify-between border-t border-line bg-surface-2/30 px-4 py-2.5">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setFeedbackInterview(item)}
-                  className="h-8 px-2.5 text-xs gap-1"
-                >
-                  <MessageSquare className="size-3.5" />
-                  <span>{item.status === "Completed" ? "Update Verdict" : "Submit Feedback"}</span>
-                </Button>
-
-                {item.status === "Scheduled" && (
-                  <button
-                    onClick={() => {
-                      if (confirm(`Cancel interview for ${item.candidateName}?`)) {
-                        cancelMutation.mutate(item.id);
-                      }
-                    }}
-                    className="text-xs text-ink-3 hover:text-rose p-1 transition"
-                    title="Cancel round"
-                  >
-                    Cancel
-                  </button>
-                )}
-              </div>
-            </Card>
-          ))}
-        </div>
-      )}
-
-      {/* MODAL: SUBMIT / UPDATE INTERVIEW FEEDBACK */}
-      {feedbackInterview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-3 sm:p-4 backdrop-blur-xs overflow-y-auto">
-          <Card className="w-full max-w-md p-4 sm:p-6 shadow-2xl animate-in fade-in zoom-in-95 my-auto">
-            <div className="mb-3.5 flex items-center justify-between border-b border-line pb-3">
-              <div>
-                <h3 className="text-base font-bold text-ink">Interview Panel Feedback</h3>
-                <p className="text-xs text-ink-3">
-                  {feedbackInterview.candidateName} · {feedbackInterview.round}
-                </p>
-              </div>
-              <button
-                onClick={() => setFeedbackInterview(null)}
-                className="rounded p-1 text-ink-3 hover:text-ink"
-              >
-                <X className="size-5" />
-              </button>
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const fd = new FormData(e.currentTarget);
-                feedbackMutation.mutate({
-                  id: feedbackInterview.id,
-                  input: {
-                    feedbackScore: Number(fd.get("feedbackScore")),
-                    recommendation: fd.get("recommendation") as "Strong Hire" | "Hire" | "Hold" | "No Hire",
-                    feedbackNotes: String(fd.get("feedbackNotes")),
-                    status: "Completed",
-                  },
-                });
-              }}
-              className="space-y-3.5 text-xs"
-            >
-              <div>
-                <label className="block font-semibold text-ink">Evaluation Score (0 - 100) *</label>
-                <input
-                  type="number"
-                  name="feedbackScore"
-                  required
-                  min={0}
-                  max={100}
-                  defaultValue={feedbackInterview.feedbackScore || 85}
-                  className={cn(inputClass, "mt-1")}
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-ink">Panel Recommendation *</label>
-                <select
-                  name="recommendation"
-                  defaultValue={feedbackInterview.recommendation === "Pending Evaluation" ? "Hire" : feedbackInterview.recommendation}
-                  className={cn(inputClass, "mt-1")}
-                >
-                  <option value="Strong Hire">Strong Hire (Fast-track to next round / offer)</option>
-                  <option value="Hire">Hire (Meets bar)</option>
-                  <option value="Hold">Hold (Need secondary review)</option>
-                  <option value="No Hire">No Hire (Does not meet bar)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-ink">Technical & Behavioral Feedback *</label>
-                <textarea
-                  name="feedbackNotes"
-                  required
-                  rows={4}
-                  defaultValue={feedbackInterview.feedbackNotes}
-                  placeholder="Summarize candidate's problem-solving depth, coding structure, architectural trade-offs, and communication..."
-                  className={cn(inputClass, "mt-1 resize-none")}
-                />
-              </div>
-
-              <div className="mt-4 flex items-center justify-end gap-2 border-t border-line pt-3">
-                <Button variant="secondary" type="button" onClick={() => setFeedbackInterview(null)}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={feedbackMutation.isPending}>
-                  {feedbackMutation.isPending ? "Submitting..." : "Save Verdict"}
-                </Button>
-              </div>
-            </form>
-          </Card>
-        </div>
-      )}
+      <ConfirmDialog
+        open={!!cancelling}
+        onClose={() => setCancelling(null)}
+        onConfirm={() => cancelling && cancel.mutate(cancelling.id)}
+        busy={cancel.isPending}
+        icon="calendar-xmark"
+        title="Cancel this interview?"
+        body={
+          cancelling ? (
+            <>
+              The <strong className="font-semibold text-ink">{cancelling.round}</strong> with <strong className="font-semibold text-ink">{cancelling.candidateName}</strong> ({cancelling.dateTime}) will be cancelled. You can schedule a new round from Shortlists.
+            </>
+          ) : null
+        }
+        confirmLabel="Cancel interview"
+        cancelLabel="Keep interview"
+      />
     </div>
+  );
+}
+
+function VerdictCell({ item: i }: { item: InterviewScheduleItem }) {
+  if (i.status !== "Completed") return <span className="text-xs text-ink-3">—</span>;
+  if (i.recommendation === "Pending Evaluation") {
+    return (
+      <Badge tone="amber">
+        <Fi name="hourglass-end" /> Awaiting feedback
+      </Badge>
+    );
+  }
+  return (
+    <div className="flex items-center gap-2">
+      <Badge tone={RECOMMENDATION_TONE[i.recommendation]}>{i.recommendation}</Badge>
+      <span className="text-xs tabular-nums text-ink-3">{i.feedbackScore}/100</span>
+    </div>
+  );
+}
+
+function InterviewCard({ item: i, onPreview, onFeedback, onCancel }: { item: InterviewScheduleItem; onPreview: () => void; onFeedback: () => void; onCancel: () => void }) {
+  return (
+    <article className="card-hover flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+      <div className="flex-1 space-y-3.5 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <Badge tone={INTERVIEW_STATUS_META[i.status].tone}>
+            <Fi name={INTERVIEW_STATUS_META[i.status].icon} /> {i.status}
+          </Badge>
+          <span className={cn("inline-flex items-center gap-1.5 text-xs", isToday(i) ? "font-semibold text-brand" : "text-ink-3")}>
+            <Fi name="clock" /> {i.dateTime}
+          </span>
+        </div>
+        <div className="flex items-start gap-3">
+          <CandidateAvatar name={i.candidateName} />
+          <div className="min-w-0">
+            <button type="button" onClick={onPreview} className="block max-w-full truncate text-left font-semibold text-ink hover:text-brand">
+              {i.candidateName}
+            </button>
+            <p className="truncate text-xs text-ink-3">
+              {i.roleRequisition} · {i.roll}
+            </p>
+          </div>
+        </div>
+        <dl className="divide-y divide-line overflow-hidden rounded-xl border border-line text-xs">
+          <div className="flex items-center gap-2 px-3 py-2">
+            <dt className="flex w-20 shrink-0 items-center gap-1.5 text-ink-3">
+              <Fi name="list" /> Round
+            </dt>
+            <dd className="min-w-0 truncate text-ink">
+              {i.round} · {i.durationMinutes} min
+            </dd>
+          </div>
+          <div className="flex items-center gap-2 px-3 py-2">
+            <dt className="flex w-20 shrink-0 items-center gap-1.5 text-ink-3">
+              <Fi name="users-alt" /> Panel
+            </dt>
+            <dd className="min-w-0 truncate text-ink" title={i.panelists}>
+              {i.panelists}
+            </dd>
+          </div>
+          <div className="flex items-center gap-2 px-3 py-2">
+            <dt className="flex w-20 shrink-0 items-center gap-1.5 text-ink-3">
+              <Fi name="marker" /> Where
+            </dt>
+            <dd className="min-w-0 truncate text-ink" title={i.location}>
+              {i.location}
+            </dd>
+          </div>
+        </dl>
+        {i.status === "Completed" ? (
+          <div className="rounded-xl border border-line bg-surface-2/40 px-3 py-2.5">
+            <VerdictCell item={i} />
+            {i.feedbackNotes ? <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-ink-2">{i.feedbackNotes}</p> : null}
+          </div>
+        ) : null}
+      </div>
+      <div className="flex items-center justify-between gap-2 border-t border-line bg-surface-2/40 px-4 py-3">
+        <div className="flex items-center gap-1">
+          {canJoin(i) ? (
+            <a href={i.meetingLink} target="_blank" rel="noopener noreferrer" className="p-icon-action" aria-label={`Join meeting with ${i.candidateName}`} title="Join meeting">
+              <Fi name="video-camera" />
+            </a>
+          ) : null}
+          {i.status === "Scheduled" ? (
+            <button type="button" className="p-icon-action" data-tone="danger" onClick={onCancel} aria-label={`Cancel interview with ${i.candidateName}`} title="Cancel interview">
+              <Fi name="calendar-xmark" />
+            </button>
+          ) : null}
+        </div>
+        <Button size="sm" variant={awaitingFeedback(i) ? "primary" : "secondary"} onClick={onFeedback}>
+          <Fi name="comment-alt" /> {i.status === "Completed" && !awaitingFeedback(i) ? "Edit verdict" : "Feedback"}
+        </Button>
+      </div>
+    </article>
+  );
+}
+
+function InterviewPreview({ item: i, onFeedback, onCancel }: { item: InterviewScheduleItem; onFeedback: () => void; onCancel: () => void }) {
+  const details: Array<[string, string, string]> = [
+    ["calendar", "When", i.dateTime],
+    ["clock", "Duration", `${i.durationMinutes} minutes`],
+    ["list", "Round", i.round],
+    ["marker", "Location", i.location || "—"],
+  ];
+  const panel = i.panelists
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const verdictIn = i.status === "Completed" && i.recommendation !== "Pending Evaluation";
+  return (
+    <>
+      <div className="border-b border-line px-5 py-5">
+        <div className="flex items-start gap-3.5">
+          <CandidateAvatar name={i.candidateName} size="lg" />
+          <div className="min-w-0 flex-1">
+            <h2 id="iv-preview-title" className="text-lg font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
+              {i.candidateName}
+            </h2>
+            <p className="mt-0.5 text-xs text-ink-3">
+              {i.roleRequisition} · <span className="font-mono">{i.roll}</span>
+            </p>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              <Badge tone={INTERVIEW_STATUS_META[i.status].tone}>
+                <Fi name={INTERVIEW_STATUS_META[i.status].icon} /> {i.status}
+              </Badge>
+              {isToday(i) ? (
+                <Badge tone="brand">
+                  <Fi name="bolt" /> Today
+                </Badge>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
+        <section>
+          <h3 className="eyebrow mb-2.5">Schedule</h3>
+          <dl className="divide-y divide-line overflow-hidden rounded-xl border border-line text-sm">
+            {details.map(([icon, label, value]) => (
+              <div key={label} className="grid grid-cols-[7.5rem_1fr] items-center gap-3 px-3.5 py-2.5">
+                <dt className="flex items-center gap-2 text-ink-3">
+                  <Fi name={icon} /> {label}
+                </dt>
+                <dd className="min-w-0 text-ink [overflow-wrap:anywhere]">{value}</dd>
+              </div>
+            ))}
+            {i.meetingLink ? (
+              <div className="grid grid-cols-[7.5rem_1fr] items-center gap-3 px-3.5 py-2.5">
+                <dt className="flex items-center gap-2 text-ink-3">
+                  <Fi name="video-camera" /> Meeting
+                </dt>
+                <dd className="min-w-0">
+                  <a href={i.meetingLink} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1 truncate text-brand">
+                    <span className="truncate">{i.meetingLink.replace(/^https?:\/\//, "")}</span> <Fi name="arrow-up-right" className="shrink-0 text-[11px]" />
+                  </a>
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+        </section>
+
+        <section>
+          <h3 className="eyebrow mb-2.5">Panel</h3>
+          <ul className="space-y-2">
+            {panel.map((p) => (
+              <li key={p} className="flex items-center gap-2.5 text-sm text-ink">
+                <CandidateAvatar name={p.replace(/\(.*\)/, "").trim() || p} size="sm" />
+                <span className="min-w-0 [overflow-wrap:anywhere]">{p}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section>
+          <h3 className="eyebrow mb-2.5">Verdict</h3>
+          {verdictIn ? (
+            <div className="space-y-3 rounded-xl border border-line p-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <Badge tone={RECOMMENDATION_TONE[i.recommendation]}>{i.recommendation}</Badge>
+                <ScoreMeter value={i.feedbackScore} suffix="/100" className="w-40" label={`Panel score ${i.feedbackScore} of 100`} />
+              </div>
+              {i.feedbackNotes ? <p className="text-sm leading-6 text-ink-2">{i.feedbackNotes}</p> : null}
+            </div>
+          ) : (
+            <p className="flex items-center gap-2 rounded-xl border border-dashed border-line px-3.5 py-3 text-sm text-ink-3">
+              <Fi name="hourglass-end" /> {i.status === "Completed" ? "The panel’s verdict hasn’t been recorded yet." : "Feedback can be recorded once the round is held."}
+            </p>
+          )}
+        </section>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-line bg-surface-2/40 px-5 py-4">
+        <Button onClick={onFeedback} className="flex-1">
+          <Fi name="comment-alt" /> {verdictIn ? "Edit verdict" : "Record feedback"}
+        </Button>
+        {canJoin(i) ? (
+          <a href={i.meetingLink} target="_blank" rel="noopener noreferrer" className={buttonClass("secondary")}>
+            <Fi name="video-camera" /> Join
+          </a>
+        ) : null}
+        {i.status === "Scheduled" ? (
+          <Button variant="secondary" className="ui-btn-danger-outline" onClick={onCancel}>
+            <Fi name="calendar-xmark" /> Cancel
+          </Button>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+function FeedbackForm({ item, busy, onCancel, onSubmit }: { item: InterviewScheduleItem; busy: boolean; onCancel: () => void; onSubmit: (input: SubmitInterviewFeedbackInput) => void }) {
+  const [score, setScore] = useState(item.feedbackScore || 85);
+  const [verdict, setVerdict] = useState<Verdict>(item.recommendation === "Pending Evaluation" ? "Hire" : item.recommendation);
+  return (
+    <form
+      className="contents"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        onSubmit({ feedbackScore: score, recommendation: verdict, feedbackNotes: String(fd.get("feedbackNotes") ?? "").trim(), status: "Completed" });
+      }}
+    >
+      <div className={dialogBodyClass}>
+        <Field label="Panel score" htmlFor="fb-score" hint="Overall score out of 100.">
+          <div className="flex items-center gap-3">
+            <input
+              id="fb-score"
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={score}
+              onChange={(e) => setScore(Number(e.target.value))}
+              className="h-2 flex-1 cursor-pointer accent-[var(--brand)]"
+              aria-valuetext={`${score} out of 100`}
+            />
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={score}
+              onChange={(e) => setScore(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
+              aria-label="Panel score"
+              className={cn(inputClass, "h-10 w-20 py-0 text-center tabular-nums")}
+            />
+          </div>
+        </Field>
+        <fieldset>
+          <legend className="mb-1.5 block text-sm font-medium text-ink">Recommendation</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {VERDICTS.map((v) => {
+              const on = verdict === v.value;
+              return (
+                <label
+                  key={v.value}
+                  className={cn(
+                    "flex cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 transition-colors has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brand/15",
+                    on ? "border-brand bg-brand-soft/60" : "border-line hover:bg-surface-2/60",
+                  )}
+                >
+                  <input type="radio" name="recommendation" value={v.value} checked={on} onChange={() => setVerdict(v.value)} className="sr-only" />
+                  <Fi name={v.icon} className={cn("mt-0.5 text-sm", on ? "text-brand" : "text-ink-3")} />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-ink">{v.label}</span>
+                    <span className="block text-xs text-ink-3">{v.hint}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+        <Field label="Feedback" htmlFor="fb-notes" hint="Problem solving, code quality, design trade-offs and communication.">
+          <textarea
+            id="fb-notes"
+            name="feedbackNotes"
+            required
+            minLength={2}
+            maxLength={2000}
+            rows={4}
+            defaultValue={item.feedbackNotes}
+            placeholder="Summarise how the candidate approached the problems and communicated…"
+            className={cn(inputClass, "resize-none")}
+          />
+        </Field>
+      </div>
+      <div className={dialogFooterClass}>
+        <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={busy}>
+          <Fi name={busy ? "spinner" : "check"} className={busy ? "animate-spin" : undefined} />
+          {busy ? "Saving…" : "Save verdict"}
+        </Button>
+      </div>
+    </form>
   );
 }

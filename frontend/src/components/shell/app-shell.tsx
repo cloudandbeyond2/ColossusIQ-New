@@ -16,6 +16,7 @@ import { IdleGuard } from "./idle-guard";
 import { MentorDrawer } from "./mentor-drawer";
 import { CollegeSwitcher } from "./college-switcher";
 import { usesProUi } from "@/lib/portal-theme";
+import { useModuleAccessSync } from "./module-access-sync";
 
 type NavItem = { slug: string; title: string; icon: IconName; phase: string };
 export interface NavGroup {
@@ -85,6 +86,7 @@ export function AppShell({
   isSuperAdmin,
   nav,
   canChat,
+  accessSignature = "",
   children,
 }: {
   role: Role;
@@ -99,9 +101,12 @@ export function AppShell({
   isSuperAdmin: boolean;
   nav: NavGroup[];
   canChat: boolean;
+  /** Modules switched off for this role when the menu was built (see useModuleAccessSync). */
+  accessSignature?: string;
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  useModuleAccessSync(accessSignature);
   const loginPath = isSuperAdmin || collegeScope === "all" ? "/login" : `/colleges/${collegeScope}/login`;
   const mobileDialog = useRef<HTMLDialogElement>(null);
   const [mentorOpen, setMentorOpen] = useState(false);
