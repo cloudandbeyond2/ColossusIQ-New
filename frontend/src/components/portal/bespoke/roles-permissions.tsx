@@ -77,7 +77,7 @@ export function RolesPermissionsModule() {
   return (
     <div className="@container space-y-5 pb-6">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-xs text-ink-2" aria-live="polite">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-auto flex-wrap items-center gap-x-3 gap-y-2">
           <span className="flex items-center gap-2 text-sm font-semibold text-ink [overflow-wrap:anywhere]"><Fi name="school" className="text-brand" />{data.scopeLabel}</span>
           <Badge tone="teal"><span className="size-1.5 rounded-full bg-teal" /> Live</Badge>
           <span>Updated {new Date(q.dataUpdatedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
@@ -98,57 +98,53 @@ export function RolesPermissionsModule() {
         </div>
       ) : null}
 
-      <section aria-labelledby="roles-heading" className="space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 id="roles-heading" className="text-base font-semibold text-ink">Roles</h2>
-          <p className="text-xs text-ink-2">Select a role to review its access below.</p>
-        </div>
-        <div className="grid grid-cols-1 gap-3 @min-[30rem]:grid-cols-2 @min-[58rem]:grid-cols-4">
-          {data.roles.map((r) => {
-            const on = r.id === role.id;
-            return (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => setSelected(r.id)}
-                aria-pressed={on}
-                className={cn(
-                  "flex min-w-0 flex-col gap-2.5 rounded-2xl border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
-                  on ? "border-transparent bg-linear-to-br from-[#252b60] to-[#484598] text-white shadow-md shadow-brand/15"
-                    : "border-line bg-surface text-ink hover:border-brand/50 hover:bg-brand-soft/20",
-                )}
-              >
-                <div className="flex w-full items-center gap-2.5">
-                  <IconChip tone={TONES[r.id]} className={cn("size-9! rounded-xl! text-base!", on && "bg-white/15! text-[#ffdc88]!")}>
+      <div className="grid items-start gap-4 @min-[55rem]:grid-cols-[18rem_minmax(0,1fr)]">
+        <section aria-labelledby="roles-heading" className="rounded-2xl border border-line bg-surface p-2 shadow-sm">
+          <div className="flex items-center justify-between px-3 py-2.5">
+            <h2 id="roles-heading" className="font-semibold text-ink">Choose a role</h2>
+            <Badge tone="neutral">{data.roles.length} roles</Badge>
+          </div>
+          <div className="grid gap-1.5 @min-[18rem]:grid-cols-2 @min-[42rem]:grid-cols-4 @min-[55rem]:grid-cols-1">
+            {data.roles.map((r) => {
+              const on = r.id === role.id;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setSelected(r.id)}
+                  aria-pressed={on}
+                  aria-controls="role-details"
+                  title={r.description}
+                  className={cn(
+                    "relative flex min-w-0 items-center gap-2.5 rounded-xl border p-2.5 @min-[18rem]:@max-[55rem]:flex-col @min-[18rem]:@max-[55rem]:items-start text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand",
+                    on ? "border-brand/35 bg-brand-soft shadow-[inset_3px_0_var(--brand)]" : "border-transparent hover:border-line hover:bg-surface-2/60",
+                  )}
+                >
+                  <IconChip tone={TONES[r.id]} className={cn("size-9! text-base!", on && "bg-brand! text-on-brand!")}>
                     <Fi name={ICONS[r.id]} />
                   </IconChip>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold leading-snug">{r.label}</p>
-                    <p className={cn("mt-0.5 text-xs tabular-nums", on ? "text-indigo-100" : "text-ink-2")}>
-                      {r.permissions.length} permissions
-                    </p>
-                  </div>
-                  {on && <span className="grid size-5 shrink-0 place-items-center rounded-full bg-[#ffdc88] text-[11px] text-[#23234d]"><Fi name="check" /></span>}
-                </div>
-                <p className={cn("text-xs leading-5", on ? "text-indigo-100" : "text-ink-2")}>{r.description}</p>
-                <div className={cn("mt-auto flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t pt-2.5 text-xs tabular-nums",
-                  on ? "border-white/20 text-indigo-100" : "border-line text-ink-2")}>
-                  <span><b className={on ? "text-white" : "text-ink"}>{r.users.total}</b> user{r.users.total === 1 ? "" : "s"}</span>
-                  <span><b className={on ? "text-white" : "text-ink"}>{r.modules.open}/{r.modules.granted}</b> modules open</span>
-                  {r.users.invited ? <span className={on ? "text-[#ffdc88]" : "text-sky"}>{r.users.invited} invited</span> : null}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+                  <span className="min-w-0 flex-1">
+                    <span className={cn("block text-sm font-semibold leading-snug", on ? "text-brand" : "text-ink")}>{r.label}</span>
+                    <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs leading-5 tabular-nums text-ink-2">
+                      <span>{r.users.total} user{r.users.total === 1 ? "" : "s"}</span>
+                      <span>{r.permissions.length} permissions</span>
+                      {r.users.invited ? <span className="text-sky">{r.users.invited} invited</span> : null}
+                    </span>
+                    <span className="block text-xs tabular-nums text-ink-2">{r.modules.open}/{r.modules.granted} modules open</span>
+                  </span>
+                  {on && <Fi name="check" className="shrink-0 text-sm text-brand @min-[18rem]:@max-[55rem]:absolute @min-[18rem]:@max-[55rem]:top-3 @min-[18rem]:@max-[55rem]:right-3" />}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+        <RoleDetail role={role} canManageUsers={data.canManageUsers} />
+      </div>
 
-      <RoleDetail role={role} canManageUsers={data.canManageUsers} />
-
-      <Card className="overflow-hidden shadow-none!">
+      <Card className="overflow-hidden shadow-sm!">
         <CardHeader
-          className="flex-wrap"
-          title={<span className="flex items-center gap-2"><Fi name="apps" className="text-brand" />Permission matrix</span>}
+          className="flex-wrap gap-y-4"
+          title={<span className="flex items-center gap-2 text-lg"><Fi name="apps" className="text-brand" />Permission matrix</span>}
           subtitle="The API checks permissions on every request. Unavailable actions are hidden."
           action={
             <div className="flex flex-wrap items-center gap-2">
@@ -187,22 +183,22 @@ export function RolesPermissionsModule() {
               <Fi name="search" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-3" />
               <input id="rp-search" className={cn(inputClass, "pl-10!")} placeholder="Search permissions" maxLength={60} value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-2">
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-line px-3 py-2.5 text-sm text-ink-2 hover:bg-surface-2 has-checked:border-brand/40 has-checked:bg-brand-soft has-checked:text-brand">
               <input type="checkbox" className="size-4 shrink-0 accent-brand" checked={onlySelected} onChange={(e) => setOnlySelected(e.target.checked)} />
-              Only what {role.label} can do
+              Show only permissions for {role.label}
             </label>
-            <span className="text-xs text-ink-3">
+            <span className="text-xs tabular-nums text-ink-2" aria-live="polite">
               {visible.length} of {data.permissions.length} permissions
             </span>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3 text-xs text-ink-2">
-            <span className="font-medium text-brand">Selected role · {role.label}</span>
+            <Badge tone="brand"><Fi name={ICONS[role.id]} /> {role.label}</Badge>
             <div className="flex items-center gap-4">
               <span className="inline-flex items-center gap-1.5"><Fi name="check" className="text-teal" /> Allowed</span>
               <span className="inline-flex items-center gap-1.5"><Fi name="minus-small" /> Not allowed</span>
             </div>
           </div>
-          <div className="max-h-[65dvh] overflow-auto" role="region" aria-label="Compare permissions by role" tabIndex={0}>
+          <div className="max-h-[65dvh] overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" role="region" aria-label="Compare permissions by role" tabIndex={0}>
             <table className="ui-table-raw w-full min-w-[54rem] border-separate border-spacing-0 text-sm">
               <thead className="sticky top-0 z-20">
                 <tr className="bg-surface-2 text-xs text-ink-2">
@@ -210,9 +206,9 @@ export function RolesPermissionsModule() {
                     Permission
                   </th>
                   {data.roles.map((r) => (
-                    <th key={r.id} scope="col" className={cn("px-2 py-3 text-center font-semibold", r.id === role.id ? "bg-brand-soft text-brand shadow-[inset_0_3px_0_var(--brand)]" : "bg-surface-2")}>
+                    <th key={r.id} scope="col" className={cn("px-2 py-3 text-center font-semibold", r.id === role.id ? "bg-brand text-on-brand" : "bg-surface-2")}>
                       {SHORT[r.id]}
-                      <span className="mt-0.5 block text-[11px] font-normal text-ink-2">{r.users.total} user{r.users.total === 1 ? "" : "s"}</span>
+                      <span className="mt-1 block text-[11px] font-normal tabular-nums">{r.users.total} user{r.users.total === 1 ? "" : "s"}</span>
                     </th>
                   ))}
                 </tr>
@@ -224,7 +220,7 @@ export function RolesPermissionsModule() {
                   <tbody key={g}>
                     <tr>
                       <th colSpan={data.roles.length + 1} scope="colgroup" className="border-y border-line bg-brand-soft/50 py-2 text-left text-xs font-semibold text-brand">
-                        <span className="sticky left-3 @2xl:left-5">{g}</span>
+                        <span className="sticky left-3 inline-flex items-center gap-2 @2xl:left-5">{g}<span className="font-normal text-ink-2">({rows.length})</span></span>
                       </th>
                     </tr>
                     {rows.map((p) => (
@@ -236,7 +232,7 @@ export function RolesPermissionsModule() {
                         {data.roles.map((r) => {
                           const has = sets.get(r.id)?.has(p.key) ?? false;
                           return (
-                            <td key={r.id} className={cn("border-b border-line px-2 py-2.5 text-center", r.id === role.id && "bg-brand-soft/60")}>
+                            <td key={r.id} className={cn("border-b border-line px-2 py-2.5 text-center", r.id === role.id && "bg-brand-soft/70 group-hover:bg-brand-soft")}>
                               <span
                                 className={cn("inline-flex size-6 items-center justify-center rounded-full text-xs", has ? "bg-teal-soft text-teal" : "text-ink-3")}
                                 aria-label={has ? `${r.label}: allowed` : `${r.label}: not allowed`}
@@ -257,8 +253,8 @@ export function RolesPermissionsModule() {
         </CardBody>
       </Card>
 
-      <Card className="shadow-none!">
-        <CardHeader title="Recent role and access changes" subtitle="From the audit log" />
+      <Card className="shadow-sm!">
+        <CardHeader title={<span className="flex items-center gap-2 text-base"><Fi name="time-past" className="text-brand" />Recent role and access changes</span>} subtitle="From the audit log" />
         <CardBody>
           {data.recent.length === 0 ? (
             <p className="text-sm text-ink-3">No role or access changes recorded yet.</p>
@@ -290,29 +286,52 @@ export function RolesPermissionsModule() {
 function RoleDetail({ role, canManageUsers }: { role: RoleRow; canManageUsers: boolean }) {
   const { users, modules } = role;
   return (
-    <Card className="overflow-hidden shadow-none!">
-      <CardHeader
-        className="flex-wrap border-b border-line bg-brand-soft/40 pb-4"
-        title={<span className="flex items-center gap-2 text-brand"><Fi name={ICONS[role.id]} />{role.label}</span>}
-        subtitle={role.description}
-        action={
-          canManageUsers ? (
+    <Card id="role-details" className="@container min-w-0 overflow-hidden shadow-sm!">
+      <div className="relative isolate overflow-hidden bg-linear-to-br from-[#19244e] via-[#303e86] to-[#5146a4] p-5 text-white @md:p-6">
+        <Fi name="shield-check" className="pointer-events-none absolute -right-6 -bottom-10 -z-10 text-[13rem] text-white/[0.06]" />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/15 text-xl ring-1 ring-white/20">
+              <Fi name={ICONS[role.id]} />
+            </span>
+            <div aria-live="polite">
+              <p className="text-xs font-medium text-indigo-100">Selected role</p>
+              <h2 className="text-xl font-semibold tracking-tight">{role.label}</h2>
+            </div>
+          </div>
+          {canManageUsers && (
             <LinkButton href="users" size="sm" variant="secondary">
               <Fi name="user-lock" /> Users
             </LinkButton>
-          ) : undefined
-        }
-      />
-      <CardBody className="grid grid-cols-1 gap-5 @min-[52rem]:grid-cols-3">
+          )}
+        </div>
+        <p className="mt-3 max-w-prose text-sm leading-relaxed text-indigo-50">{role.description}</p>
+        <dl className="mt-5 grid grid-cols-3 border-t border-white/20 pt-4">
+          {[
+            ["Users", users.total],
+            ["Permissions", role.permissions.length],
+            ["Open modules", `${modules.open}/${modules.granted}`],
+          ].map(([label, value]) => (
+            <div key={label} className="flex flex-col-reverse justify-end gap-1 px-2 first:pl-0 last:pr-0 not-first:border-l not-first:border-white/20 @md:px-5">
+              <dt className="text-xs text-indigo-100 [overflow-wrap:anywhere]">{label}</dt>
+              <dd className="text-xl font-semibold leading-none tabular-nums @md:text-2xl">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <CardBody className="grid gap-5 @min-[34rem]:grid-cols-2">
         <section aria-label="Accounts" className="min-w-0">
           <h3 className="text-sm font-semibold text-ink"><Fi name="users" className="mr-2 text-brand" />Accounts</h3>
-          <p className="mt-1 text-xs text-ink-3">
-            {users.active} active · {users.invited} invited · {users.suspended} suspended{users.mfaOff ? ` · ${users.mfaOff} without MFA` : ""}
+          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-ink-2">
+            <span>{users.active} active</span>
+            <span>{users.invited} invited</span>
+            <span>{users.suspended} suspended</span>
+            {users.mfaOff ? <span className="text-amber">{users.mfaOff} without MFA</span> : null}
           </p>
           {role.members.length ? (
-            <ul className="mt-3 space-y-2">
+            <ul className="mt-3 divide-y divide-line">
               {role.members.map((m, idx) => (
-                <li key={`${m.name}-${m.department}-${idx}`} className="flex items-center justify-between gap-2 text-sm">
+                <li key={`${m.name}-${m.department}-${idx}`} className="flex items-center justify-between gap-2 py-2.5 text-sm">
                   <span className="min-w-0">
                     <span className="block text-ink [overflow-wrap:anywhere]">{m.name}</span>
                     {m.department ? <span className="block text-xs text-ink-2 [overflow-wrap:anywhere]">{m.department}</span> : null}
@@ -327,11 +346,11 @@ function RoleDetail({ role, canManageUsers }: { role: RoleRow; canManageUsers: b
           )}
         </section>
 
-        <section aria-label="Modules" className="min-w-0 border-y border-line py-4 @min-[52rem]:border-x @min-[52rem]:border-y-0 @min-[52rem]:px-5 @min-[52rem]:py-0">
+        <section aria-label="Modules" className="min-w-0 border-t border-line pt-4 @min-[34rem]:border-t-0 @min-[34rem]:border-l @min-[34rem]:pt-0 @min-[34rem]:pl-5">
           <h3 className="text-sm font-semibold text-ink">
             <Fi name="apps" className="mr-2 text-teal" />Modules open: {modules.open} of {modules.granted}
           </h3>
-          <ul className="mt-3 grid gap-3 @md:grid-cols-2 @min-[52rem]:grid-cols-1">
+          <ul className="mt-4 grid gap-3">
             {modules.byGroup.map((g) => (
               <li key={g.group}>
                 <div className="flex items-center justify-between text-xs text-ink-2">
@@ -346,7 +365,7 @@ function RoleDetail({ role, canManageUsers }: { role: RoleRow; canManageUsers: b
           </ul>
         </section>
 
-        <section aria-label="Closed modules">
+        <section aria-label="Closed modules" className="col-span-full min-w-0 border-t border-line pt-4">
           <h3 className="text-sm font-semibold text-ink"><Fi name="lock" className="mr-2 text-amber" />Granted but closed</h3>
           {modules.closed.length ? (
             <ul className="mt-3 max-h-64 divide-y divide-line overflow-y-auto pr-1 [&>li]:py-2">
@@ -360,7 +379,7 @@ function RoleDetail({ role, canManageUsers }: { role: RoleRow; canManageUsers: b
               ))}
             </ul>
           ) : (
-            <p className="mt-3 rounded-xl bg-teal-soft p-3 text-sm text-teal">Every module this role is granted is open.</p>
+            <p className="mt-3 flex items-center gap-2 rounded-xl bg-teal-soft p-3 text-sm text-teal"><Fi name="check-circle" />All modules granted to this role are open.</p>
           )}
         </section>
       </CardBody>
