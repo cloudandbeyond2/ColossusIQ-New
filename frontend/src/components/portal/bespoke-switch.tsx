@@ -27,6 +27,7 @@ const AicteComplianceModule = dynamic(() => import("./bespoke/aicte-compliance")
 const EarlyWarningModule = dynamic(() => import("./bespoke/early-warning").then((m) => m.EarlyWarningModule), { loading });
 const DepartmentSkillsModule = dynamic(() => import("./bespoke/department-skills").then((m) => m.DepartmentSkillsModule), { loading });
 const DepartmentFacultyModule = dynamic(() => import("./bespoke/department-faculty").then((m) => m.DepartmentFacultyModule), { loading });
+const SkillGraphModule = dynamic(() => import("./bespoke/skill-graph").then((m) => m.SkillGraphModule), { loading });
 const StudentsModule = dynamic(() => import("./bespoke/students").then((m) => m.StudentsModule), { loading });
 const KnowledgeBaseModule = dynamic(() => import("./bespoke/knowledge-base").then((m) => m.KnowledgeBaseModule), { loading });
 const PolicyAssistantModule = dynamic(() => import("./bespoke/policy-assistant").then((m) => m.PolicyAssistantModule), { loading });
@@ -203,6 +204,7 @@ const BESPOKE: Record<string, (props: { role: Role }) => ReactNode> = {
   events: ({ role }) => <EventsModule role={role} />,
   "ai-observability": ({ role }) => <AiObservabilityModule role={role} />,
   "audit-log": ({ role }) => <AuditLogModule role={role} />,
+  "skill-graph": () => <SkillGraphModule />,
 };
 
 export function BespokeSwitch({ slug, role }: { slug: string; role: Role }) {

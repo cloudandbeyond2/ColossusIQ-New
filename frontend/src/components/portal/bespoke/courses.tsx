@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -10,7 +11,7 @@ import { LessonProgress, StudentCourseDetail, StudentCourseSummary, type CourseU
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { LoadError } from "@/components/ui/load-error";
 import { Fi } from "@/components/ui/icon";
-import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Progress, Spinner } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Progress, Spinner, inputClass, selectFilterClass } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { GradeScale, QuizPlayer } from "./my-quizzes";
 import { LessonContent } from "@/components/learning/lesson-content";
@@ -39,17 +40,76 @@ export function CoursesModule() {
   return <CourseList go={go} />;
 }
 
+type CourseStatusFilter = "all" | "in-progress" | "completed" | "not-started";
+
 /* ─────────────────────────────── course list ─────────────────────────────── */
 function CourseList({ go }: { go: (q: string) => void }) {
   const list = useQuery({ queryKey: ["my-courses"], queryFn: () => apiFetch("/api/v1/learning-courses", z.array(StudentCourseSummary)) });
   const [dept, setDept] = useState("All");
+  const [statusFilter, setStatusFilter] = useState<CourseStatusFilter>("all");
+  const [termFilter, setTermFilter] = useState<string>("all");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(6);
+
+  const courses = useMemo(() => list.data ?? [], [list.data]);
+
+  const depts = useMemo(() => [...new Set(courses.map((c) => c.department))].sort(), [courses]);
+  const terms = useMemo(() => [...new Set(courses.map((c) => String(c.semester)))].sort((a, b) => Number(a) - Number(b)), [courses]);
+
+  const statusCounts = useMemo(() => {
+    let inProgress = 0;
+    let completed = 0;
+    let notStarted = 0;
+    for (const c of courses) {
+      const isDone = Boolean(c.final.certificateId) || (c.lessons > 0 && c.completedLessons >= c.lessons);
+      if (isDone) completed++;
+      else if (c.completedLessons > 0) inProgress++;
+      else notStarted++;
+    }
+    return { all: courses.length, inProgress, completed, notStarted };
+  }, [courses]);
+
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return courses.filter((c) => {
+      if (dept !== "All" && c.department !== dept) return false;
+      if (termFilter !== "all" && String(c.semester) !== termFilter) return false;
+      const isDone = Boolean(c.final.certificateId) || (c.lessons > 0 && c.completedLessons >= c.lessons);
+      if (statusFilter === "completed" && !isDone) return false;
+      if (statusFilter === "in-progress" && (isDone || c.completedLessons === 0)) return false;
+      if (statusFilter === "not-started" && (isDone || c.completedLessons > 0)) return false;
+      if (
+        q &&
+        !c.title.toLowerCase().includes(q) &&
+        !c.code.toLowerCase().includes(q) &&
+        !c.faculty.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [courses, dept, termFilter, statusFilter, search]);
+
   if (list.isError) return <LoadError error={list.error} onRetry={() => void list.refetch()} />;
   if (list.isLoading || !list.data) return <TemplateSkeleton />;
-  const depts = [...new Set(list.data.map((c) => c.department))].sort();
-  const shown = list.data.filter((c) => dept === "All" || c.department === dept);
+
+  const totalPages = Math.max(1, Math.ceil(shown.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = (safePage - 1) * pageSize;
+  const paginated = shown.slice(startIdx, startIdx + pageSize);
+  const hasFilters = dept !== "All" || statusFilter !== "all" || termFilter !== "all" || Boolean(search.trim());
+
+  const resetFilters = () => {
+    setDept("All");
+    setStatusFilter("all");
+    setTermFilter("all");
+    setSearch("");
+    setPage(1);
+  };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {STEPS.map((s, i) => (
           <li key={s.title} className="flex items-start gap-3 rounded-2xl border border-line bg-surface p-4">
@@ -66,27 +126,150 @@ function CourseList({ go }: { go: (q: string) => void }) {
         ))}
       </ol>
 
-      {depts.length > 1 ? (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by department">
-          {["All", ...depts].map((d) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => setDept(d)}
-              aria-pressed={dept === d}
-              className={cn("rounded-full border px-3 py-1.5 text-sm", dept === d ? "border-brand bg-brand text-white" : "border-line bg-surface text-ink-2 hover:border-brand/40")}
-            >
-              {d}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      {/* ── Filter & Search Bar ── */}
+      {courses.length > 0 && (
+        <div className="space-y-3 rounded-2xl border border-line bg-surface p-3.5 shadow-card">
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+            {/* Status Filter Pills */}
+            <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filter by course progress">
+              {(
+                [
+                  { id: "all", label: "All", count: statusCounts.all },
+                  { id: "in-progress", label: "In Progress", count: statusCounts.inProgress },
+                  { id: "completed", label: "Completed", count: statusCounts.completed },
+                  { id: "not-started", label: "Not Started", count: statusCounts.notStarted },
+                ] as const
+              ).map((tab) => {
+                const active = statusFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setStatusFilter(tab.id);
+                      setPage(1);
+                    }}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors",
+                      active
+                        ? "bg-brand text-white shadow-xs"
+                        : "bg-surface-2/70 text-ink-2 hover:bg-surface-2 hover:text-ink"
+                    )}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 py-0.2 text-[10px] tabular-nums",
+                        active ? "bg-white/20 text-white" : "bg-surface text-ink-3"
+                      )}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
-      {!shown.length ? (
+            {/* Search, Term & Department Controls */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 sm:w-56">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Search course, code, faculty…"
+                  className={cn(inputClass, "py-1.5 pl-8 pr-7 text-xs leading-normal")}
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch("");
+                      setPage(1);
+                    }}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink"
+                    aria-label="Clear search"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {terms.length > 1 && (
+                <select
+                  aria-label="Filter by term"
+                  value={termFilter}
+                  onChange={(e) => {
+                    setTermFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className={cn(selectFilterClass, "py-1.5 text-xs leading-normal")}
+                >
+                  <option value="all">All Terms</option>
+                  {terms.map((t) => (
+                    <option key={t} value={t}>
+                      Term {t}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {depts.length > 1 && (
+                <select
+                  aria-label="Filter by department"
+                  value={dept}
+                  onChange={(e) => {
+                    setDept(e.target.value);
+                    setPage(1);
+                  }}
+                  className={cn(selectFilterClass, "py-1.5 text-xs leading-normal")}
+                >
+                  <option value="All">All Departments</option>
+                  {depts.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="inline-flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-medium text-ink-3 hover:bg-surface-2 hover:text-ink"
+                >
+                  <X className="size-3.5" />
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!courses.length ? (
         <EmptyState title="No courses published yet" body="Your department faculty and HOD publish courses here. Check back soon." />
+      ) : !shown.length ? (
+        <EmptyState
+          title="No matching courses"
+          body="Try clearing your search or switching the status/term filter."
+          action={
+            <Button variant="secondary" size="sm" onClick={resetFilters}>
+              Reset Filters
+            </Button>
+          }
+        />
       ) : (
-        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {shown.map((c) => {
+        <>
+          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {paginated.map((c) => {
             const pct = c.lessons ? Math.round((c.completedLessons / c.lessons) * 100) : 0;
             const passed = Boolean(c.final.certificateId);
             const action = passed ? "Review course" : c.final.unlocked ? "Take final assessment" : c.completedLessons ? "Continue" : "Start course";
@@ -148,7 +331,76 @@ function CourseList({ go }: { go: (q: string) => void }) {
               </Card>
             );
           })}
-        </div>
+          </div>
+
+          {/* ── Pagination Bar ── */}
+          <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3 text-xs text-ink-3 tabular-nums">
+              <span>
+                Showing <span className="font-semibold text-ink">{startIdx + 1}</span>–
+                <span className="font-semibold text-ink">{Math.min(startIdx + pageSize, shown.length)}</span> of{" "}
+                <span className="font-semibold text-ink">{shown.length}</span> courses
+              </span>
+
+              <select
+                aria-label="Courses per page"
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(1);
+                }}
+                className={cn(selectFilterClass, "py-1.5 text-xs leading-normal")}
+              >
+                <option value={6}>6 / page</option>
+                <option value={9}>9 / page</option>
+                <option value={12}>12 / page</option>
+              </select>
+            </div>
+
+            {totalPages > 1 && (
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage <= 1}
+                  className="h-8 gap-1 px-2.5 text-xs"
+                >
+                  <ChevronLeft className="size-3.5" />
+                  Prev
+                </Button>
+
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPage(p)}
+                    aria-current={safePage === p ? "page" : undefined}
+                    className={cn(
+                      "inline-flex size-8 items-center justify-center rounded-xl text-xs font-medium tabular-nums transition-colors",
+                      safePage === p
+                        ? "bg-brand text-white shadow-xs"
+                        : "text-ink-2 hover:bg-surface-2 hover:text-ink"
+                    )}
+                  >
+                    {p}
+                  </button>
+                ))}
+
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={safePage >= totalPages}
+                  className="h-8 gap-1 px-2.5 text-xs"
+                >
+                  Next
+                  <ChevronRight className="size-3.5" />
+                </Button>
+              </div>
+            )}
+          </div>
+        </>
       )}
     </div>
   );
