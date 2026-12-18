@@ -140,6 +140,34 @@ export function SectionTitle({ id, title, subtitle, action }: { id?: string; tit
  * Centred modal dialog for short forms and confirmations, built on <dialog>: focus stays inside, Escape or a click
  * on the backdrop closes it. Children render only while open, so a form starts fresh every time.
  */
+/**
+ * A bare modal for content that brings its own header: a native dialog, so focus stays inside, Escape closes it and
+ * the page behind can't be clicked. Mount it only while it should show; it opens itself.
+ */
+export function DialogShell({ onClose, label, width = "max-w-lg", className, children }: { onClose: () => void; label: string; width?: string; className?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={label}
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className={cn(
+        "m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-[rgb(10_14_25/0.42)] backdrop:backdrop-blur-[2px] open:animate-[fade-up_0.25s_ease_both]",
+        width,
+      )}
+    >
+      <div className={cn("max-h-[calc(100dvh-2rem)] overflow-y-auto p-6", className)}>{children}</div>
+    </dialog>
+  );
+}
+
 export function FormDialog({
   open,
   onClose,

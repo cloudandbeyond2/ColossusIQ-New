@@ -19,6 +19,9 @@ const RecruiterHome = dynamic(() => import("./recruiter-home").then((m) => m.Rec
 const IncubationHome = dynamic(() => import("./incubation-home").then((m) => m.IncubationHome), {
   loading: () => <TemplateSkeleton />,
 });
+const PlacementHome = dynamic(() => import("./placement-home").then((m) => m.PlacementHome), {
+  loading: () => <TemplateSkeleton />,
+});
 const RoleHomeView = dynamic(() => import("./role-home").then((m) => m.RoleHomeView), {
   loading: () => <TemplateSkeleton />,
 });
@@ -30,5 +33,6 @@ export function RoleHomeSwitch({ role }: { role: Role }) {
   if (role === "institution") return <InstitutionHome />;
   if (role === "recruiter") return <RecruiterHome />;
   if (role === "incubation") return <IncubationHome />;
+  if (role === "placement") return <PlacementHome />;
   return <RoleHomeView role={role} />;
 }

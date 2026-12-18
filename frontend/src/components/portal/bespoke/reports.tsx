@@ -46,6 +46,7 @@ import { toCsv } from "@/lib/csv";
 import { LoadError } from "@/components/ui/load-error";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { cn } from "@/lib/utils";
+import { DialogShell } from "./portal-kit";
 
 /* ── Data Interfaces ────────────────────────────────── */
 export type { ReportCategory, ReportItem, ScheduledReport, ReportsOverview, CreateReportInput };
@@ -815,8 +816,7 @@ export function ReportsModule({ role }: { role?: Role }) {
 
       {/* ═════════ REPORT PREVIEW MODAL ═════════ */}
       {previewReport && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-line bg-surface p-6 shadow-xl space-y-5">
+        <DialogShell onClose={() => setPreviewReport(null)} label="Report preview" width="max-w-2xl" className="space-y-5">
             {/* Modal Header */}
             <div className="flex items-start justify-between border-b border-line pb-4">
               <div>
@@ -922,14 +922,12 @@ export function ReportsModule({ role }: { role?: Role }) {
                 Close Preview
               </Button>
             </div>
-          </div>
-        </div>
+        </DialogShell>
       )}
 
       {/* ═════════ GENERATE REPORT MODAL ═════════ */}
       {isGenerateOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-xl space-y-4">
+        <DialogShell onClose={() => setIsGenerateOpen(false)} label="Generate a report" width="max-w-lg" className="space-y-4">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <div className="flex items-center gap-2">
                 <span className="flex size-8 items-center justify-center rounded-lg bg-brand-soft text-brand">
@@ -1058,12 +1056,10 @@ export function ReportsModule({ role }: { role?: Role }) {
                 {isGenerating || createMutation.isPending ? "Compiling & Saving…" : "Compile & Save Report"}
               </Button>
             </div>
-          </div>
-        </div>
+        </DialogShell>
       )}
       {isScheduleOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-xl space-y-4">
+        <DialogShell onClose={() => setIsScheduleOpen(false)} label="New report schedule" width="max-w-lg" className="space-y-4">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <h3 className="text-base font-bold text-ink">New report schedule</h3>
               <button type="button" onClick={() => setIsScheduleOpen(false)} className="rounded-lg p-1.5 text-ink-3 hover:bg-surface-2" aria-label="Close">
@@ -1141,8 +1137,7 @@ export function ReportsModule({ role }: { role?: Role }) {
                 Create schedule
               </Button>
             </div>
-          </div>
-        </div>
+        </DialogShell>
       )}
     </div>
   );

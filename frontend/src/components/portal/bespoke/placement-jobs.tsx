@@ -1,71 +1,53 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Briefcase,
-  Building2,
-  Calendar,
-  CheckCircle2,
-  ChevronRight,
-  Clock,
-  Download,
-  Filter,
-  GraduationCap,
-  Layers,
-  MapPin,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Search,
-  Sparkles,
-  Trash2,
-  TrendingUp,
-  Users,
-  X,
-} from "@/components/ui/fi-icons";
-import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { apiFetch, ApiError } from "@/lib/api/client";
-import {
-  type CreateJobBody,
-  type MatchedCandidate,
-  type PlacementJobItem,
-  PlacementJobsOverview,
-} from "@/lib/api/jobs-schemas";
+import { type CreateJobBody, type PlacementJobItem, PlacementJobsOverview } from "@/lib/api/jobs-schemas";
+import type { Tone } from "@/lib/api/schemas";
 import { TemplateSkeleton } from "@/components/modules/shared";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  EmptyState,
-  Field,
-  Progress,
-  Skeleton,
-  Spinner,
-  inputClass,
-  selectFilterClass,
-} from "@/components/ui/primitives";
+import { Fi } from "@/components/ui/icon";
+import { LoadError } from "@/components/ui/load-error";
+import { SideDrawer } from "@/components/ui/side-drawer";
+import { Badge, Button, Card, EmptyState, Field, inputClass, toneClasses, toneForScore } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/lib/auth/roles";
-import { toCsv } from "@/lib/csv";
-import { Modal } from "./assignments-shared";
+import { downloadCsv } from "@/lib/csv";
+import { dayText, JOB_CATEGORY_META, READINESS_STATUS_TONE } from "./placement-kit";
+import {
+  ConfirmDialog,
+  dialogBodyClass,
+  dialogFooterClass,
+  drawerBodyClass,
+  drawerFooterClass,
+  errorText,
+  FilterChip,
+  FilterSelect,
+  FormDialog,
+  FormSection,
+  Glance,
+  Pager,
+  PersonAvatar,
+  SearchField,
+  StatTile,
+  Toast,
+  useToast,
+  ViewToggle,
+} from "./portal-kit";
 
 const JOBS_KEY = ["placement-jobs-overview"] as const;
 const Ok = z.object({ ok: z.boolean(), message: z.string().optional() });
+const PAGE_SIZE = 12;
 
-const CATEGORY_TONE: Record<PlacementJobItem["category"], "brand" | "teal" | "amber"> = {
-  "campus-drive": "brand",
-  "industry-job": "teal",
-  internship: "amber",
-};
+type Category = PlacementJobItem["category"];
+const CATEGORIES: Category[] = ["industry-job", "campus-drive", "internship"];
 
-const CATEGORY_LABEL: Record<PlacementJobItem["category"], string> = {
-  "campus-drive": "Campus Drive",
-  "industry-job": "Full-Time Corporate",
-  internship: "Internship",
+const JOB_STATUS_TONE: Record<PlacementJobItem["status"], Tone> = {
+  Open: "teal",
+  Upcoming: "sky",
+  "Closing Soon": "amber",
+  Closed: "neutral",
 };
 
 const DEPARTMENTS = [
@@ -78,849 +60,700 @@ const DEPARTMENTS = [
   "Biomedical Engineering",
 ];
 
+const PACKAGE_FLOORS = [
+  { value: "6", label: "₹6 LPA and above" },
+  { value: "8", label: "₹8 LPA and above" },
+  { value: "12", label: "₹12 LPA and above" },
+  { value: "18", label: "₹18 LPA and above" },
+];
+
+type View = "table" | "cards";
+const VIEWS = [
+  { id: "table", label: "Table view", icon: "list" },
+  { id: "cards", label: "Card view", icon: "apps" },
+] as const;
+
+/** Only openings posted from this screen can be removed here; drives and seeded roles are managed elsewhere. */
+const canRemove = (job: PlacementJobItem) => job.id.startsWith("custom-job-");
+
+function downloadCandidates(job: PlacementJobItem) {
+  downloadCsv(`${job.company.replace(/\s+/g, "_")}_${job.role.replace(/\s+/g, "_")}_matched_candidates.csv`, [
+    ["Name", "Roll No", "Department", "Readiness Total", "CGPA", "Resume ATS Score", "Interview Score", "Status", "College"],
+    ...job.candidates.map((c) => [c.name, c.rollNo, c.department, c.readinessTotal, c.cgpa.toFixed(1), c.resumeScore, c.interviewScore, c.status, c.collegeName ?? ""]),
+  ]);
+}
+
 export function PlacementJobsModule({ role: _role }: { role: Role }) {
   const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: JOBS_KEY,
-    queryFn: () => apiFetch("/api/v1/jobs", PlacementJobsOverview),
-    refetchInterval: 30_000,
-  });
+  const { toast, show, dismiss } = useToast();
+  const q = useQuery({ queryKey: JOBS_KEY, queryFn: () => apiFetch("/api/v1/jobs", PlacementJobsOverview), refetchInterval: 30_000 });
 
-  // Filters state
   const [search, setSearch] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
-  const [selectedDept, setSelectedDept] = useState<string>("all");
-  const [minPackageFilter, setMinPackageFilter] = useState<number>(0);
+  const [category, setCategory] = useState<"all" | Category>("all");
+  const [dept, setDept] = useState("all");
+  const [minPackage, setMinPackage] = useState("0");
+  const [view, setView] = useState<View>("table");
+  const [page, setPage] = useState(1);
+  const [posting, setPosting] = useState(false);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [removeId, setRemoveId] = useState<string | null>(null);
 
-  // Modals state
-  const [viewCandidatesJob, setViewCandidatesJob] = useState<PlacementJobItem | null>(null);
-  const [candidateSearch, setCandidateSearch] = useState("");
-  const [showNewJobModal, setShowNewJobModal] = useState(false);
-  const [deletingJobId, setDeletingJobId] = useState<string | null>(null);
-
-  // New Job Form state
-  const [formCompany, setFormCompany] = useState("");
-  const [formRole, setFormRole] = useState("");
-  const [formCategory, setFormCategory] = useState<"industry-job" | "campus-drive" | "internship">("industry-job");
-  const [formLocation, setFormLocation] = useState("Bengaluru / Hybrid");
-  const [formPackageMin, setFormPackageMin] = useState<number>(7);
-  const [formPackageMax, setFormPackageMax] = useState<number>(12);
-  const [formOpenings, setFormOpenings] = useState<number>(20);
-  const [formDepartments, setFormDepartments] = useState<string[]>([
-    "Computer Science & Engineering",
-    "Information Technology",
-  ]);
-  const [formMinReadiness, setFormMinReadiness] = useState<number>(65);
-  const [formMinCgpa, setFormMinCgpa] = useState<number>(6.5);
-  const [formDeadline, setFormDeadline] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 21);
-    return d.toISOString().slice(0, 10);
-  });
-  const [formSkillsText, setFormSkillsText] = useState("Data Structures, SQL, Python, Problem Solving");
-  const [formDescription, setFormDescription] = useState(
-    "Work on high-throughput microservices, scalable distributed databases, and customer-facing cloud APIs. Competitive compensation with fast-track performance appraisals."
-  );
-  const [formError, setFormError] = useState<string | null>(null);
-
-  // Mutations
-  const createJobMutation = useMutation({
-    mutationFn: (body: CreateJobBody) => apiFetch("/api/v1/jobs", Ok, { method: "POST", body }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: JOBS_KEY });
-      setShowNewJobModal(false);
-      resetForm();
-    },
-    onError: (err) => {
-      setFormError(err instanceof ApiError ? err.message : "Failed to post job opening.");
-    },
-  });
-
-  const deleteJobMutation = useMutation({
+  const deleteMutation = useMutation({
     mutationFn: (jobId: string) => apiFetch(`/api/v1/jobs/${jobId}`, Ok, { method: "DELETE" }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: JOBS_KEY });
-      setDeletingJobId(null);
+      setRemoveId(null);
+      setPreviewId(null);
+      show("The opening was removed.");
     },
+    onError: (err) => show(errorText(err, "The opening could not be removed."), "error"),
   });
 
-  const resetForm = () => {
-    setFormCompany("");
-    setFormRole("");
-    setFormCategory("industry-job");
-    setFormLocation("Bengaluru / Hybrid");
-    setFormPackageMin(7);
-    setFormPackageMax(12);
-    setFormOpenings(20);
-    setFormDepartments(["Computer Science & Engineering", "Information Technology"]);
-    setFormMinReadiness(65);
-    setFormMinCgpa(6.5);
-    setFormSkillsText("Data Structures, SQL, Python, Problem Solving");
-    setFormDescription(
-      "Work on high-throughput microservices, scalable distributed databases, and customer-facing cloud APIs. Competitive compensation with fast-track performance appraisals."
+  const jobs = useMemo(() => q.data?.jobs ?? [], [q.data?.jobs]);
+  const narrowed = useMemo(() => {
+    const s = search.trim().toLowerCase();
+    const floor = Number(minPackage);
+    return jobs.filter(
+      (j) =>
+        (!s || j.company.toLowerCase().includes(s) || j.role.toLowerCase().includes(s) || j.location.toLowerCase().includes(s) || j.skills.some((sk) => sk.toLowerCase().includes(s))) &&
+        (dept === "all" || j.departments.length === 0 || j.departments.includes(dept)) &&
+        (floor <= 0 || j.packageMax >= floor),
     );
-    setFormError(null);
-  };
-
-  const handleCreateJob = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formCompany.trim()) {
-      setFormError("Company name is required.");
-      return;
-    }
-    if (!formRole.trim()) {
-      setFormError("Role title is required.");
-      return;
-    }
-    if (formDepartments.length === 0) {
-      setFormError("Select at least one eligible department.");
-      return;
-    }
-    const skills = formSkillsText
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    createJobMutation.mutate({
-      company: formCompany.trim(),
-      role: formRole.trim(),
-      category: formCategory,
-      type: formCategory === "campus-drive" ? "On-campus" : "Full Time",
-      location: formLocation.trim(),
-      packageMin: Number(formPackageMin),
-      packageMax: Number(formPackageMax),
-      openings: Number(formOpenings),
-      departments: formDepartments,
-      minReadiness: Number(formMinReadiness),
-      minCgpa: Number(formMinCgpa),
-      deadline: formDeadline,
-      description: formDescription.trim(),
-      skills,
-    });
-  };
-
-  const toggleFormDept = (dept: string) => {
-    setFormDepartments((prev) =>
-      prev.includes(dept) ? prev.filter((d) => d !== dept) : [...prev, dept]
-    );
-  };
-
-  const downloadCandidatesCsv = (job: PlacementJobItem) => {
-    const header = [
-      "Name",
-      "Roll No",
-      "Department",
-      "Readiness Total",
-      "CGPA",
-      "Resume ATS Score",
-      "Interview Score",
-      "Status",
-      "College",
-    ];
-    const rows = job.candidates.map((c) => [
-      c.name,
-      c.rollNo,
-      c.department,
-      c.readinessTotal,
-      c.cgpa.toFixed(1),
-      c.resumeScore,
-      c.interviewScore,
-      c.status,
-      c.collegeName ?? "",
-    ]);
-
-    const csvContent = toCsv([header, ...rows]);
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", `${job.company.replace(/\s+/g, "_")}_${job.role.replace(/\s+/g, "_")}_matched_candidates.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
-
-  // Filtered jobs list
-  const filteredJobs = useMemo(() => {
-    if (!q.data?.jobs) return [];
-    let list = [...q.data.jobs];
-
-    if (search.trim()) {
-      const s = search.toLowerCase();
-      list = list.filter(
-        (j) =>
-          j.company.toLowerCase().includes(s) ||
-          j.role.toLowerCase().includes(s) ||
-          j.location.toLowerCase().includes(s) ||
-          j.skills.some((sk) => sk.toLowerCase().includes(s))
-      );
-    }
-
-    if (selectedCategory !== "all") {
-      list = list.filter((j) => j.category === selectedCategory);
-    }
-
-    if (selectedDept !== "all") {
-      list = list.filter((j) => j.departments.length === 0 || j.departments.includes(selectedDept));
-    }
-
-    if (minPackageFilter > 0) {
-      list = list.filter((j) => j.packageMax >= minPackageFilter);
-    }
-
-    return list;
-  }, [q.data?.jobs, search, selectedCategory, selectedDept, minPackageFilter]);
-
-  // Candidates for detail modal
-  const filteredModalCandidates = useMemo(() => {
-    if (!viewCandidatesJob) return [];
-    if (!candidateSearch.trim()) return viewCandidatesJob.candidates;
-    const s = candidateSearch.toLowerCase();
-    return viewCandidatesJob.candidates.filter(
-      (c) =>
-        c.name.toLowerCase().includes(s) ||
-        c.rollNo.toLowerCase().includes(s) ||
-        c.department.toLowerCase().includes(s)
-    );
-  }, [viewCandidatesJob, candidateSearch]);
+  }, [jobs, search, dept, minPackage]);
+  const items = category === "all" ? narrowed : narrowed.filter((j) => j.category === category);
+  const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const paged = items.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const maxEligible = Math.max(1, ...jobs.map((j) => j.eligibleCount));
 
   if (q.isLoading) return <TemplateSkeleton />;
-  if (q.isError || !q.data) {
-    return (
-      <EmptyState
-        title="Unable to load job matching dashboard"
-        body={q.error instanceof ApiError ? q.error.message : "Please check your network connection."}
-        action={<Button onClick={() => void q.refetch()}>Retry</Button>}
-      />
-    );
-  }
+  if (q.isError || !q.data) return <LoadError error={q.error} onRetry={() => void q.refetch()} />;
 
-  const { summary, employers, departments } = q.data;
+  const { summary } = q.data;
+  const preview = jobs.find((j) => j.id === previewId) ?? null;
+  const removing = jobs.find((j) => j.id === removeId) ?? null;
+  const filtered = Boolean(search) || dept !== "all" || minPackage !== "0";
+
+  const go = (fn: () => void) => {
+    fn();
+    setPage(1);
+  };
+  const resetFilters = () =>
+    go(() => {
+      setSearch("");
+      setCategory("all");
+      setDept("all");
+      setMinPackage("0");
+    });
+
+  const exportJob = (job: PlacementJobItem) => {
+    if (!job.candidates.length) return;
+    downloadCandidates(job);
+    show(`Downloaded ${job.candidates.length} matched candidate${job.candidates.length === 1 ? "" : "s"} for ${job.company}.`);
+  };
+
+  const actions = (job: PlacementJobItem) => (
+    <div className="flex items-center justify-end gap-1">
+      <button type="button" className="p-icon-action" onClick={() => setPreviewId(job.id)} aria-label={`Preview ${job.role} at ${job.company}`} title="Preview and matched candidates">
+        <Fi name="eye" />
+      </button>
+      <button type="button" className="p-icon-action" onClick={() => exportJob(job)} disabled={!job.candidates.length} aria-label={`Download matched candidates for ${job.company}`} title="Download matched candidates">
+        <Fi name="download" />
+      </button>
+      {canRemove(job) ? (
+        <button type="button" className="p-icon-action" data-tone="danger" onClick={() => setRemoveId(job.id)} aria-label={`Remove ${job.role} at ${job.company}`} title="Remove">
+          <Fi name="trash" />
+        </button>
+      ) : null}
+    </div>
+  );
 
   return (
-    <div className="space-y-6">
-      {/* ── Top Header & Quick Action ───────────────────────────── */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="font-serif text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-              Job Matching &amp; Corporate Openings
-            </h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-teal/20 bg-teal-soft px-2.5 py-0.5 text-xs font-semibold text-teal">
-              <span className="size-1.5 rounded-full bg-teal animate-pulse" />
-              Live Matched
-            </span>
-          </div>
-          <p className="mt-1 text-sm text-ink-3">
-            Corporate job listings dynamically mapped to student readiness benchmarks, skills, and eligibility.
-          </p>
-        </div>
+    <div className="@container space-y-6">
+      <Toast toast={toast} onDismiss={dismiss} />
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void q.refetch()}
-            disabled={q.isFetching}
-            className="gap-1.5 text-xs font-medium"
-          >
-            <RefreshCw className={cn("size-3.5", q.isFetching && "animate-spin text-brand")} />
-            Sync Matches
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => {
-              resetForm();
-              setShowNewJobModal(true);
-            }}
-            className="gap-1.5 text-xs font-medium"
-          >
-            <Plus className="size-3.5" />
-            Post Corporate Opening
-          </Button>
-        </div>
-      </div>
+      {/* Overview */}
+      <section aria-label="Job matching overview" className="grid grid-cols-1 gap-3 @min-[19rem]:grid-cols-2 @min-[56rem]:grid-cols-5">
+        <StatTile label="Active openings" value={summary.totalJobs} note={`${summary.corporateOpenings} corporate · ${summary.campusDrives} drives`} tone="brand" icon="briefcase" onClick={resetFilters} active={!filtered && category === "all"} />
+        <StatTile label="Eligible matches" value={summary.totalMatches} note="Student–opening matches" tone="teal" icon="user-check" />
+        <StatTile label="Partner employers" value={summary.partnerCompanies} note="Registered hiring partners" tone="sky" icon="building" />
+        <StatTile label="Highest CTC" value={`₹${summary.highestPackageLpa} LPA`} note="Best package on offer" tone="gold" icon="trophy" />
+        <StatTile label="Average CTC" value={`₹${summary.averagePackageLpa} LPA`} note="Across open roles" tone="amber" icon="coins" />
+      </section>
 
-      {/* ── Summary KPIs ────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <Card className="p-4 transition-shadow hover:shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-3">Active Openings</span>
-            <Briefcase className="size-4 text-brand" />
-          </div>
-          <p className="mt-2 font-serif text-2xl font-bold tabular-nums text-ink">
-            {summary.totalJobs}
-          </p>
-          <p className="mt-1 text-[11px] text-ink-3">
-            {summary.corporateOpenings} corporate · {summary.campusDrives} drives
-          </p>
-        </Card>
-
-        <Card className="p-4 transition-shadow hover:shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-3">Eligible Matches</span>
-            <Users className="size-4 text-teal" />
-          </div>
-          <p className="mt-2 font-serif text-2xl font-bold tabular-nums text-teal">
-            {summary.totalMatches}
-          </p>
-          <p className="mt-1 text-[11px] text-ink-3">Cohort candidate opportunities</p>
-        </Card>
-
-        <Card className="p-4 transition-shadow hover:shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-3">Partner Employers</span>
-            <Building2 className="size-4 text-sky" />
-          </div>
-          <p className="mt-2 font-serif text-2xl font-bold tabular-nums text-ink">
-            {summary.partnerCompanies}
-          </p>
-          <p className="mt-1 text-[11px] text-ink-3">Registered hiring partners</p>
-        </Card>
-
-        <Card className="p-4 transition-shadow hover:shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-3">Highest CTC</span>
-            <TrendingUp className="size-4 text-gold" />
-          </div>
-          <p className="mt-2 font-serif text-2xl font-bold tabular-nums text-ink">
-            ₹{summary.highestPackageLpa} LPA
-          </p>
-          <p className="mt-1 text-[11px] text-ink-3">Peak annual compensation</p>
-        </Card>
-
-        <Card className="p-4 transition-shadow hover:shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-3">Average CTC</span>
-            <Sparkles className="size-4 text-amber" />
-          </div>
-          <p className="mt-2 font-serif text-2xl font-bold tabular-nums text-ink">
-            ₹{summary.averagePackageLpa} LPA
-          </p>
-          <p className="mt-1 text-[11px] text-ink-3">Median cohort benchmark</p>
-        </Card>
-      </div>
-
-      {/* ── Search & Filter Controls ────────────────────────────── */}
-      <Card className="p-4">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by company, role title, skills, or location…"
-              className={cn(inputClass, "pl-9 text-xs")}
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => setSearch("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink"
-              >
-                <X className="size-3.5" />
-              </button>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Category Select */}
-            <select
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-              className={cn(selectFilterClass, "text-xs")}
-            >
-              <option value="all">All Categories</option>
-              <option value="industry-job">Full-Time Corporate</option>
-              <option value="campus-drive">Campus Drives</option>
-              <option value="internship">Internships</option>
-            </select>
-
-            {/* Department Select */}
-            <select
-              value={selectedDept}
-              onChange={(e) => setSelectedDept(e.target.value)}
-              className={cn(selectFilterClass, "text-xs")}
-            >
-              <option value="all">All Departments</option>
-              {DEPARTMENTS.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-
-            {/* Package Filter */}
-            <select
-              value={minPackageFilter}
-              onChange={(e) => setMinPackageFilter(Number(e.target.value))}
-              className={cn(selectFilterClass, "text-xs")}
-            >
-              <option value="0">All Packages</option>
-              <option value="6">≥ ₹6.0 LPA</option>
-              <option value="8">≥ ₹8.0 LPA</option>
-              <option value="12">≥ ₹12.0 LPA</option>
-              <option value="18">≥ ₹18.0 LPA</option>
-            </select>
-          </div>
-        </div>
-      </Card>
-
-      {/* ── Job Postings List ───────────────────────────────────── */}
-      {filteredJobs.length === 0 ? (
-        <Card className="py-12 text-center">
-          <Briefcase className="mx-auto size-10 text-ink-3" />
-          <h3 className="mt-3 text-base font-semibold text-ink">No matching job openings found</h3>
-          <p className="mt-1 text-xs text-ink-3">
-            Try adjusting your search query, department, or minimum package filters.
-          </p>
-          <div className="mt-4">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setSearch("");
-                setSelectedCategory("all");
-                setSelectedDept("all");
-                setMinPackageFilter(0);
-              }}
-            >
-              Clear All Filters
-            </Button>
-          </div>
-        </Card>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {filteredJobs.map((job) => {
-            const tone = CATEGORY_TONE[job.category] ?? "brand";
-            return (
-              <Card key={job.id} className="card-hover flex flex-col justify-between overflow-hidden">
-                <div className="p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-surface-2 font-serif text-sm font-bold text-ink ring-1 ring-line">
-                        {job.companyLogo || job.company.slice(0, 3).toUpperCase()}
-                      </div>
-                      <div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-sm font-bold text-ink">{job.company}</span>
-                          <Badge tone={tone} className="text-[10px]">
-                            {CATEGORY_LABEL[job.category]}
-                          </Badge>
-                        </div>
-                        <h2 className="mt-0.5 text-base font-semibold tracking-tight text-ink">
-                          {job.role}
-                        </h2>
-                      </div>
-                    </div>
-
-                    <div className="text-right">
-                      <span className="block font-serif text-sm font-bold text-ink">
-                        {job.packageText}
-                      </span>
-                      <span className="text-[11px] text-ink-3">{job.openings} openings</span>
-                    </div>
-                  </div>
-
-                  <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-ink-2">
-                    {job.description}
-                  </p>
-
-                  {/* Criteria and Skills Badges */}
-                  <div className="mt-3.5 flex flex-wrap gap-1.5">
-                    <span className="inline-flex items-center gap-1 rounded bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-ink-2">
-                      <MapPin className="size-3 text-ink-3" />
-                      {job.location}
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-ink-2">
-                      <Clock className="size-3 text-ink-3" />
-                      Apply by {job.deadline || job.date}
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded bg-brand/5 px-2 py-0.5 text-[10px] font-medium text-brand">
-                      Min Readiness: {job.minReadiness}
-                    </span>
-                    {job.minCgpa > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded bg-teal/5 px-2 py-0.5 text-[10px] font-medium text-teal">
-                        Min CGPA: {job.minCgpa.toFixed(1)}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Matching Banner */}
-                  <div className="mt-4 rounded-xl border border-line bg-surface-2/60 p-3">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-ink">Candidate Matching Cohort</span>
-                      <span className="font-bold text-teal">
-                        {job.eligibleCount} candidates eligible
-                      </span>
-                    </div>
-                    <Progress
-                      value={Math.min(100, Math.max(10, (job.eligibleCount / (summary.totalMatches || 1)) * 100))}
-                      tone="teal"
-                      className="mt-2 h-1.5"
-                    />
-                    <p className="mt-1.5 text-[11px] text-ink-3">
-                      Targeting: {job.departments.length ? job.departments.join(", ") : "All Departments"}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Card Footer Actions */}
-                <div className="flex items-center justify-between border-t border-line bg-surface/50 px-5 py-3 text-xs">
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setViewCandidatesJob(job)}
-                      className="gap-1.5 text-xs font-medium"
-                    >
-                      <Users className="size-3.5 text-brand" />
-                      View Matching ({job.eligibleCount})
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => downloadCandidatesCsv(job)}
-                      className="gap-1 text-xs text-ink-2 hover:text-ink"
-                    >
-                      <Download className="size-3.5" />
-                      Export CSV
-                    </Button>
-                  </div>
-
-                  {job.id.startsWith("custom-job-") && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => deleteJobMutation.mutate(job.id)}
-                      className="text-xs text-rose hover:bg-rose/10"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                  )}
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
-
-      {/* ── View Matching Candidates Modal ────────────────────── */}
-      {viewCandidatesJob && (
-        <Modal
-          title={`Matching Candidates — ${viewCandidatesJob.company} (${viewCandidatesJob.role})`}
-          onClose={() => {
-            setViewCandidatesJob(null);
-            setCandidateSearch("");
-          }}
-          wide={true}
-        >
-          <div className="space-y-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-xs text-ink-3">
-                  Criteria: Min Readiness Score ≥ {viewCandidatesJob.minReadiness} · Min CGPA ≥ {viewCandidatesJob.minCgpa.toFixed(1)}
-                </p>
-                <p className="mt-0.5 text-xs font-semibold text-teal">
-                  {viewCandidatesJob.eligibleCount} candidates meet eligibility rules
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={candidateSearch}
-                  onChange={(e) => setCandidateSearch(e.target.value)}
-                  placeholder="Filter student name, roll no…"
-                  className={cn(inputClass, "w-52 text-xs")}
-                />
-                <Button
-                  size="sm"
-                  onClick={() => downloadCandidatesCsv(viewCandidatesJob)}
-                  className="gap-1.5 text-xs font-medium"
-                >
-                  <Download className="size-3.5" />
-                  Download CSV
-                </Button>
+      <Card className="overflow-hidden">
+        {/* Toolbar */}
+        <div className="space-y-3 border-b border-line p-3 sm:p-4">
+          <div className="flex flex-col gap-3 @4xl:flex-row @4xl:items-center @4xl:justify-between">
+            <div className="overflow-x-auto">
+              <div className="p-segment" role="tablist" aria-label="Filter by opening type">
+                <button type="button" role="tab" aria-selected={category === "all"} onClick={() => go(() => setCategory("all"))}>
+                  All <span className="p-count">{narrowed.length}</span>
+                </button>
+                {CATEGORIES.map((c) => (
+                  <button key={c} type="button" role="tab" aria-selected={category === c} onClick={() => go(() => setCategory(c))}>
+                    <Fi name={JOB_CATEGORY_META[c].icon} /> {JOB_CATEGORY_META[c].label} <span className="p-count">{narrowed.filter((j) => j.category === c).length}</span>
+                  </button>
+                ))}
               </div>
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <SearchField id="job-search" label="Search openings" value={search} onChange={(v) => go(() => setSearch(v))} placeholder="Search company, role, skill or location…" className="flex-[1_1_16rem] @4xl:w-72 @4xl:flex-none" />
+              <ViewToggle value={view} onChange={setView} options={VIEWS} />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <FilterSelect id="job-dept" label="Department" value={dept} onChange={(v) => go(() => setDept(v))} allLabel="All departments" allValue="all" options={DEPARTMENTS} />
+            <FilterSelect id="job-package" label="Minimum package" value={minPackage} onChange={(v) => go(() => setMinPackage(v))} allLabel="Any package" allValue="0" options={PACKAGE_FLOORS} />
+            {filtered ? (
+              <span className="flex flex-wrap items-center gap-1.5">
+                {search ? <FilterChip label={`“${search}”`} onRemove={() => go(() => setSearch(""))} /> : null}
+                {dept !== "all" ? <FilterChip label={dept} onRemove={() => go(() => setDept("all"))} /> : null}
+                {minPackage !== "0" ? <FilterChip label={`₹${minPackage}+ LPA`} onRemove={() => go(() => setMinPackage("0"))} /> : null}
+              </span>
+            ) : null}
+            <span className="ml-auto flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-soft px-2.5 py-1 text-xs font-medium text-teal">
+                <span className={cn("size-1.5 rounded-full bg-teal", q.isFetching && "animate-pulse")} aria-hidden />
+                {q.isFetching ? "Matching…" : "Live matching"}
+              </span>
+              <Button variant="secondary" size="sm" onClick={() => void q.refetch()} disabled={q.isFetching}>
+                <Fi name="refresh" className={cn(q.isFetching && "animate-spin")} /> Refresh
+              </Button>
+              <Button size="sm" onClick={() => setPosting(true)}>
+                <Fi name="plus" /> Post opening
+              </Button>
+            </span>
+          </div>
+        </div>
 
-            <div className="max-h-[460px] overflow-y-auto rounded-xl border border-line">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 border-b border-line bg-surface-2 text-ink-3">
+        {/* Content */}
+        {jobs.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              title="No openings yet"
+              body="Post a corporate opening or internship and students who meet its rules are matched to it straight away."
+              action={
+                <Button onClick={() => setPosting(true)}>
+                  <Fi name="plus" /> Post opening
+                </Button>
+              }
+            />
+          </div>
+        ) : items.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              title="No matching openings"
+              body="Try another type, department, package or search term."
+              action={
+                <Button variant="secondary" onClick={resetFilters}>
+                  <Fi name="rotate-left" /> Reset filters
+                </Button>
+              }
+            />
+          </div>
+        ) : view === "cards" ? (
+          <div className="grid gap-3 p-3 sm:p-4 @3xl:grid-cols-2 @6xl:grid-cols-3">
+            {paged.map((job) => (
+              <JobCard key={job.id} job={job} maxEligible={maxEligible} onOpen={() => setPreviewId(job.id)} actions={actions(job)} />
+            ))}
+          </div>
+        ) : (
+          <>
+            <div className="hidden overflow-x-auto @3xl:block">
+              <table className="w-full text-left text-sm">
+                <thead>
                   <tr>
-                    <th className="px-4 py-2.5 font-medium">Student Name</th>
-                    <th className="px-3 py-2.5 font-medium">Roll No</th>
-                    <th className="px-3 py-2.5 font-medium">Department</th>
-                    <th className="px-3 py-2.5 font-medium text-right">Readiness</th>
-                    <th className="px-3 py-2.5 font-medium text-right">CGPA</th>
-                    <th className="px-3 py-2.5 font-medium text-right">ATS Resume</th>
-                    <th className="px-4 py-2.5 font-medium">Status</th>
+                    <th scope="col" className="px-4 py-3">Opening</th>
+                    <th scope="col" className="px-4 py-3">Type</th>
+                    <th scope="col" className="px-4 py-3">Package</th>
+                    <th scope="col" className="hidden px-4 py-3 @5xl:table-cell">Rules</th>
+                    <th scope="col" className="px-4 py-3">Matched</th>
+                    <th scope="col" className="hidden px-4 py-3 @6xl:table-cell">Apply by</th>
+                    <th scope="col" className="px-4 py-3 text-right">
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line bg-surface">
-                  {filteredModalCandidates.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="py-8 text-center text-ink-3">
-                        No students match the search filter.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredModalCandidates.map((c) => (
-                      <tr key={c.id} className="hover:bg-surface-2/50">
-                        <td className="px-4 py-2.5 font-medium text-ink">{c.name}</td>
-                        <td className="px-3 py-2.5 font-mono text-ink-2">{c.rollNo}</td>
-                        <td className="px-3 py-2.5 text-ink-2">{c.department}</td>
-                        <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-teal">
-                          {c.readinessTotal}
+                <tbody className="divide-y divide-line">
+                  {paged.map((job) => {
+                    const cat = JOB_CATEGORY_META[job.category];
+                    return (
+                      <tr key={job.id}>
+                        <td className="px-4 py-3">
+                          <div className="flex min-w-56 max-w-80 items-center gap-3">
+                            <PersonAvatar name={job.company} size="sm" />
+                            <div className="min-w-0">
+                              <button type="button" onClick={() => setPreviewId(job.id)} className="block max-w-full truncate text-left font-medium text-ink hover:text-brand">
+                                {job.role}
+                              </button>
+                              <p className="truncate text-xs text-ink-3">
+                                {job.company} · {job.location}
+                              </p>
+                            </div>
+                          </div>
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink">
-                          {c.cgpa.toFixed(1)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-ink-2">
-                          {c.resumeScore}%
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <Badge
-                            tone={c.status === "Placement ready" ? "teal" : "amber"}
-                            className="text-[10px]"
-                          >
-                            {c.status}
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <Badge tone={cat.tone}>
+                            <Fi name={cat.icon} /> {cat.label}
                           </Badge>
                         </td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <span className="font-medium text-ink">{job.packageText}</span>
+                          <span className="block text-xs text-ink-3">
+                            {job.openings} opening{job.openings === 1 ? "" : "s"}
+                          </span>
+                        </td>
+                        <td className="hidden whitespace-nowrap px-4 py-3 text-xs text-ink-2 @5xl:table-cell">
+                          Readiness {job.minReadiness}+
+                          {job.minCgpa > 0 ? <span className="block">CGPA {job.minCgpa.toFixed(1)}+</span> : null}
+                        </td>
+                        <td className="px-4 py-3">
+                          <MatchMeter n={job.eligibleCount} max={maxEligible} />
+                        </td>
+                        <td className="hidden whitespace-nowrap px-4 py-3 @6xl:table-cell">
+                          <span className="block text-ink">{dayText(job.deadline || job.date)}</span>
+                          <Badge tone={JOB_STATUS_TONE[job.status]} className="mt-1">
+                            {job.status}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3">{actions(job)}</td>
                       </tr>
-                    ))
-                  )}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
+            <ul className="divide-y divide-line @3xl:hidden">
+              {paged.map((job) => (
+                <li key={job.id}>
+                  <button type="button" onClick={() => setPreviewId(job.id)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-surface-2/60">
+                    <PersonAvatar name={job.company} size="sm" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium text-ink">{job.role}</span>
+                      <span className="block truncate text-xs text-ink-3">
+                        {job.company} · {job.packageText}
+                      </span>
+                    </span>
+                    <span className="text-right text-xs text-ink-3">
+                      <span className="block text-sm font-semibold tabular-nums text-teal">{job.eligibleCount}</span>
+                      matched
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <Pager page={current} pageSize={PAGE_SIZE} total={items.length} noun="openings" onPage={setPage} />
+      </Card>
 
-            <div className="flex items-center justify-between pt-2">
-              <span className="text-xs text-ink-3">
-                Showing {filteredModalCandidates.length} of {viewCandidatesJob.candidates.length} candidates
-              </span>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setViewCandidatesJob(null);
-                  setCandidateSearch("");
-                }}
-              >
-                Close
-              </Button>
+      {/* Preview */}
+      <SideDrawer open={Boolean(preview)} onClose={() => setPreviewId(null)} label="Opening preview" icon="briefcase" labelledBy="jp-title">
+        {preview ? <JobPreview job={preview} onExport={() => exportJob(preview)} onRemove={canRemove(preview) ? () => setRemoveId(preview.id) : undefined} /> : null}
+      </SideDrawer>
+
+      <FormDialog open={posting} onClose={() => setPosting(false)} title="Post an opening" description="Students who meet the department, readiness and CGPA rules are matched as soon as it’s published." icon="briefcase" size="lg">
+        {posting ? (
+          <PostOpeningForm
+            onClose={() => setPosting(false)}
+            onPosted={(company, role) => {
+              void qc.invalidateQueries({ queryKey: JOBS_KEY });
+              setPosting(false);
+              show(`${role} at ${company} is published.`);
+            }}
+          />
+        ) : null}
+      </FormDialog>
+
+      <ConfirmDialog
+        open={Boolean(removing)}
+        onClose={() => setRemoveId(null)}
+        onConfirm={() => removing && deleteMutation.mutate(removing.id)}
+        busy={deleteMutation.isPending}
+        title="Remove this opening?"
+        body={
+          <>
+            <strong className="font-semibold text-ink">
+              {removing?.role} at {removing?.company}
+            </strong>{" "}
+            will no longer be shown to students or matched with candidates. This can’t be undone.
+          </>
+        }
+        confirmLabel="Remove opening"
+      />
+    </div>
+  );
+}
+
+function MatchMeter({ n, max }: { n: number; max: number }) {
+  return (
+    <div className="w-28">
+      <p className="text-xs text-ink-3">
+        <span className="text-sm font-semibold tabular-nums text-ink">{n}</span> eligible
+      </p>
+      <span className="mt-1 block h-1 overflow-hidden rounded-full bg-surface-2">
+        <span className="block h-full rounded-full bg-teal" style={{ width: `${Math.round((n / max) * 100)}%` }} />
+      </span>
+    </div>
+  );
+}
+
+function JobCard({ job, maxEligible, onOpen, actions }: { job: PlacementJobItem; maxEligible: number; onOpen: () => void; actions: ReactNode }) {
+  const cat = JOB_CATEGORY_META[job.category];
+  return (
+    <article className="flex flex-col rounded-xl border border-line bg-surface p-4 shadow-xs transition-shadow hover:shadow-md">
+      <div className="flex items-start gap-3">
+        <PersonAvatar name={job.company} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xs font-medium text-ink-3">{job.company}</p>
+          <button type="button" onClick={onOpen} className="block max-w-full truncate text-left font-semibold text-ink hover:text-brand">
+            {job.role}
+          </button>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <Badge tone={cat.tone}>
+              <Fi name={cat.icon} /> {cat.label}
+            </Badge>
+            <Badge tone={JOB_STATUS_TONE[job.status]}>{job.status}</Badge>
+          </div>
+        </div>
+        <span className="shrink-0 text-right">
+          <span className="block text-sm font-semibold text-ink">{job.packageText}</span>
+          <span className="text-[11px] text-ink-3">{job.openings} openings</span>
+        </span>
+      </div>
+      {job.description ? <p className="mt-3 line-clamp-2 text-xs leading-5 text-ink-2">{job.description}</p> : null}
+      <div className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
+        <span className="inline-flex items-center gap-1 rounded-md bg-surface-2/70 px-2 py-0.5 text-ink-2">
+          <Fi name="marker" className="text-ink-3" /> {job.location}
+        </span>
+        <span className="inline-flex items-center gap-1 rounded-md bg-surface-2/70 px-2 py-0.5 text-ink-2">
+          <Fi name="hourglass-end" className="text-ink-3" /> By {dayText(job.deadline || job.date)}
+        </span>
+        <span className="inline-flex items-center rounded-md bg-brand-soft/60 px-2 py-0.5 text-brand">Readiness {job.minReadiness}+</span>
+        {job.minCgpa > 0 ? <span className="inline-flex items-center rounded-md bg-teal-soft/60 px-2 py-0.5 text-teal">CGPA {job.minCgpa.toFixed(1)}+</span> : null}
+      </div>
+      <div className="mt-3 rounded-lg bg-surface-2/60 px-3 py-2.5">
+        <MatchMeter n={job.eligibleCount} max={maxEligible} />
+        <p className="mt-1.5 truncate text-[11px] text-ink-3">{job.departments.length ? job.departments.join(", ") : "All departments"}</p>
+      </div>
+      <div className="mt-auto pt-3">
+        <div className="flex items-center justify-end gap-2 border-t border-line pt-3">{actions}</div>
+      </div>
+    </article>
+  );
+}
+
+function JobPreview({ job, onExport, onRemove }: { job: PlacementJobItem; onExport: () => void; onRemove?: () => void }) {
+  const [find, setFind] = useState("");
+  const cat = JOB_CATEGORY_META[job.category];
+  const needle = find.trim().toLowerCase();
+  const shown = needle ? job.candidates.filter((c) => `${c.name} ${c.rollNo} ${c.department}`.toLowerCase().includes(needle)) : job.candidates;
+
+  return (
+    <>
+      <div className="border-b border-line px-5 py-5">
+        <div className="flex items-start gap-3.5">
+          <PersonAvatar name={job.company} size="lg" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm text-ink-2">{job.company}</p>
+            <h2 id="jp-title" className="text-lg font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
+              {job.role}
+            </h2>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              <Badge tone={cat.tone}>
+                <Fi name={cat.icon} /> {cat.label}
+              </Badge>
+              <Badge tone={JOB_STATUS_TONE[job.status]}>{job.status}</Badge>
+              <Badge tone="neutral">{job.type}</Badge>
             </div>
           </div>
-        </Modal>
-      )}
+        </div>
+      </div>
 
-      {/* ── Post Corporate Opening Modal ──────────────────────── */}
-      {showNewJobModal && (
-        <Modal
-          title="Post Corporate Job Opening"
-          onClose={() => setShowNewJobModal(false)}
-          wide={true}
-        >
-          <form onSubmit={handleCreateJob} className="space-y-4">
-            {formError && (
-              <div className="rounded-lg border border-rose/20 bg-rose-soft p-3 text-xs text-rose">
-                {formError}
-              </div>
-            )}
+      <div className={drawerBodyClass}>
+        <section>
+          <h3 className="eyebrow mb-2.5">At a glance</h3>
+          <Glance
+            items={[
+              ["Package", job.packageText],
+              ["Openings", String(job.openings)],
+              ["Location", job.location],
+              ["Apply by", dayText(job.deadline || job.date)],
+            ]}
+          />
+        </section>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Company Name *" htmlFor="form-company">
-                <input
-                  id="form-company"
-                  type="text"
-                  required
-                  value={formCompany}
-                  onChange={(e) => setFormCompany(e.target.value)}
-                  placeholder="e.g. Google India, Infosys, Zoho"
-                  className={cn(inputClass, "text-xs")}
-                />
-              </Field>
-
-              <Field label="Role Title *" htmlFor="form-role">
-                <input
-                  id="form-role"
-                  type="text"
-                  required
-                  value={formRole}
-                  onChange={(e) => setFormRole(e.target.value)}
-                  placeholder="e.g. Software Development Engineer"
-                  className={cn(inputClass, "text-xs")}
-                />
-              </Field>
+        <section>
+          <h3 className="eyebrow mb-2.5">Who can apply</h3>
+          <div className="space-y-2.5 rounded-xl border border-line px-3.5 py-3 text-sm">
+            <p className="flex items-center justify-between gap-2">
+              <span className="text-ink-3">Minimum readiness</span>
+              <span className="font-medium text-ink">{job.minReadiness} / 100</span>
+            </p>
+            <p className="flex items-center justify-between gap-2">
+              <span className="text-ink-3">Minimum CGPA</span>
+              <span className="font-medium text-ink">{job.minCgpa > 0 ? job.minCgpa.toFixed(1) : "No minimum"}</span>
+            </p>
+            <div>
+              <p className="mb-1.5 text-ink-3">Departments</p>
+              {job.departments.length ? (
+                <ul className="flex flex-wrap gap-1.5">
+                  {job.departments.map((x) => (
+                    <li key={x} className="rounded-md border border-line bg-surface-2/60 px-2 py-0.5 text-xs text-ink-2">
+                      {x}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-ink">All departments</p>
+              )}
             </div>
+          </div>
+        </section>
 
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Category" htmlFor="form-category">
-                <select
-                  id="form-category"
-                  value={formCategory}
-                  onChange={(e) => setFormCategory(e.target.value as any)}
-                  className={cn(inputClass, "text-xs")}
-                >
-                  <option value="industry-job">Full-Time Corporate</option>
-                  <option value="campus-drive">Campus Recruitment Drive</option>
-                  <option value="internship">Internship</option>
-                </select>
-              </Field>
+        {job.skills.length ? (
+          <section>
+            <h3 className="eyebrow mb-2.5">Key skills</h3>
+            <ul className="flex flex-wrap gap-1.5">
+              {job.skills.map((s) => (
+                <li key={s} className="rounded-full border border-brand/20 bg-brand-soft/50 px-2.5 py-0.5 text-xs font-medium text-brand">
+                  {s}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
-              <Field label="Min Package (LPA)" htmlFor="form-pkg-min">
-                <input
-                  id="form-pkg-min"
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={formPackageMin}
-                  onChange={(e) => setFormPackageMin(Number(e.target.value))}
-                  className={cn(inputClass, "text-xs")}
-                />
-              </Field>
-
-              <Field label="Max Package (LPA)" htmlFor="form-pkg-max">
-                <input
-                  id="form-pkg-max"
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={formPackageMax}
-                  onChange={(e) => setFormPackageMax(Number(e.target.value))}
-                  className={cn(inputClass, "text-xs")}
-                />
-              </Field>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Location" htmlFor="form-loc">
-                <input
-                  id="form-loc"
-                  type="text"
-                  value={formLocation}
-                  onChange={(e) => setFormLocation(e.target.value)}
-                  placeholder="e.g. Chennai / Hybrid"
-                  className={cn(inputClass, "text-xs")}
-                />
-              </Field>
-
-              <Field label="Total Openings" htmlFor="form-openings">
-                <input
-                  id="form-openings"
-                  type="number"
-                  min="1"
-                  value={formOpenings}
-                  onChange={(e) => setFormOpenings(Number(e.target.value))}
-                  className={cn(inputClass, "text-xs")}
-                />
-              </Field>
-
-              <Field label="Application Deadline" htmlFor="form-deadline">
-                <input
-                  id="form-deadline"
-                  type="date"
-                  required
-                  value={formDeadline}
-                  onChange={(e) => setFormDeadline(e.target.value)}
-                  className={cn(inputClass, "text-xs")}
-                />
-              </Field>
-            </div>
-
-            {/* Department Eligibility Checkboxes */}
-            <Field label="Eligible Departments *" htmlFor="form-dept-group">
-              <div id="form-dept-group" className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3">
-                {DEPARTMENTS.map((dept) => (
-                  <label
-                    key={dept}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-line p-2 text-xs transition-colors hover:bg-surface-2"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={formDepartments.includes(dept)}
-                      onChange={() => toggleFormDept(dept)}
-                      className="size-3.5 rounded border-line text-brand focus:ring-brand"
-                    />
-                    <span className="line-clamp-1">{dept}</span>
-                  </label>
+        {job.description || job.responsibilities.length ? (
+          <section>
+            <h3 className="eyebrow mb-2.5">About the role</h3>
+            {job.description ? <p className="whitespace-pre-wrap text-sm leading-6 text-ink-2">{job.description}</p> : null}
+            {job.responsibilities.length ? (
+              <ul className="mt-2 space-y-1.5">
+                {job.responsibilities.map((r) => (
+                  <li key={r} className="flex items-start gap-2 text-sm text-ink-2">
+                    <Fi name="check" className="mt-1 text-[10px] text-teal" /> {r}
+                  </li>
                 ))}
-              </div>
-            </Field>
+              </ul>
+            ) : null}
+          </section>
+        ) : null}
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Min Readiness Score (0-100)" htmlFor="form-readiness">
-                <input
-                  id="form-readiness"
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={formMinReadiness}
-                  onChange={(e) => setFormMinReadiness(Number(e.target.value))}
-                  className={cn(inputClass, "text-xs")}
-                />
-              </Field>
+        <section>
+          <h3 className="eyebrow mb-2.5">Matched candidates · {job.eligibleCount}</h3>
+          {job.candidates.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-line px-3.5 py-3 text-sm text-ink-3">No students meet these rules yet. Lower the readiness or CGPA minimum, or include more departments.</p>
+          ) : (
+            <>
+              {job.candidates.length > 6 ? <SearchField id="jp-find" label="Find a matched candidate" value={find} onChange={setFind} placeholder="Find by name, roll no. or department…" className="mb-2" /> : null}
+              <ul className="max-h-96 divide-y divide-line overflow-y-auto rounded-xl border border-line">
+                {shown.map((c) => (
+                  <li key={c.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                    <PersonAvatar name={c.name} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-ink">{c.name}</p>
+                      <p className="truncate text-xs text-ink-3">
+                        <span className="font-mono">{c.rollNo}</span> · {c.department}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-ink-3">
+                        CGPA {c.cgpa.toFixed(1)} · ATS {c.resumeScore}%{c.collegeName ? ` · ${c.collegeName}` : ""}
+                      </p>
+                    </div>
+                    <span className="text-right">
+                      <span className={cn("inline-block rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums", toneClasses[toneForScore(c.readinessTotal)])}>{c.readinessTotal}</span>
+                      <span className={cn("mt-0.5 block text-[10px]", READINESS_STATUS_TONE[c.status] === "teal" ? "text-teal" : "text-amber")}>{c.status}</span>
+                    </span>
+                  </li>
+                ))}
+                {shown.length === 0 ? <li className="px-3.5 py-4 text-center text-sm text-ink-3">No candidate matches “{find}”.</li> : null}
+              </ul>
+            </>
+          )}
+        </section>
+      </div>
 
-              <Field label="Min CGPA (0-10)" htmlFor="form-cgpa">
-                <input
-                  id="form-cgpa"
-                  type="number"
-                  min="0"
-                  max="10"
-                  step="0.1"
-                  value={formMinCgpa}
-                  onChange={(e) => setFormMinCgpa(Number(e.target.value))}
-                  className={cn(inputClass, "text-xs")}
-                />
-              </Field>
+      <div className={drawerFooterClass}>
+        <Button onClick={onExport} disabled={!job.candidates.length}>
+          <Fi name="download" /> Download candidates
+        </Button>
+        {onRemove ? (
+          <Button variant="secondary" onClick={onRemove} className="ui-btn-danger-outline ml-auto">
+            <Fi name="trash" /> Remove
+          </Button>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+function defaultDeadline() {
+  const d = new Date();
+  d.setDate(d.getDate() + 21);
+  return d.toISOString().slice(0, 10);
+}
+
+function PostOpeningForm({ onClose, onPosted }: { onClose: () => void; onPosted: (company: string, role: string) => void }) {
+  const [company, setCompany] = useState("");
+  const [roleTitle, setRoleTitle] = useState("");
+  const [category, setCategory] = useState<Category>("industry-job");
+  const [location, setLocation] = useState("Bengaluru / Hybrid");
+  const [packageMin, setPackageMin] = useState(7);
+  const [packageMax, setPackageMax] = useState(12);
+  const [openings, setOpenings] = useState(20);
+  const [departments, setDepartments] = useState<string[]>(["Computer Science & Engineering", "Information Technology"]);
+  const [minReadiness, setMinReadiness] = useState(65);
+  const [minCgpa, setMinCgpa] = useState(6.5);
+  const [deadline, setDeadline] = useState(defaultDeadline);
+  const [skillsText, setSkillsText] = useState("Data Structures, SQL, Python, Problem Solving");
+  const [description, setDescription] = useState(
+    "Work on high-throughput microservices, scalable distributed databases, and customer-facing cloud APIs. Competitive compensation with fast-track performance appraisals.",
+  );
+  const [error, setError] = useState<string | null>(null);
+
+  const create = useMutation({
+    mutationFn: (body: CreateJobBody) => apiFetch("/api/v1/jobs", Ok, { method: "POST", body }),
+    onSuccess: (_d, body) => onPosted(body.company, body.role),
+    onError: (err) => setError(err instanceof ApiError ? err.message : "Failed to post job opening."),
+  });
+
+  const toggleDept = (d: string) => setDepartments((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!company.trim()) return setError("Company name is required.");
+    if (!roleTitle.trim()) return setError("Role title is required.");
+    if (departments.length === 0) return setError("Select at least one eligible department.");
+    setError(null);
+    create.mutate({
+      company: company.trim(),
+      role: roleTitle.trim(),
+      category,
+      type: category === "campus-drive" ? "On-campus" : "Full Time",
+      location: location.trim(),
+      packageMin: Number(packageMin),
+      packageMax: Number(packageMax),
+      openings: Number(openings),
+      departments,
+      minReadiness: Number(minReadiness),
+      minCgpa: Number(minCgpa),
+      deadline,
+      description: description.trim(),
+      skills: skillsText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    });
+  };
+
+  return (
+    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+      <div className={dialogBodyClass}>
+        {error ? (
+          <p className="rounded-xl border border-rose/20 bg-rose-soft px-3.5 py-2.5 text-sm text-rose" role="alert">
+            {error}
+          </p>
+        ) : null}
+
+        <FormSection title="Opening">
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium text-ink">Type</legend>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {CATEGORIES.map((c) => {
+                const meta = JOB_CATEGORY_META[c];
+                return (
+                  <label key={c} className="cursor-pointer">
+                    <input type="radio" name="job-category" value={c} checked={category === c} onChange={() => setCategory(c)} className="peer sr-only" />
+                    <span className="flex items-center gap-2.5 rounded-xl border border-line px-3 py-2.5 text-sm text-ink-2 transition-colors peer-checked:border-brand peer-checked:bg-brand-soft/60 peer-checked:text-ink peer-focus-visible:ring-4 peer-focus-visible:ring-brand/15 hover:bg-surface-2">
+                      <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg text-sm", toneClasses[meta.tone])}>
+                        <Fi name={meta.icon} />
+                      </span>
+                      <span className="font-medium">{meta.label}</span>
+                    </span>
+                  </label>
+                );
+              })}
             </div>
-
-            <Field label="Key Skills (comma-separated)" htmlFor="form-skills">
-              <input
-                id="form-skills"
-                type="text"
-                value={formSkillsText}
-                onChange={(e) => setFormSkillsText(e.target.value)}
-                placeholder="e.g. Java, Python, React, SQL, Cloud"
-                className={cn(inputClass, "text-xs")}
-              />
+          </fieldset>
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <Field label="Company" htmlFor="form-company">
+              <input id="form-company" type="text" required value={company} onChange={(e) => setCompany(e.target.value)} placeholder="e.g. Zoho, Infosys, Freshworks" className={inputClass} />
             </Field>
-
-            <Field label="Job Description & Responsibilities" htmlFor="form-desc">
-              <textarea
-                id="form-desc"
-                rows={3}
-                required
-                value={formDescription}
-                onChange={(e) => setFormDescription(e.target.value)}
-                className={cn(inputClass, "text-xs")}
-              />
+            <Field label="Role title" htmlFor="form-role">
+              <input id="form-role" type="text" required value={roleTitle} onChange={(e) => setRoleTitle(e.target.value)} placeholder="e.g. Software Development Engineer" className={inputClass} />
             </Field>
+            <Field label="Location" htmlFor="form-loc">
+              <input id="form-loc" type="text" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Chennai / Hybrid" className={inputClass} />
+            </Field>
+            <Field label="Apply by" htmlFor="form-deadline">
+              <input id="form-deadline" type="date" required value={deadline} onChange={(e) => setDeadline(e.target.value)} className={inputClass} />
+            </Field>
+          </div>
+        </FormSection>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-line">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setShowNewJobModal(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={createJobMutation.isPending}
-                className="gap-1.5"
-              >
-                {createJobMutation.isPending && <Spinner className="size-3.5" />}
-                Publish Job Opening
-              </Button>
+        <FormSection title="Package and openings">
+          <div className="grid gap-3.5 sm:grid-cols-3">
+            <Field label="Lowest package (LPA)" htmlFor="form-pkg-min">
+              <input id="form-pkg-min" type="number" min="0" step="0.5" value={packageMin} onChange={(e) => setPackageMin(Number(e.target.value))} className={inputClass} />
+            </Field>
+            <Field label="Highest package (LPA)" htmlFor="form-pkg-max">
+              <input id="form-pkg-max" type="number" min="0" step="0.5" value={packageMax} onChange={(e) => setPackageMax(Number(e.target.value))} className={inputClass} />
+            </Field>
+            <Field label="Openings" htmlFor="form-openings">
+              <input id="form-openings" type="number" min="1" value={openings} onChange={(e) => setOpenings(Number(e.target.value))} className={inputClass} />
+            </Field>
+          </div>
+        </FormSection>
+
+        <FormSection title="Who can apply">
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <Field label="Minimum readiness (0–100)" htmlFor="form-readiness">
+              <input id="form-readiness" type="number" min="0" max="100" value={minReadiness} onChange={(e) => setMinReadiness(Number(e.target.value))} className={inputClass} />
+            </Field>
+            <Field label="Minimum CGPA (0–10)" htmlFor="form-cgpa">
+              <input id="form-cgpa" type="number" min="0" max="10" step="0.1" value={minCgpa} onChange={(e) => setMinCgpa(Number(e.target.value))} className={inputClass} />
+            </Field>
+          </div>
+          <fieldset>
+            <legend className="mb-1 text-sm font-medium text-ink">Eligible departments</legend>
+            <p className="mb-2 text-xs text-ink-3">{departments.length} selected. Pick at least one.</p>
+            <div className="flex flex-wrap gap-1.5">
+              {DEPARTMENTS.map((d) => {
+                const on = departments.includes(d);
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => toggleDept(d)}
+                    className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors", on ? "border-brand/30 bg-brand-soft text-brand" : "border-line text-ink-2 hover:bg-surface-2")}
+                  >
+                    <Fi name={on ? "check" : "plus"} className="text-[10px]" /> {d}
+                  </button>
+                );
+              })}
             </div>
-          </form>
-        </Modal>
-      )}
-    </div>
+          </fieldset>
+        </FormSection>
+
+        <FormSection title="About the role">
+          <Field label="Key skills" htmlFor="form-skills" hint="Separate with commas.">
+            <input id="form-skills" type="text" value={skillsText} onChange={(e) => setSkillsText(e.target.value)} placeholder="e.g. Data structures, SQL, Python, React" className={inputClass} />
+          </Field>
+          <Field label="Description and responsibilities" htmlFor="form-desc">
+            <textarea id="form-desc" rows={4} required value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What the team works on, what the role involves, perks and growth path…" className={inputClass} />
+          </Field>
+        </FormSection>
+      </div>
+      <div className={dialogFooterClass}>
+        <Button type="button" variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={create.isPending}>
+          <Fi name={create.isPending ? "spinner" : "check"} className={create.isPending ? "animate-spin" : undefined} /> Publish opening
+        </Button>
+      </div>
+    </form>
   );
 }

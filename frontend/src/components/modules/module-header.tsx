@@ -55,7 +55,21 @@ const incubationHeaders: typeof compactHeaders = {
   "notice-board": { icon: "megaphone", description: "Campus announcements, deadlines and updates for the innovation cell." },
 };
 
-const roleHeaders: Partial<Record<Role, typeof compactHeaders>> = { admin: adminHeaders, recruiter: recruiterHeaders, incubation: incubationHeaders };
+/** Placement Officer wording: campus-hiring language for the Training & Placement Office. */
+const placementHeaders: typeof compactHeaders = {
+  drives: { icon: "calendar-check", description: "Schedule campus drives, set who is eligible and record registrations, shortlists and offers after each one." },
+  jobs: { icon: "briefcase", description: "Corporate openings and internships matched to student readiness, CGPA and department, with the eligible candidates for each role." },
+  employers: { icon: "building", description: "Recruiter relationships: partnership tier, MoU status, contacts and three-year hiring outcomes for every company." },
+  "placement-board": { icon: "target", description: "Every student’s readiness total, gaps and status. Filter, shortlist and export eligible students for a drive." },
+  "placement-analytics": { icon: "chart-line-up", description: "Offers, packages, readiness and department-wise placement against this year’s targets." },
+  students: { icon: "users-alt", description: "Student profiles, departments and readiness for placement planning." },
+  reports: { icon: "file-chart-line", description: "Placement and readiness reports to generate, download and schedule." },
+  "issued-certificates": { icon: "diploma", description: "Certificates issued to students, with grade, marks and verification status." },
+  alumni: { icon: "users-alt", description: "Alumni mentors, speakers and recruiters who can help students prepare for placements." },
+  "notice-board": { icon: "megaphone", description: "Campus announcements, deadlines and updates for the placement office." },
+};
+
+const roleHeaders: Partial<Record<Role, typeof compactHeaders>> = { admin: adminHeaders, recruiter: recruiterHeaders, incubation: incubationHeaders, placement: placementHeaders };
 
 export function ModuleHeader({
   mod,
