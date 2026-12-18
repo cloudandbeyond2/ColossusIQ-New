@@ -6,7 +6,7 @@ import { resolveUserDepartment } from "@/lib/auth/department";
 import { findModule, modulesForRole, type ModuleDef } from "@/config/modules";
 import { RESOURCES } from "@/config/resources";
 import { ALL_COLLEGES, TOGGLEABLE_GROUPS, UNIVERSITY } from "@/config/tenancy";
-import { getStore } from "@/lib/data";
+import { dataBackend, getStore } from "@/lib/data";
 import { collegeStream, enabledGroups, getCollege, listColleges } from "./records";
 import { cleanText } from "@/lib/security/sanitize";
 import { formatNumber } from "@/lib/utils";
@@ -1331,7 +1331,7 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
       const eventsMod = findModule("events");
       if (!eventsMod || !eventsMod.roles.includes(session.role)) return forbidden();
       if (!(await moduleEnabled(eventsMod, session))) return err(403, "module_disabled", "This module is not enabled for your college.");
-      return ok(listEvents(session.college));
+      return ok(await listEvents(session.college, session.role));
     }
     case "POST modules/events": {
       const eventsMod = findModule("events");
@@ -1350,7 +1350,10 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
             ? parsed.collegeId.trim()
             : undefined
           : session.college;
-      const created = createEvent(parsed, targetCollege);
+      if (dataBackend() === "postgres" && !targetCollege) {
+        return err(422, "validation", "Choose the college this event belongs to.");
+      }
+      const created = await createEvent(parsed, targetCollege);
       await getStore().audit.add({
         actor: session.name,
         action: `Created event: ${created.title}`,
@@ -1371,16 +1374,33 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
       } catch {
         return err(400, "invalid_body", "Invalid event payload.");
       }
-      const updated = updateEvent(String(b ?? ""), parsed, session.college);
-      return updated ? ok(updated) : notFound();
+      const updated = await updateEvent(String(b ?? ""), parsed, session.college);
+      if (!updated) return notFound();
+      await getStore().audit.add({
+        actor: session.name,
+        action: `Updated event: ${updated.title}`,
+        target: updated.id,
+        collegeId: updated.collegeId ?? null,
+        actorSub: session.sub,
+      });
+      return ok(updated);
     }
     case "DELETE modules/events/:id": {
       const eventsMod = findModule("events");
       if (!eventsMod || !eventsMod.roles.includes(session.role)) return forbidden();
       if (!(await moduleEnabled(eventsMod, session))) return err(403, "module_disabled", "This module is not enabled for your college.");
       if (!can(session.role, "events:manage")) return err(403, "forbidden", "You don't have permission to manage campus events.");
-      const okDelete = deleteEvent(String(b ?? ""), session.college);
-      return okDelete ? ok({ ok: true }) : notFound();
+      const targetId = String(b ?? "");
+      const okDelete = await deleteEvent(targetId, session.college);
+      if (!okDelete) return notFound();
+      await getStore().audit.add({
+        actor: session.name,
+        action: "Deleted event",
+        target: targetId,
+        collegeId: session.college === ALL_COLLEGES ? null : session.college,
+        actorSub: session.sub,
+      });
+      return ok({ ok: true });
     }
 
     /* ── branding & white-label ── */

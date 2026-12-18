@@ -302,6 +302,7 @@ const ADAPTERS: Record<string, Adapter> = {
 
   events: {
     delegate: (t) => t.event,
+    include: { _count: { select: { eventRegistrations: true } } },
     search: ["title", "venue", "organiser"],
     statusEnum: "EventStatus",
     async toRecord(r) {
@@ -313,6 +314,7 @@ const ADAPTERS: Record<string, Adapter> = {
         venue: r.venue,
         organiser: r.organiser,
         capacity: r.capacity,
+        registered: Number((r._count as { eventRegistrations?: number } | undefined)?.eventRegistrations ?? 0),
         registrationOpen: r.registrationOpen,
         status: label("EventStatus", r.status),
         description: r.description ?? "",

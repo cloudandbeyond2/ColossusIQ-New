@@ -1,20 +1,21 @@
 import "server-only";
-import { RESOURCES } from "@/config/resources";
-import { getStore } from "@/lib/data";
+import { RESOURCES, type RecordValue, type ResourceRecord } from "@/config/resources";
+import { ALL_COLLEGES } from "@/config/tenancy";
+import { can, type Role } from "@/lib/auth/roles";
+import { dataBackend, getStore } from "@/lib/data";
 
 export const EVENT_TYPES = [
-  "Academic",
+  "Seminar",
+  "Workshop",
+  "Hackathon",
   "Cultural",
   "Sports",
-  "Workshop",
-  "Seminar",
-  "Exam",
-  "Holiday",
-  "Other",
+  "Alumni",
+  "Social service",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
-export const EVENT_STATUSES = ["Upcoming", "Ongoing", "Completed", "Cancelled"] as const;
+export const EVENT_STATUSES = ["Draft", "Published", "Completed", "Cancelled"] as const;
 export type EventStatus = (typeof EVENT_STATUSES)[number];
 
 export interface CalEvent {
@@ -23,91 +24,169 @@ export interface CalEvent {
   type: EventType;
   status: EventStatus;
   date: string;
-  endDate?: string;
   time?: string;
   venue?: string;
   organizer?: string;
   capacity?: number;
   registered?: number;
+  registrationOpen?: boolean;
   description?: string;
   collegeId?: string;
 }
 
-const INITIAL_EVENTS: CalEvent[] = [
-  { id: "1", title: "End Semester Examination", type: "Exam", status: "Upcoming", date: "2026-11-10", endDate: "2026-11-25", time: "09:00", venue: "Main Examination Hall", organizer: "Controller of Exams", capacity: 300, registered: 240, description: "End semester exams for all departments." },
-  { id: "2", title: "Tech Symposium 2026", type: "Academic", status: "Upcoming", date: "2026-11-05", time: "10:00", venue: "Auditorium", organizer: "CSE Department", capacity: 500, registered: 320 },
-  { id: "3", title: "Annual Sports Meet", type: "Sports", status: "Upcoming", date: "2026-10-30", endDate: "2026-10-31", time: "08:00", venue: "Sports Ground", organizer: "Physical Education Dept", capacity: 600, registered: 580 },
-  { id: "4", title: "AI Workshop - Basics to Production", type: "Workshop", status: "Completed", date: "2026-10-15", time: "10:00", venue: "Lab 3, Block B", organizer: "Dr. Anand V.", capacity: 60, registered: 60 },
-  { id: "5", title: "Diwali Holiday", type: "Holiday", status: "Completed", date: "2026-10-20", endDate: "2026-10-22", organizer: "Administration" },
-  { id: "6", title: "Placement Drive - TCS", type: "Academic", status: "Upcoming", date: "2026-11-08", time: "09:00", venue: "Seminar Hall", organizer: "Placement Cell", capacity: 120, registered: 95 },
-];
+const TYPE_ALIASES: Record<string, EventType> = {
+  academic: "Seminar",
+  exam: "Seminar",
+  holiday: "Cultural",
+  other: "Seminar",
+  "social service": "Social service",
+};
 
-let eventsList: CalEvent[] = [...INITIAL_EVENTS];
+const STATUS_ALIASES: Record<string, EventStatus> = {
+  upcoming: "Published",
+  ongoing: "Published",
+};
 
-function visibleInScope(event: CalEvent, scope?: string): boolean {
-  if (!scope || scope === "all") return true;
-  return !event.collegeId || event.collegeId === scope;
-}
-
-export function listEvents(scope?: string): { events: CalEvent[]; total: number } {
-  const filtered = eventsList.filter((e) => visibleInScope(e, scope));
-  return { events: [...filtered], total: filtered.length };
-}
-
-export function createEvent(item: Partial<CalEvent>, collegeId?: string): CalEvent {
-  const newEvent: CalEvent = {
-    id: item.id && item.id.trim() ? item.id.trim() : `EVT-${Date.now()}`,
-    title: item.title && item.title.trim() ? item.title.trim() : "New Event",
-    type: (EVENT_TYPES.includes(item.type as EventType) ? item.type : "Academic") as EventType,
-    status: (EVENT_STATUSES.includes(item.status as EventStatus) ? item.status : "Upcoming") as EventStatus,
-    date: item.date || new Date().toISOString().split("T")[0]!,
-    endDate: item.endDate || undefined,
-    time: item.time || undefined,
-    venue: item.venue || undefined,
-    organizer: item.organizer || undefined,
-    capacity: item.capacity !== undefined ? Number(item.capacity) : 100,
-    registered: item.registered !== undefined ? Number(item.registered) : 0,
-    description: item.description || undefined,
-    ...(collegeId ? { collegeId } : {}),
-  };
-  eventsList.unshift(newEvent);
-
-  if (collegeId) {
-    try {
-      const resType = item.type === "Workshop" ? "Workshop"
-        : item.type === "Sports" ? "Sports"
-        : item.type === "Cultural" ? "Cultural"
-        : "Seminar";
-      void getStore().records.create(RESOURCES.events!, {
-        title: newEvent.title,
-        type: resType,
-        date: newEvent.date,
-        startTime: newEvent.time || "09:00",
-        venue: newEvent.venue || "Campus",
-        organiser: newEvent.organizer || "Administration",
-        capacity: newEvent.capacity || 100,
-        registrationOpen: true,
-        status: newEvent.status === "Completed" ? "Completed" : newEvent.status === "Cancelled" ? "Cancelled" : "Published",
-        description: newEvent.description || "",
-      }, collegeId).catch(() => {});
-    } catch {}
+function normalizeType(value: unknown): EventType {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if ((EVENT_TYPES as readonly string[]).includes(trimmed)) return trimmed as EventType;
+    const mapped = TYPE_ALIASES[trimmed.toLowerCase()];
+    if (mapped) return mapped;
   }
-
-  return newEvent;
+  return "Seminar";
 }
 
-export function updateEvent(id: string, item: Partial<CalEvent>, scope?: string): CalEvent | null {
-  const idx = eventsList.findIndex((e) => e.id === id);
-  if (idx === -1) return null;
-  if (!visibleInScope(eventsList[idx]!, scope)) return null;
-  eventsList[idx] = { ...eventsList[idx]!, ...item };
-  return eventsList[idx]!;
+function normalizeStatus(value: unknown): EventStatus {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if ((EVENT_STATUSES as readonly string[]).includes(trimmed)) return trimmed as EventStatus;
+    const mapped = STATUS_ALIASES[trimmed.toLowerCase()];
+    if (mapped) return mapped;
+  }
+  return "Published";
 }
 
-export function deleteEvent(id: string, scope?: string): boolean {
-  const target = eventsList.find((e) => e.id === id);
-  if (!target || !visibleInScope(target, scope)) return false;
-  const before = eventsList.length;
-  eventsList = eventsList.filter((e) => e.id !== id);
-  return eventsList.length < before;
+function toCalEvent(rec: ResourceRecord): CalEvent {
+  return {
+    id: rec.id,
+    title: String(rec.title ?? ""),
+    type: normalizeType(rec.type),
+    status: normalizeStatus(rec.status),
+    date: String(rec.date ?? ""),
+    time: typeof rec.startTime === "string" && rec.startTime ? rec.startTime : undefined,
+    venue: typeof rec.venue === "string" && rec.venue ? rec.venue : undefined,
+    organizer: typeof rec.organiser === "string" && rec.organiser ? rec.organiser : undefined,
+    capacity: typeof rec.capacity === "number" ? rec.capacity : Number(rec.capacity ?? 0),
+    registered: typeof rec.registered === "number" ? rec.registered : Number(rec.registered ?? 0),
+    registrationOpen: rec.registrationOpen !== false,
+    description: typeof rec.description === "string" && rec.description ? rec.description : undefined,
+    collegeId: rec.collegeId ?? undefined,
+  };
+}
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function normalizeTime(value: unknown): string {
+  if (typeof value !== "string") return "09:00";
+  const trimmed = value.trim();
+  return /^\d{2}:\d{2}/.test(trimmed) ? trimmed.slice(0, 5) : "09:00";
+}
+
+function normalizeCapacity(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 1 ? Math.round(n) : 100;
+}
+
+export async function listEvents(scope?: string, role?: Role): Promise<{ events: CalEvent[]; total: number }> {
+  const eventsRes = RESOURCES.events!;
+  const targetScope = scope && scope !== ALL_COLLEGES ? scope : ALL_COLLEGES;
+  // In memory mode, collegeId can be null for university-wide test events; in Postgres, scope is enforced by RLS/query.
+  const rows =
+    dataBackend() === "memory" && targetScope !== ALL_COLLEGES
+      ? (await getStore().records.all(eventsRes, ALL_COLLEGES)).filter((r) => !r.collegeId || r.collegeId === targetScope)
+      : await getStore().records.all(eventsRes, targetScope);
+
+  const canSeeDrafts = !role || can(role, "events:manage");
+  const events = rows
+    .map(toCalEvent)
+    .filter((e) => canSeeDrafts || e.status !== "Draft");
+
+  return { events, total: events.length };
+}
+
+export type CreateEventInput = Partial<CalEvent> & {
+  category?: string;
+  startTime?: string;
+  organiser?: string;
+  expectedAttendance?: number;
+};
+
+export async function createEvent(item: CreateEventInput, collegeId?: string): Promise<CalEvent> {
+  const eventsRes = RESOURCES.events!;
+  const data: Record<string, RecordValue> = {
+    title: typeof item.title === "string" && item.title.trim() ? item.title.trim().slice(0, 100) : "New Event",
+    type: normalizeType(item.type ?? item.category),
+    date: typeof item.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : todayIso(),
+    startTime: normalizeTime(item.time ?? item.startTime),
+    venue: typeof item.venue === "string" && item.venue.trim() ? item.venue.trim().slice(0, 80) : "Campus",
+    organiser:
+      typeof item.organizer === "string" && item.organizer.trim()
+        ? item.organizer.trim().slice(0, 80)
+        : typeof item.organiser === "string" && item.organiser.trim()
+          ? item.organiser.trim().slice(0, 80)
+          : "Administration",
+    capacity: normalizeCapacity(item.capacity ?? item.expectedAttendance),
+    registrationOpen: item.registrationOpen !== false,
+    status: normalizeStatus(item.status),
+    description: typeof item.description === "string" ? item.description.slice(0, 1500) : "",
+  };
+
+  const created = await getStore().records.create(eventsRes, data, collegeId ?? null);
+  return toCalEvent(created);
+}
+
+export async function updateEvent(id: string, item: CreateEventInput, scope?: string): Promise<CalEvent | null> {
+  const eventsRes = RESOURCES.events!;
+  const existing = await getStore().records.get(eventsRes, id);
+  if (!existing) return null;
+  if (scope && scope !== ALL_COLLEGES && existing.collegeId && existing.collegeId !== scope) return null;
+
+  const merged: Record<string, RecordValue> = {
+    title: typeof item.title === "string" && item.title.trim() ? item.title.trim().slice(0, 100) : String(existing.title ?? "New Event"),
+    type: item.type !== undefined || item.category !== undefined ? normalizeType(item.type ?? item.category) : normalizeType(existing.type),
+    date: typeof item.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : String(existing.date ?? todayIso()),
+    startTime:
+      item.time !== undefined || item.startTime !== undefined
+        ? normalizeTime(item.time ?? item.startTime)
+        : normalizeTime(existing.startTime),
+    venue: typeof item.venue === "string" && item.venue.trim() ? item.venue.trim().slice(0, 80) : String(existing.venue ?? "Campus"),
+    organiser:
+      typeof item.organizer === "string" && item.organizer.trim()
+        ? item.organizer.trim().slice(0, 80)
+        : typeof item.organiser === "string" && item.organiser.trim()
+          ? item.organiser.trim().slice(0, 80)
+          : String(existing.organiser ?? "Administration"),
+    capacity:
+      item.capacity !== undefined || item.expectedAttendance !== undefined
+        ? normalizeCapacity(item.capacity ?? item.expectedAttendance)
+        : normalizeCapacity(existing.capacity),
+    registrationOpen: item.registrationOpen !== undefined ? item.registrationOpen !== false : existing.registrationOpen !== false,
+    status: item.status !== undefined ? normalizeStatus(item.status) : normalizeStatus(existing.status),
+    description: item.description !== undefined ? String(item.description).slice(0, 1500) : String(existing.description ?? ""),
+  };
+
+  const updated = await getStore().records.update(eventsRes, id, merged, existing.version);
+  if (!updated || updated === "stale") return null;
+  return toCalEvent(updated);
+}
+
+export async function deleteEvent(id: string, scope?: string): Promise<boolean> {
+  const eventsRes = RESOURCES.events!;
+  const existing = await getStore().records.get(eventsRes, id);
+  if (!existing) return false;
+  if (scope && scope !== ALL_COLLEGES && existing.collegeId && existing.collegeId !== scope) return false;
+  return getStore().records.delete(eventsRes, id);
 }
