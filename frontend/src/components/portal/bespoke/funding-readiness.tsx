@@ -1,838 +1,557 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AlertCircle,
-  Award,
-  BarChart3,
-  Building2,
-  Calendar,
-  CheckCircle2,
-  ChevronRight,
-  Clock,
-  Coins,
-  Download,
-  ExternalLink,
-  FileCheck,
-  FileText,
-  Filter,
-  GraduationCap,
-  Handshake,
-  Lightbulb,
-  Plus,
-  RefreshCw,
-  Rocket,
-  Save,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  Target,
-  Trash2,
-  TrendingUp,
-  User,
-  Users,
-  X,
-} from "@/components/ui/fi-icons";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
-import { apiFetch, ApiError } from "@/lib/api/client";
+import { apiFetch } from "@/lib/api/client";
 import {
   FundingReadinessOverview,
-  READINESS_TIERS,
-  ScoreDimension,
-  VentureFundingReadiness,
   type DiligenceCheckItem,
-  type ReadinessTier,
   type UpdateReadinessInput,
+  type VentureFundingReadiness,
 } from "@/lib/api/funding-readiness-schemas";
 import type { Role } from "@/lib/auth/roles";
 import { TemplateSkeleton } from "@/components/modules/shared";
+import { Fi } from "@/components/ui/icon";
 import { LoadError } from "@/components/ui/load-error";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  EmptyState,
-  Progress,
-  inputClass,
-  toneForScore,
-} from "@/components/ui/primitives";
+import { Badge, Button, Card, EmptyState, inputClass, LinkButton, toneBar, toneClasses, toneForScore } from "@/components/ui/primitives";
+import type { Tone } from "@/lib/api/schemas";
 import { cn } from "@/lib/utils";
+import { domainTone, TIER_META, tierFor } from "./incubation-kit";
+import { ConfirmDialog, errorText, PersonAvatar, SearchField, StatTile, Toast, useToast } from "./portal-kit";
 
-const TIER_TONES: Record<ReadinessTier, "neutral" | "amber" | "sky" | "teal"> = {
-  "Early Stage / Grant Ready": "neutral",
-  "Incubation Seed Ready": "amber",
-  "Angel / Pre-Series A Ready": "sky",
-  "Institutional VC Ready": "teal",
-};
+type Tab = "scorecard" | "diligence" | "notes";
+const DILIGENCE_CATEGORIES = ["Legal & Corporate", "Financials", "Product & IP", "Commercial Traction"] as const;
 
 export function FundingReadinessModule({ role: _role }: { role?: Role }) {
   const qc = useQueryClient();
-  const [selectedVentureId, setSelectedVentureId] = useState<string>("");
-  const [toast, setToast] = useState<string | null>(null);
+  const { toast, show, dismiss } = useToast();
+  const [selected, setSelected] = useState("");
+  const [railSearch, setRailSearch] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [pendingSwitch, setPendingSwitch] = useState<string | null>(null);
 
-  // Local editable state for current evaluation
-  const [localScores, setLocalScores] = useState<Record<string, number>>({});
-  const [localFundingTarget, setLocalFundingTarget] = useState<string>("");
-  const [localStrengths, setLocalStrengths] = useState<string[]>([]);
-  const [localGaps, setLocalGaps] = useState<string[]>([]);
-  const [localActionPlan, setLocalActionPlan] = useState<string[]>([]);
-  const [localDiligence, setLocalDiligence] = useState<DiligenceCheckItem[]>([]);
-  const [localNotes, setLocalNotes] = useState<string>("");
-
-  // Input states for adding new items
-  const [newStrengthInput, setNewStrengthInput] = useState("");
-  const [newGapInput, setNewGapInput] = useState("");
-  const [newActionInput, setNewActionInput] = useState("");
-
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 4000);
-  };
-
-  // Fetch Funding Readiness Overview
-  const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["funding-readiness", selectedVentureId],
+  const query = useQuery({
+    queryKey: ["funding-readiness", selected],
     queryFn: () =>
-      apiFetch(
-        selectedVentureId
-          ? `/api/v1/incubation/funding-readiness?ventureId=${encodeURIComponent(selectedVentureId)}`
-          : "/api/v1/incubation/funding-readiness",
-        FundingReadinessOverview
-      ),
+      apiFetch(selected ? `/api/v1/incubation/funding-readiness?ventureId=${encodeURIComponent(selected)}` : "/api/v1/incubation/funding-readiness", FundingReadinessOverview),
+    placeholderData: keepPreviousData,
   });
 
-  const activeVentureId = data?.currentEvaluation?.ventureId ?? data?.selectedVentureId ?? selectedVentureId;
+  const data = query.data;
+  const evaluation = data?.currentEvaluation ?? null;
+  const activeId = evaluation?.ventureId ?? data?.selectedVentureId ?? selected;
 
-  // Sync server data to local editable state when loaded or when venture changes
-  useEffect(() => {
-    if (data?.currentEvaluation) {
-      const evalData = data.currentEvaluation;
-      const scoreMap: Record<string, number> = {};
-      evalData.dimensions.forEach((d) => {
-        scoreMap[d.id] = d.score;
-      });
-      setLocalScores(scoreMap);
-      setLocalFundingTarget(evalData.fundingTarget);
-      setLocalStrengths([...evalData.strengths]);
-      setLocalGaps([...evalData.investorGaps]);
-      setLocalActionPlan([...evalData.actionPlan]);
-      setLocalDiligence([...evalData.diligenceChecklist]);
-      setLocalNotes(evalData.evaluatorNotes);
-    }
-  }, [data?.currentEvaluation]);
-
-  // Compute live local average score
-  const computedLiveScore = useMemo(() => {
-    const scores = Object.values(localScores);
-    if (!scores.length) return data?.currentEvaluation?.readinessScore ?? 0;
-    return Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
-  }, [localScores, data?.currentEvaluation?.readinessScore]);
-
-  const computedLiveTier: ReadinessTier = useMemo(() => {
-    if (computedLiveScore >= 90) return "Institutional VC Ready";
-    if (computedLiveScore >= 75) return "Angel / Pre-Series A Ready";
-    if (computedLiveScore >= 60) return "Incubation Seed Ready";
-    return "Early Stage / Grant Ready";
-  }, [computedLiveScore]);
-
-  // Save Evaluation Mutation
   const saveMutation = useMutation({
-    mutationFn: (input: UpdateReadinessInput) =>
-      apiFetch(`/api/v1/incubation/funding-readiness/${encodeURIComponent(activeVentureId)}`, z.any(), {
-        method: "PATCH",
-        body: input,
-      }),
+    mutationFn: (input: UpdateReadinessInput) => apiFetch(`/api/v1/incubation/funding-readiness/${encodeURIComponent(activeId)}`, z.any(), { method: "PATCH", body: input }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["funding-readiness"] });
-      showToast("Evaluation and diligence scorecard successfully saved!");
+      void qc.invalidateQueries({ queryKey: ["funding-readiness"] });
+      void qc.invalidateQueries({ queryKey: ["home", "incubation"] });
+      show("Evaluation saved. The readiness score and tier are updated.");
     },
-    onError: (err) => {
-      showToast(err instanceof ApiError ? err.message : "Failed to save evaluation.");
-    },
+    onError: (err) => show(errorText(err, "The evaluation could not be saved."), "error"),
   });
 
-  const handleSaveEvaluation = () => {
-    if (!data?.currentEvaluation) return;
-    const dimensionPayload = Object.entries(localScores).map(([id, score]) => ({
-      id,
-      score,
-    }));
+  const ventures = useMemo(() => {
+    const q = railSearch.trim().toLowerCase();
+    const list = [...(data?.allVentures ?? [])].sort((a, b) => b.readinessScore - a.readinessScore);
+    return q ? list.filter((v) => [v.ventureName, v.domain, v.stage].some((s) => s.toLowerCase().includes(q))) : list;
+  }, [data?.allVentures, railSearch]);
 
-    saveMutation.mutate({
-      dimensions: dimensionPayload,
-      fundingTarget: localFundingTarget,
-      strengths: localStrengths,
-      investorGaps: localGaps,
-      actionPlan: localActionPlan,
-      diligenceChecklist: localDiligence.map((d) => ({
-        id: d.id,
-        verified: d.verified,
-        notes: d.notes,
-      })),
-      evaluatorNotes: localNotes,
-    });
+  const choose = (id: string) => {
+    if (id === activeId) return;
+    if (dirty) setPendingSwitch(id);
+    else setSelected(id);
   };
 
-  // Toggle Diligence item
-  const handleToggleDiligence = (id: string) => {
-    setLocalDiligence((prev) =>
-      prev.map((it) => (it.id === id ? { ...it, verified: !it.verified } : it))
-    );
-  };
+  if (query.isPending) return <TemplateSkeleton />;
+  if (query.isError || !data) return <LoadError error={query.error} onRetry={() => void query.refetch()} />;
 
-  // Export Diligence Summary (CSV / One-pager)
-  const handleExportBrief = () => {
-    if (!data?.currentEvaluation) return;
-    const curr = data.currentEvaluation;
-    const text = [
-      `INVESTMENT READINESS BRIEF: ${curr.ventureName.toUpperCase()}`,
-      `Domain: ${curr.domain}`,
-      `Stage: ${curr.stage}`,
-      `Lead Founder: ${curr.leadFounder} (${curr.department})`,
-      `Target Round: ${localFundingTarget || curr.fundingTarget}`,
-      `Current Funding: ${curr.currentFunding}`,
-      `Overall Readiness Score: ${computedLiveScore}% (${computedLiveTier})`,
-      `Last Evaluated: ${new Date().toISOString()}`,
-      "",
-      "--- DIMENSIONAL EVALUATION ---",
-      ...curr.dimensions.map(
-        (d) => `${d.name}: ${localScores[d.id] ?? d.score}/100 (Benchmark: ${d.benchmark}%)`
-      ),
-      "",
-      "--- KEY INVESTOR STRENGTHS ---",
-      ...localStrengths.map((s, i) => `${i + 1}. ${s}`),
-      "",
-      "--- DILIGENCE GAPS & RISKS ---",
-      ...localGaps.map((g, i) => `${i + 1}. ${g}`),
-      "",
-      "--- INCUBATION ACTION PLAN ---",
-      ...localActionPlan.map((a, i) => `${i + 1}. ${a}`),
-      "",
-      "--- DILIGENCE VERIFICATION STATUS ---",
-      ...localDiligence.map((d) => `[${d.verified ? "VERIFIED" : "PENDING"}] ${d.title}: ${d.notes}`),
-    ].join("\n");
-
-    const element = document.createElement("a");
-    const file = new Blob([text], { type: "text/plain" });
-    element.href = URL.createObjectURL(file);
-    element.download = `${curr.ventureName.toLowerCase().replace(/\s+/g, "-")}-funding-readiness-brief.txt`;
-    document.body.appendChild(element);
-    element.click();
-    document.body.removeChild(element);
-    showToast("Downloaded investor readiness brief.");
-  };
-
-  if (isLoading) return <TemplateSkeleton />;
-  if (isError || !data) return <LoadError error={error} onRetry={() => { refetch(); }} />;
-
-  const currentEval = data.currentEvaluation;
-  if (!currentEval) {
+  if (!evaluation) {
     return (
-      <EmptyState
-        title="No startups to evaluate yet"
-        body="Funding readiness is scored per startup. Add a startup in the Startups portfolio and it will appear here for evaluation."
-      />
+      <Card className="p-6">
+        <EmptyState
+          title="No startups to evaluate yet"
+          body="Funding readiness is scored per startup. Register a startup in the portfolio and it appears here, ready to score."
+          action={
+            <LinkButton href="/incubation/startups">
+              <Fi name="bulb" /> Go to startups
+            </LinkButton>
+          }
+        />
+      </Card>
     );
   }
 
+  const switching = query.isFetching && query.isPlaceholderData;
+
   return (
-    <div className="space-y-6">
-      {/* Toast Notification */}
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl bg-ink px-4 py-3 text-sm text-surface shadow-2xl animate-in fade-in slide-in-from-bottom-2">
-          <Sparkles className="size-4 text-brand shrink-0" />
-          <span>{toast}</span>
+    <div className="@container space-y-6">
+      <Toast toast={toast} onDismiss={dismiss} />
+
+      {/* Overview */}
+      <section aria-label="Portfolio readiness" className="grid grid-cols-1 gap-3 @min-[19rem]:grid-cols-2 @min-[56rem]:grid-cols-4">
+        <StatTile label="Average readiness" value={`${data.averageReadinessScore}%`} note="Across scored startups" tone="brand" icon="chart-histogram" />
+        <StatTile label="Angel or VC ready" value={data.angelReadyCount} note={`of ${data.allVentures.length} startups (75% and above)`} tone="teal" icon="badge-check" />
+        <StatTile label="Funding target" value={data.totalFundingTarget} note="Combined rounds being raised" tone="gold" icon="coins" />
+        <StatTile label="Investor gaps flagged" value={data.criticalGapsCount} note="To work on with mentors" tone="rose" icon="exclamation" />
+      </section>
+
+      <div className="grid gap-6 @5xl:grid-cols-[300px_minmax(0,1fr)]">
+        {/* Startup rail */}
+        <aside aria-label="Startups" className="min-w-0">
+          <label htmlFor="fr-pick" className="mb-1.5 block text-sm font-medium text-ink @5xl:hidden">
+            Startup to evaluate
+          </label>
+          <select id="fr-pick" value={activeId} onChange={(e) => choose(e.target.value)} className={cn(inputClass, "@5xl:hidden")}>
+            {(data.allVentures ?? []).map((v) => (
+              <option key={v.ventureId} value={v.ventureId}>
+                {v.ventureName} · {v.readinessScore}%
+              </option>
+            ))}
+          </select>
+
+          <Card className="hidden overflow-hidden @5xl:block">
+            <div className="border-b border-line p-3">
+              <SearchField id="fr-search" label="Search startups" value={railSearch} onChange={setRailSearch} placeholder="Search startups…" />
+            </div>
+            <ul className="max-h-[42rem] divide-y divide-line overflow-y-auto">
+              {ventures.length === 0 ? (
+                <li className="px-4 py-6 text-center text-sm text-ink-3">No startups match.</li>
+              ) : (
+                ventures.map((v) => {
+                  const on = v.ventureId === activeId;
+                  return (
+                    <li key={v.ventureId}>
+                      <button
+                        type="button"
+                        onClick={() => choose(v.ventureId)}
+                        aria-current={on ? "true" : undefined}
+                        className={cn("relative flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors", on ? "bg-brand-soft/60" : "hover:bg-surface-2/60")}
+                      >
+                        {on ? <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-brand" aria-hidden /> : null}
+                        <PersonAvatar name={v.ventureName} size="sm" />
+                        <span className="min-w-0 flex-1">
+                          <span className={cn("block truncate text-sm font-medium", on ? "text-brand" : "text-ink")}>{v.ventureName}</span>
+                          <span className="mt-0.5 block truncate text-xs text-ink-3">
+                            {v.readinessScore > 0 ? TIER_META[v.readinessTier].short : "Not scored"} · {v.stage}
+                          </span>
+                        </span>
+                        <span className={cn("rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums", toneClasses[v.readinessScore > 0 ? toneForScore(v.readinessScore) : "neutral"])}>{v.readinessScore}%</span>
+                      </button>
+                    </li>
+                  );
+                })
+              )}
+            </ul>
+          </Card>
+        </aside>
+
+        {/* Workspace */}
+        <div className={cn("min-w-0 transition-opacity", switching && "pointer-events-none opacity-60")} aria-busy={switching}>
+          <EvaluationWorkspace
+            key={`${evaluation.ventureId}:${evaluation.lastEvaluatedAt}`}
+            evaluation={evaluation}
+            saving={saveMutation.isPending}
+            onSave={(input) => saveMutation.mutate(input)}
+            onDirtyChange={setDirty}
+            onExported={() => show("Downloaded the investor readiness brief.")}
+          />
         </div>
-      )}
-
-      {/* TOP KPI CARDS */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
-        {/* KPI 1: Average Score */}
-        <Card className="p-3 sm:p-4 border-l-4 border-l-brand">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-ink-3">
-              Avg Portfolio Score
-            </span>
-            <span className="rounded-lg bg-brand-soft p-1.5 text-brand">
-              <BarChart3 className="size-4" />
-            </span>
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-xl sm:text-2xl font-bold tracking-tight text-ink">
-              {data.averageReadinessScore}%
-            </span>
-            <Badge tone="teal" className="text-[10px]">
-              Campus Benchmark
-            </Badge>
-          </div>
-          <p className="mt-1 text-[11px] text-ink-3">Across ventures that have been evaluated</p>
-        </Card>
-
-        {/* KPI 2: Angel / VC Ready */}
-        <Card className="p-3 sm:p-4 border-l-4 border-l-teal">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-ink-3">
-              Angel / VC Ready
-            </span>
-            <span className="rounded-lg bg-teal-soft p-1.5 text-teal">
-              <Award className="size-4" />
-            </span>
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-xl sm:text-2xl font-bold tracking-tight text-ink">
-              {data.angelReadyCount}
-            </span>
-            <span className="text-xs text-ink-3">of {data.allVentures.length} ventures</span>
-          </div>
-          <p className="mt-1 text-[11px] text-ink-3">Scoring &ge;75% investor threshold</p>
-        </Card>
-
-        {/* KPI 3: Funding Target */}
-        <Card className="p-3 sm:p-4 border-l-4 border-l-amber">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-ink-3">
-              Funding Target
-            </span>
-            <span className="rounded-lg bg-amber-soft p-1.5 text-amber">
-              <Coins className="size-4" />
-            </span>
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-xl sm:text-2xl font-bold tracking-tight text-ink truncate">
-              {data.totalFundingTarget}
-            </span>
-          </div>
-          <p className="mt-1 text-[11px] text-ink-3">Combined portfolio seed pipeline</p>
-        </Card>
-
-        {/* KPI 4: Critical Gaps */}
-        <Card className="p-3 sm:p-4 border-l-4 border-l-rose">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-ink-3">
-              Critical Diligence Gaps
-            </span>
-            <span className="rounded-lg bg-rose-soft p-1.5 text-rose">
-              <AlertCircle className="size-4" />
-            </span>
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-xl sm:text-2xl font-bold tracking-tight text-ink">
-              {data.criticalGapsCount}
-            </span>
-            <span className="text-[11px] font-medium text-rose">Action Items</span>
-          </div>
-          <p className="mt-1 text-[11px] text-ink-3">Flagged for incubation mentorship</p>
-        </Card>
       </div>
 
-      {/* VENTURE SELECTOR TABS / CAROUSEL */}
-      <Card className="p-3 sm:p-4">
-        <div className="flex items-center justify-between pb-2 mb-2 border-b border-line">
-          <div className="flex items-center gap-2">
-            <Rocket className="size-4 text-brand" />
-            <h3 className="text-xs sm:text-sm font-bold text-ink">
-              Select Campus Venture for Funding Diligence
-            </h3>
+      <ConfirmDialog
+        open={pendingSwitch !== null}
+        onClose={() => setPendingSwitch(null)}
+        onConfirm={() => {
+          if (pendingSwitch) setSelected(pendingSwitch);
+          setPendingSwitch(null);
+          setDirty(false);
+        }}
+        title="Discard unsaved changes?"
+        body={`Your changes to ${evaluation.ventureName}’s evaluation haven’t been saved. Switching startups will discard them.`}
+        confirmLabel="Discard and switch"
+        cancelLabel="Keep editing"
+        icon="rotate-left"
+      />
+    </div>
+  );
+}
+
+function statusFor(score: number, benchmark: number): { label: string; tone: Tone } {
+  if (score > benchmark + 5) return { label: "Above benchmark", tone: "teal" };
+  if (score < benchmark - 5) return { label: "Below benchmark", tone: "rose" };
+  return { label: "On target", tone: "brand" };
+}
+
+function EvaluationWorkspace({
+  evaluation,
+  saving,
+  onSave,
+  onDirtyChange,
+  onExported,
+}: {
+  evaluation: VentureFundingReadiness;
+  saving: boolean;
+  onSave: (input: UpdateReadinessInput) => void;
+  onDirtyChange: (dirty: boolean) => void;
+  onExported: () => void;
+}) {
+  const initialScores = useMemo(() => Object.fromEntries(evaluation.dimensions.map((d) => [d.id, d.score])), [evaluation.dimensions]);
+  const [tab, setTab] = useState<Tab>("scorecard");
+  const [scores, setScores] = useState<Record<string, number>>(initialScores);
+  const [target, setTarget] = useState(evaluation.fundingTarget);
+  const [strengths, setStrengths] = useState<string[]>(evaluation.strengths);
+  const [gaps, setGaps] = useState<string[]>(evaluation.investorGaps);
+  const [plan, setPlan] = useState<string[]>(evaluation.actionPlan);
+  const [diligence, setDiligence] = useState<DiligenceCheckItem[]>(evaluation.diligenceChecklist);
+  const [notes, setNotes] = useState(evaluation.evaluatorNotes);
+
+  const values = Object.values(scores);
+  const live = values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : evaluation.readinessScore;
+  const tier = tierFor(live);
+  const verified = diligence.filter((d) => d.verified).length;
+
+  const dirty =
+    JSON.stringify(scores) !== JSON.stringify(initialScores) ||
+    target !== evaluation.fundingTarget ||
+    notes !== evaluation.evaluatorNotes ||
+    JSON.stringify(strengths) !== JSON.stringify(evaluation.strengths) ||
+    JSON.stringify(gaps) !== JSON.stringify(evaluation.investorGaps) ||
+    JSON.stringify(plan) !== JSON.stringify(evaluation.actionPlan) ||
+    JSON.stringify(diligence.map((d) => d.verified)) !== JSON.stringify(evaluation.diligenceChecklist.map((d) => d.verified));
+
+  useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
+
+  const reset = () => {
+    setScores(initialScores);
+    setTarget(evaluation.fundingTarget);
+    setStrengths(evaluation.strengths);
+    setGaps(evaluation.investorGaps);
+    setPlan(evaluation.actionPlan);
+    setDiligence(evaluation.diligenceChecklist);
+    setNotes(evaluation.evaluatorNotes);
+  };
+
+  const save = () =>
+    onSave({
+      dimensions: Object.entries(scores).map(([id, score]) => ({ id, score })),
+      fundingTarget: target,
+      strengths,
+      investorGaps: gaps,
+      actionPlan: plan,
+      diligenceChecklist: diligence.map((d) => ({ id: d.id, verified: d.verified, notes: d.notes })),
+      evaluatorNotes: notes,
+    });
+
+  const exportBrief = () => {
+    const e = evaluation;
+    const text = [
+      `INVESTMENT READINESS BRIEF: ${e.ventureName.toUpperCase()}`,
+      `Domain: ${e.domain}`,
+      `Stage: ${e.stage}`,
+      `Lead Founder: ${e.leadFounder} (${e.department})`,
+      `Target Round: ${target || e.fundingTarget}`,
+      `Current Funding: ${e.currentFunding}`,
+      `Overall Readiness Score: ${live}% (${tier})`,
+      `Last Evaluated: ${new Date().toISOString()}`,
+      "",
+      "--- DIMENSIONAL EVALUATION ---",
+      ...e.dimensions.map((d) => `${d.name}: ${scores[d.id] ?? d.score}/100 (Benchmark: ${d.benchmark}%)`),
+      "",
+      "--- KEY INVESTOR STRENGTHS ---",
+      ...strengths.map((s, i) => `${i + 1}. ${s}`),
+      "",
+      "--- DILIGENCE GAPS & RISKS ---",
+      ...gaps.map((g, i) => `${i + 1}. ${g}`),
+      "",
+      "--- INCUBATION ACTION PLAN ---",
+      ...plan.map((a, i) => `${i + 1}. ${a}`),
+      "",
+      "--- DILIGENCE VERIFICATION STATUS ---",
+      ...diligence.map((d) => `[${d.verified ? "VERIFIED" : "PENDING"}] ${d.title}: ${d.notes}`),
+    ].join("\n");
+    const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${e.ventureName.toLowerCase().replace(/\s+/g, "-")}-funding-readiness-brief.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    onExported();
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-4 p-5 @3xl:flex-row @3xl:items-center @3xl:justify-between">
+          <div className="flex min-w-0 items-start gap-3.5">
+            <PersonAvatar name={evaluation.ventureName} size="lg" />
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold leading-snug text-ink [overflow-wrap:anywhere]">{evaluation.ventureName}</h2>
+              <p className="mt-0.5 text-xs text-ink-3">
+                {evaluation.leadFounder} · {evaluation.department} · raised {evaluation.currentFunding}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <Badge tone={domainTone(evaluation.domain)}>{evaluation.domain}</Badge>
+                <Badge tone="neutral">{evaluation.stage}</Badge>
+              </div>
+            </div>
           </div>
-          <span className="text-[11px] text-ink-3">
-            {data.allVentures.length} ventures evaluated
+          <div className="flex shrink-0 items-center gap-3 rounded-xl border border-line bg-surface-2/50 px-4 py-3">
+            <ScoreRing value={live} />
+            <div>
+              <p className="text-xs text-ink-3">Readiness index</p>
+              <Badge tone={TIER_META[tier].tone} className="mt-1">
+                {tier}
+              </Badge>
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-t border-line bg-surface-2/40 px-5 py-3">
+          {dirty ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber">
+              <span className="size-1.5 rounded-full bg-amber" aria-hidden /> Unsaved changes
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-xs text-ink-3">
+              <Fi name="check-circle" className="text-teal" /> Saved · last evaluated {new Date(evaluation.lastEvaluatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+            </span>
+          )}
+          <span className="ml-auto flex flex-wrap items-center gap-2">
+            {dirty ? (
+              <Button variant="ghost" size="sm" onClick={reset} disabled={saving}>
+                <Fi name="rotate-left" /> Discard
+              </Button>
+            ) : null}
+            <Button variant="secondary" size="sm" onClick={exportBrief}>
+              <Fi name="download" /> Export brief
+            </Button>
+            <Button size="sm" onClick={save} disabled={saving || !dirty}>
+              <Fi name={saving ? "spinner" : "disk"} className={saving ? "animate-spin" : undefined} /> Save evaluation
+            </Button>
           </span>
         </div>
-
-        {/* Horizontal scrollable venture pills */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-          {data.allVentures.map((v) => {
-            const isSelected = v.ventureId === activeVentureId;
-            return (
-              <button
-                key={v.ventureId}
-                onClick={() => setSelectedVentureId(v.ventureId)}
-                className={cn(
-                  "flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition shrink-0 min-w-[200px]",
-                  isSelected
-                    ? "border-brand bg-brand-soft/30 shadow-xs"
-                    : "border-line bg-surface hover:bg-surface-2"
-                )}
-              >
-                <div
-                  className={cn(
-                    "flex size-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold",
-                    isSelected ? "bg-brand text-white" : "bg-surface-2 text-ink"
-                  )}
-                >
-                  {v.readinessScore}%
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p
-                    className={cn(
-                      "font-semibold text-xs truncate",
-                      isSelected ? "text-brand" : "text-ink"
-                    )}
-                  >
-                    {v.ventureName}
-                  </p>
-                  <p className="text-[10px] text-ink-3 truncate">
-                    {v.domain} · {v.stage}
-                  </p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
       </Card>
 
-      {/* VENTURE HERO BANNER */}
-      <Card className="p-4 sm:p-6 bg-gradient-to-r from-surface via-surface to-brand-soft/10">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-1.5">
-              <Badge tone="brand" className="text-xs font-semibold">
-                {currentEval.domain}
-              </Badge>
-              <Badge tone="neutral" className="text-[11px]">
-                {currentEval.stage}
-              </Badge>
-              <Badge tone={TIER_TONES[computedLiveTier]} className="text-[11px] font-bold">
-                {computedLiveTier}
-              </Badge>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-ink">
-              {currentEval.ventureName}
-            </h2>
-            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-3">
-              <span className="flex items-center gap-1">
-                <User className="size-3.5" /> Lead Founder:{" "}
-                <strong className="text-ink font-semibold">{currentEval.leadFounder}</strong>
-              </span>
-              <span>•</span>
-              <span className="flex items-center gap-1">
-                <Building2 className="size-3.5" /> {currentEval.department}
-              </span>
-              <span>•</span>
-              <span className="flex items-center gap-1">
-                <Coins className="size-3.5 text-amber" /> Raised:{" "}
-                <strong className="text-ink font-semibold">{currentEval.currentFunding}</strong>
-              </span>
-            </div>
-          </div>
-
-          {/* Overall Readiness Gauge & Actions */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-            <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 shadow-xs">
-              <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-brand-gradient text-white text-xl font-bold shadow-md shadow-brand/20">
-                {computedLiveScore}%
-              </div>
-              <div>
-                <span className="text-[10px] uppercase font-bold tracking-wider text-ink-3 block">
-                  Readiness Index
-                </span>
-                <span className="font-bold text-xs text-ink block">{computedLiveTier}</span>
-                <span className="text-[10px] text-teal font-medium">
-                  {computedLiveScore >= 75 ? "Eligible for VC Pitch" : "Pre-Seed Milestone Target"}
-                </span>
-              </div>
-            </div>
-
-            {/* Quick Actions */}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="secondary"
-                onClick={handleExportBrief}
-                className="h-10 px-3 text-xs gap-1.5"
-                title="Export investor readiness one-pager brief"
-              >
-                <Download className="size-3.5" />
-                <span className="hidden sm:inline">Export Brief</span>
-              </Button>
-              <Button
-                onClick={handleSaveEvaluation}
-                disabled={saveMutation.isPending}
-                className="h-10 px-4 text-xs gap-1.5 bg-brand-gradient text-white shadow-md shadow-brand/20"
-              >
-                <Save className="size-4" />
-                <span>{saveMutation.isPending ? "Saving..." : "Save Evaluation"}</span>
-              </Button>
-            </div>
-          </div>
-        </div>
-      </Card>
-
-      {/* MAIN TWO-COLUMN SECTION */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* LEFT COLUMN: 6-DIMENSION SCORECARD RUBRIC (7 COLS) */}
-        <div className="lg:col-span-7 space-y-4">
-          <Card className="p-4 sm:p-5">
-            <div className="flex items-center justify-between pb-3 border-b border-line mb-4">
-              <div>
-                <h3 className="text-sm sm:text-base font-bold text-ink">
-                  Investor Readiness Rubric (6 Core Dimensions)
-                </h3>
-                <p className="text-xs text-ink-3">
-                  Benchmark thresholds set by institutional angel networks & seed grants
-                </p>
-              </div>
-              <Target className="size-5 text-brand" />
-            </div>
-
-            {/* Dimensional Sliders */}
-            <div className="space-y-4">
-              {currentEval.dimensions.map((dim) => {
-                const currentVal = localScores[dim.id] ?? dim.score;
-                const status =
-                  currentVal > dim.benchmark + 5
-                    ? "Exceeds Benchmark"
-                    : currentVal < dim.benchmark - 5
-                    ? "Below Benchmark"
-                    : "On Target";
-
-                return (
-                  <div
-                    key={dim.id}
-                    className="rounded-xl border border-line bg-surface-2/40 p-3 sm:p-4 space-y-2 hover:bg-surface-2/70 transition"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs sm:text-sm text-ink">{dim.name}</span>
-                          <span
-                            className={cn(
-                              "rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                              status === "Exceeds Benchmark"
-                                ? "bg-teal-soft text-teal"
-                                : status === "On Target"
-                                ? "bg-brand-soft text-brand"
-                                : "bg-rose-soft text-rose"
-                            )}
-                          >
-                            {status}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-ink-3 mt-0.5">{dim.description}</p>
-                      </div>
-
-                      {/* Score Badge */}
-                      <div className="text-right shrink-0">
-                        <span className="text-lg font-bold text-ink font-mono">{currentVal}</span>
-                        <span className="text-[10px] text-ink-3 block">
-                          target {dim.benchmark}%
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Interactive Slider & Progress */}
-                    <div className="space-y-1 pt-1">
-                      <div className="flex items-center gap-3">
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          value={currentVal}
-                          onChange={(e) =>
-                            setLocalScores((prev) => ({
-                              ...prev,
-                              [dim.id]: Number(e.target.value),
-                            }))
-                          }
-                          className="w-full accent-brand cursor-pointer h-2 bg-surface-2 rounded-lg"
-                        />
-                      </div>
-                      <div className="flex justify-between text-[10px] text-ink-3 font-mono">
-                        <span>0%</span>
-                        <span className="text-brand font-semibold">
-                          Institutional Benchmark ({dim.benchmark}%)
-                        </span>
-                        <span>100%</span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Target Funding Input */}
-            <div className="mt-5 pt-4 border-t border-line">
-              <label className="block text-xs font-semibold text-ink">
-                Target Fundraising Round & Amount
-              </label>
-              <div className="mt-1.5 flex items-center gap-2">
-                <input
-                  type="text"
-                  value={localFundingTarget}
-                  onChange={(e) => setLocalFundingTarget(e.target.value)}
-                  placeholder="e.g. ₹25,00,000 (Seed Round)"
-                  className={cn(inputClass, "text-xs sm:text-sm")}
-                />
-              </div>
-            </div>
-          </Card>
-
-          {/* EVALUATOR NOTES */}
-          <Card className="p-4 sm:p-5">
-            <h3 className="text-xs sm:text-sm font-bold text-ink mb-1">
-              Incubation Head & Evaluation Committee Notes
-            </h3>
-            <p className="text-[11px] text-ink-3 mb-2.5">
-              Internal assessment notes visible to college incubation leadership
-            </p>
-            <textarea
-              rows={3}
-              value={localNotes}
-              onChange={(e) => setLocalNotes(e.target.value)}
-              placeholder="Enter assessment feedback, investor alignment remarks, or funding panel directions..."
-              className={cn(inputClass, "text-xs resize-none")}
-            />
-          </Card>
-        </div>
-
-        {/* RIGHT COLUMN: DILIGENCE CHECKLIST & ACTION PLAN (5 COLS) */}
-        <div className="lg:col-span-5 space-y-4">
-          {/* DILIGENCE DOCUMENT VERIFICATION CHECKLIST */}
-          <Card className="p-4 sm:p-5">
-            <div className="flex items-center justify-between pb-2.5 border-b border-line mb-3">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="size-4 text-teal" />
-                <h3 className="text-xs sm:text-sm font-bold text-ink">
-                  Investor Diligence Checklist
-                </h3>
-              </div>
-              <Badge tone="teal" className="text-[10px]">
-                {localDiligence.filter((d) => d.verified).length} of {localDiligence.length}{" "}
-                Verified
-              </Badge>
-            </div>
-
-            <div className="space-y-2">
-              {localDiligence.map((item) => (
-                <div
-                  key={item.id}
-                  onClick={() => handleToggleDiligence(item.id)}
-                  className={cn(
-                    "flex items-start gap-2.5 rounded-xl border p-2.5 text-xs transition cursor-pointer select-none",
-                    item.verified
-                      ? "border-teal/30 bg-teal-soft/20 text-ink"
-                      : "border-line bg-surface hover:bg-surface-2 text-ink-3"
-                  )}
-                >
-                  <input
-                    type="checkbox"
-                    checked={item.verified}
-                    onChange={() => handleToggleDiligence(item.id)}
-                    className="mt-0.5 size-4 accent-teal rounded shrink-0 cursor-pointer"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <p
-                      className={cn(
-                        "font-semibold text-xs",
-                        item.verified ? "text-ink" : "text-ink-2"
-                      )}
-                    >
-                      {item.title}
-                    </p>
-                    <p className="text-[10px] text-ink-3 mt-0.5 truncate">{item.notes}</p>
-                  </div>
-                  <span className="text-[9px] uppercase font-bold text-ink-3 shrink-0">
-                    {item.category}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          {/* KEY INVESTOR STRENGTHS */}
-          <Card className="p-4 sm:p-5">
-            <div className="flex items-center justify-between pb-2 border-b border-line mb-3">
-              <div className="flex items-center gap-1.5">
-                <CheckCircle2 className="size-4 text-teal" />
-                <h3 className="text-xs sm:text-sm font-bold text-ink">Key Investor Strengths</h3>
-              </div>
-              <span className="text-[11px] text-teal font-semibold">
-                {localStrengths.length} highlights
-              </span>
-            </div>
-
-            <div className="space-y-2">
-              {localStrengths.map((str, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-start justify-between gap-2 rounded-lg bg-teal-soft/20 p-2 text-xs text-ink border border-teal/20"
-                >
-                  <span className="leading-relaxed">{str}</span>
-                  <button
-                    onClick={() =>
-                      setLocalStrengths((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    className="text-ink-3 hover:text-rose p-0.5 transition shrink-0"
-                    title="Remove strength"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                </div>
-              ))}
-
-              {/* Add strength */}
-              <div className="flex items-center gap-1.5 pt-1">
-                <input
-                  type="text"
-                  value={newStrengthInput}
-                  onChange={(e) => setNewStrengthInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && newStrengthInput.trim()) {
-                      e.preventDefault();
-                      setLocalStrengths((prev) => [...prev, newStrengthInput.trim()]);
-                      setNewStrengthInput("");
-                    }
-                  }}
-                  placeholder="Add investment strength..."
-                  className={cn(inputClass, "h-8 text-xs")}
-                />
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    if (newStrengthInput.trim()) {
-                      setLocalStrengths((prev) => [...prev, newStrengthInput.trim()]);
-                      setNewStrengthInput("");
-                    }
-                  }}
-                  className="h-8 px-2.5 text-xs"
-                >
-                  <Plus className="size-3.5" />
-                </Button>
-              </div>
-            </div>
-          </Card>
-
-          {/* DILIGENCE GAPS & RISKS */}
-          <Card className="p-4 sm:p-5">
-            <div className="flex items-center justify-between pb-2 border-b border-line mb-3">
-              <div className="flex items-center gap-1.5">
-                <AlertCircle className="size-4 text-rose" />
-                <h3 className="text-xs sm:text-sm font-bold text-ink">Critical Diligence Gaps</h3>
-              </div>
-              <span className="text-[11px] text-rose font-semibold">
-                {localGaps.length} gaps
-              </span>
-            </div>
-
-            <div className="space-y-2">
-              {localGaps.map((gap, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-start justify-between gap-2 rounded-lg bg-rose-soft/20 p-2 text-xs text-ink border border-rose/20"
-                >
-                  <span className="leading-relaxed">{gap}</span>
-                  <button
-                    onClick={() => setLocalGaps((prev) => prev.filter((_, i) => i !== idx))}
-                    className="text-ink-3 hover:text-rose p-0.5 transition shrink-0"
-                    title="Remove gap"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                </div>
-              ))}
-
-              {/* Add gap */}
-              <div className="flex items-center gap-1.5 pt-1">
-                <input
-                  type="text"
-                  value={newGapInput}
-                  onChange={(e) => setNewGapInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && newGapInput.trim()) {
-                      e.preventDefault();
-                      setLocalGaps((prev) => [...prev, newGapInput.trim()]);
-                      setNewGapInput("");
-                    }
-                  }}
-                  placeholder="Flag critical investor gap..."
-                  className={cn(inputClass, "h-8 text-xs")}
-                />
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    if (newGapInput.trim()) {
-                      setLocalGaps((prev) => [...prev, newGapInput.trim()]);
-                      setNewGapInput("");
-                    }
-                  }}
-                  className="h-8 px-2.5 text-xs"
-                >
-                  <Plus className="size-3.5" />
-                </Button>
-              </div>
-            </div>
-          </Card>
-
-          {/* INCUBATION ACTION PLAN */}
-          <Card className="p-4 sm:p-5">
-            <div className="flex items-center justify-between pb-2 border-b border-line mb-3">
-              <div className="flex items-center gap-1.5">
-                <Target className="size-4 text-brand" />
-                <h3 className="text-xs sm:text-sm font-bold text-ink">Incubation Action Plan</h3>
-              </div>
-              <span className="text-[11px] text-brand font-semibold">
-                {localActionPlan.length} milestones
-              </span>
-            </div>
-
-            <div className="space-y-2">
-              {localActionPlan.map((action, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-start justify-between gap-2 rounded-lg bg-surface-2 p-2 text-xs text-ink border border-line"
-                >
-                  <div className="flex items-start gap-2">
-                    <span className="rounded bg-brand text-white size-4 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">
-                      {idx + 1}
-                    </span>
-                    <span className="leading-relaxed">{action}</span>
-                  </div>
-                  <button
-                    onClick={() =>
-                      setLocalActionPlan((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    className="text-ink-3 hover:text-rose p-0.5 transition shrink-0"
-                    title="Remove action"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                </div>
-              ))}
-
-              {/* Add Action Item */}
-              <div className="flex items-center gap-1.5 pt-1">
-                <input
-                  type="text"
-                  value={newActionInput}
-                  onChange={(e) => setNewActionInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && newActionInput.trim()) {
-                      e.preventDefault();
-                      setLocalActionPlan((prev) => [...prev, newActionInput.trim()]);
-                      setNewActionInput("");
-                    }
-                  }}
-                  placeholder="Add target milestone action..."
-                  className={cn(inputClass, "h-8 text-xs")}
-                />
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    if (newActionInput.trim()) {
-                      setLocalActionPlan((prev) => [...prev, newActionInput.trim()]);
-                      setNewActionInput("");
-                    }
-                  }}
-                  className="h-8 px-2.5 text-xs"
-                >
-                  <Plus className="size-3.5" />
-                </Button>
-              </div>
-            </div>
-          </Card>
+      <div className="overflow-x-auto">
+        <div className="p-segment" role="tablist" aria-label="Evaluation sections">
+          <button type="button" role="tab" aria-selected={tab === "scorecard"} onClick={() => setTab("scorecard")}>
+            <Fi name="chart-histogram" /> Scorecard <span className="p-count">{evaluation.dimensions.length}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "diligence"} onClick={() => setTab("diligence")}>
+            <Fi name="shield-check" /> Diligence{" "}
+            <span className="p-count">
+              {verified}/{diligence.length}
+            </span>
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "notes"} onClick={() => setTab("notes")}>
+            <Fi name="memo" /> Investor notes <span className="p-count">{strengths.length + gaps.length + plan.length}</span>
+          </button>
         </div>
       </div>
+
+      {tab === "scorecard" ? (
+        <Card className="overflow-hidden">
+          <div className="border-b border-line px-5 py-4">
+            <h3 className="text-sm font-semibold text-ink">Investor readiness rubric</h3>
+            <p className="mt-0.5 text-xs text-ink-3">Score each dimension out of 100. The marker shows the benchmark angel networks and seed funds look for.</p>
+          </div>
+          <ul className="divide-y divide-line">
+            {evaluation.dimensions.map((d) => {
+              const value = scores[d.id] ?? d.score;
+              const st = statusFor(value, d.benchmark);
+              return (
+                <li key={d.id} className="px-5 py-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
+                        <label htmlFor={`dim-${d.id}`}>{d.name}</label>
+                        <Badge tone={st.tone}>{st.label}</Badge>
+                      </p>
+                      <p className="mt-0.5 text-xs leading-5 text-ink-3">{d.description}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        aria-label={`${d.name} score`}
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={value}
+                        onChange={(e) => setScores((p) => ({ ...p, [d.id]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) }))}
+                        className={cn(inputClass, "h-9 w-18! px-2! py-0 text-right text-sm font-semibold tabular-nums")}
+                      />
+                      <span className="text-xs text-ink-3">/ 100</span>
+                    </div>
+                  </div>
+                  <div className="relative mt-3">
+                    <input id={`dim-${d.id}`} type="range" min={0} max={100} value={value} onChange={(e) => setScores((p) => ({ ...p, [d.id]: Number(e.target.value) }))} className="w-full accent-brand" />
+                    <span className="pointer-events-none absolute -top-1 h-5 w-0.5 rounded-full bg-ink/40" style={{ left: `calc(${d.benchmark}% - 1px)` }} aria-hidden title={`Benchmark ${d.benchmark}`} />
+                  </div>
+                  <p className="mt-1 text-[11px] text-ink-3">Benchmark {d.benchmark}</p>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="grid gap-4 border-t border-line px-5 py-4 @3xl:grid-cols-2">
+            <div>
+              <label htmlFor="fr-target" className="mb-1.5 block text-sm font-medium text-ink">
+                Target round and amount
+              </label>
+              <input id="fr-target" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="e.g. ₹25,00,000 seed round" className={inputClass} />
+            </div>
+            <div>
+              <label htmlFor="fr-notes" className="mb-1.5 block text-sm font-medium text-ink">
+                Evaluation committee notes
+              </label>
+              <textarea id="fr-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Feedback, investor fit, directions for the funding panel…" className={inputClass} />
+              <p className="mt-1 text-xs text-ink-3">Visible to the college’s incubation leadership.</p>
+            </div>
+          </div>
+        </Card>
+      ) : tab === "diligence" ? (
+        <Card className="overflow-hidden">
+          <div className="border-b border-line px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-ink">Investor diligence checklist</h3>
+                <p className="mt-0.5 text-xs text-ink-3">Tick each document once you have verified it.</p>
+              </div>
+              <span className="text-sm font-semibold tabular-nums text-ink">
+                {verified} of {diligence.length} verified
+              </span>
+            </div>
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
+              <span className={cn("block h-full rounded-full", toneBar.teal)} style={{ width: `${diligence.length ? (verified / diligence.length) * 100 : 0}%` }} />
+            </div>
+          </div>
+          {DILIGENCE_CATEGORIES.map((cat) => {
+            const items = diligence.filter((d) => d.category === cat);
+            if (!items.length) return null;
+            return (
+              <section key={cat} className="border-b border-line last:border-b-0">
+                <h4 className="eyebrow bg-surface-2/40 px-5 py-2">{cat}</h4>
+                <ul className="divide-y divide-line">
+                  {items.map((item) => (
+                    <li key={item.id}>
+                      <label className="flex cursor-pointer items-start gap-3 px-5 py-3 transition-colors hover:bg-surface-2/50">
+                        <input
+                          type="checkbox"
+                          checked={item.verified}
+                          onChange={() => setDiligence((p) => p.map((x) => (x.id === item.id ? { ...x, verified: !x.verified } : x)))}
+                          className="mt-0.5 size-4 shrink-0 cursor-pointer accent-teal"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className={cn("block text-sm font-medium", item.verified ? "text-ink" : "text-ink-2")}>{item.title}</span>
+                          {item.notes ? <span className="mt-0.5 block text-xs leading-5 text-ink-3">{item.notes}</span> : null}
+                        </span>
+                        <Badge tone={item.verified ? "teal" : "neutral"}>{item.verified ? "Verified" : "Pending"}</Badge>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </Card>
+      ) : (
+        <div className="grid gap-4 @4xl:grid-cols-3">
+          <ListEditor title="Strengths" icon="thumbtack" tone="teal" items={strengths} onChange={setStrengths} placeholder="Add a strength investors will value" empty="No strengths noted yet." />
+          <ListEditor title="Investor gaps" icon="exclamation" tone="rose" items={gaps} onChange={setGaps} placeholder="Flag a gap or risk" empty="No gaps flagged." />
+          <ListEditor title="Action plan" icon="list-check" tone="brand" items={plan} onChange={setPlan} placeholder="Add a milestone to reach" empty="No actions planned yet." numbered />
+        </div>
+      )}
     </div>
+  );
+}
+
+/** Circular readiness score. */
+function ScoreRing({ value }: { value: number }) {
+  const r = 22;
+  const c = 2 * Math.PI * r;
+  const tone = toneForScore(value);
+  const stroke = tone === "teal" ? "var(--teal)" : tone === "brand" ? "var(--brand)" : tone === "amber" ? "var(--amber)" : "var(--rose)";
+  return (
+    <span className="relative grid size-14 place-items-center" role="img" aria-label={`Readiness ${value} percent`}>
+      <svg viewBox="0 0 52 52" className="absolute inset-0 -rotate-90" aria-hidden>
+        <circle cx="26" cy="26" r={r} fill="none" stroke="var(--line)" strokeWidth="5" />
+        <circle cx="26" cy="26" r={r} fill="none" stroke={stroke} strokeWidth="5" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} className="transition-[stroke-dashoffset] duration-500" />
+      </svg>
+      <span className="text-sm font-semibold tabular-nums text-ink">{value}%</span>
+    </span>
+  );
+}
+
+function ListEditor({
+  title,
+  icon,
+  tone,
+  items,
+  onChange,
+  placeholder,
+  empty,
+  numbered,
+}: {
+  title: string;
+  icon: string;
+  tone: Tone;
+  items: string[];
+  onChange: (next: string[]) => void;
+  placeholder: string;
+  empty: string;
+  numbered?: boolean;
+}) {
+  const [draft, setDraft] = useState("");
+  const add = () => {
+    const v = draft.trim();
+    if (!v) return;
+    onChange([...items, v]);
+    setDraft("");
+  };
+  const id = `le-${title.toLowerCase().replace(/\s+/g, "-")}`;
+  return (
+    <Card className="flex flex-col overflow-hidden">
+      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
+          <span className={cn("grid size-7 place-items-center rounded-lg text-xs", toneClasses[tone])}>
+            <Fi name={icon} />
+          </span>
+          {title}
+        </h3>
+        <Badge tone="neutral">{items.length}</Badge>
+      </div>
+      <ul className="flex-1 divide-y divide-line">
+        {items.length === 0 ? (
+          <li className="px-4 py-5 text-center text-xs text-ink-3">{empty}</li>
+        ) : (
+          items.map((text, i) => (
+            <li key={`${i}-${text}`} className="group flex items-start gap-2.5 px-4 py-2.5 text-sm leading-6 text-ink">
+              {numbered ? <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-md bg-brand-soft text-[11px] font-semibold text-brand">{i + 1}</span> : <span className={cn("mt-2.5 size-1.5 shrink-0 rounded-full", toneBar[tone])} aria-hidden />}
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{text}</span>
+              <button type="button" onClick={() => onChange(items.filter((_, j) => j !== i))} className="p-icon-action -my-1 opacity-60 group-hover:opacity-100" data-tone="danger" aria-label={`Remove “${text}”`}>
+                <Fi name="cross-small" />
+              </button>
+            </li>
+          ))
+        )}
+      </ul>
+      <form
+        className="flex items-center gap-2 border-t border-line p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <label htmlFor={id} className="sr-only">
+          {placeholder}
+        </label>
+        <input id={id} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={placeholder} className={cn(inputClass, "h-9 py-0 text-sm")} />
+        <button type="submit" className="p-icon-action shrink-0" disabled={!draft.trim()} aria-label={`Add to ${title}`}>
+          <Fi name="plus" />
+        </button>
+      </form>
+    </Card>
   );
 }

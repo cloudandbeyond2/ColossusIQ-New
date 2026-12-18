@@ -1,34 +1,9 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AlertCircle,
-  ArrowRight,
-  Award,
-  CheckCircle2,
-  ChevronRight,
-  Download,
-  ExternalLink,
-  Filter,
-  Flame,
-  Kanban,
-  Lightbulb,
-  List,
-  MoreVertical,
-  Plus,
-  Rocket,
-  Search,
-  Sparkles,
-  Star,
-  Trash2,
-  TrendingUp,
-  UserCheck,
-  Users,
-  X,
-} from "@/components/ui/fi-icons";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type DragEvent } from "react";
 import { z } from "zod";
-import { apiFetch, ApiError } from "@/lib/api/client";
+import { apiFetch } from "@/lib/api/client";
 import {
   INCUBATION_DOMAINS,
   INCUBATION_STAGES,
@@ -38,985 +13,880 @@ import {
   type IncubationStage,
   type ReviewVentureInput,
 } from "@/lib/api/incubation-schemas";
+import { MentorNetworkOverview } from "@/lib/api/mentor-network-schemas";
 import type { Role } from "@/lib/auth/roles";
+import { downloadCsv } from "@/lib/csv";
 import { TemplateSkeleton } from "@/components/modules/shared";
+import { Fi } from "@/components/ui/icon";
 import { LoadError } from "@/components/ui/load-error";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  EmptyState,
-  Progress,
-  Skeleton,
-  Spinner,
-  inputClass,
-} from "@/components/ui/primitives";
+import { SideDrawer } from "@/components/ui/side-drawer";
+import { Badge, Button, Card, EmptyState, Field, inputClass, toneBar, toneClasses } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
+import { domainTone, isReviewed, REVIEW_VERDICTS, VENTURE_STAGE_META, verdictTone } from "./incubation-kit";
+import {
+  ConfirmDialog,
+  DetailList,
+  dialogBodyClass,
+  dialogFooterClass,
+  drawerBodyClass,
+  drawerFooterClass,
+  errorText,
+  FilterChip,
+  FilterSelect,
+  FormDialog,
+  FormError,
+  FormSection,
+  Glance,
+  LinkChip,
+  PersonAvatar,
+  ScoreMeter,
+  SearchField,
+  shortDate,
+  StageStepper,
+  StatTile,
+  Toast,
+  useToast,
+  ViewToggle,
+} from "./portal-kit";
 
-const DOMAIN_TONES: Record<string, "brand" | "teal" | "amber" | "rose" | "sky" | "neutral"> = {
-  AgriTech: "teal",
-  HealthTech: "rose",
-  "CleanTech & IoT": "sky",
-  "AI & DeepTech": "brand",
-  EdTech: "amber",
-  "FinTech & Web3": "brand",
-  "Robotics & Hardware": "amber",
-};
+type View = "table" | "board";
+type StageFilter = "All" | IncubationStage;
 
-const STAGE_COLORS: Record<IncubationStage, { badge: "neutral" | "sky" | "amber" | "brand" | "teal" | "rose"; bar: string }> = {
-  Idea: { badge: "neutral", bar: "bg-surface-3 text-ink-3" },
-  Validation: { badge: "sky", bar: "bg-sky-soft text-sky" },
-  "Business Model & MVP": { badge: "amber", bar: "bg-gold-soft text-amber" },
-  "Prototyping & Mentorship": { badge: "brand", bar: "bg-brand/10 text-brand" },
-  "Incubation Review": { badge: "rose", bar: "bg-rose-soft text-rose" },
-  Incubated: { badge: "teal", bar: "bg-teal-soft text-teal" },
-};
+const VIEWS = [
+  { id: "table", label: "Table view", icon: "list" },
+  { id: "board", label: "Board view", icon: "square-kanban" },
+] as const;
 
 export function IncubationPipelineModule({ role: _role }: { role?: Role }) {
   const qc = useQueryClient();
-  const [pickedCohort, setPickedCohort] = useState<string>("");
+  const { toast, show, dismiss } = useToast();
+  const [pickedCohort, setPickedCohort] = useState("");
   const [search, setSearch] = useState("");
-  const [domainFilter, setDomainFilter] = useState<string>("All");
-  const [stageFilter, setStageFilter] = useState<string>("All");
-  const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
+  const [domain, setDomain] = useState("All");
+  const [stage, setStage] = useState<StageFilter>("All");
+  const [view, setView] = useState<View>("table");
+  const [dropTarget, setDropTarget] = useState<IncubationStage | null>(null);
 
-  // Modals
-  const [isAddOpen, setIsAddOpen] = useState(false);
-  const [reviewingVenture, setReviewingVenture] = useState<PipelineVenture | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
-
-  const queryKey = ["incubation-pipeline", pickedCohort];
+  const [adding, setAdding] = useState(false);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [reviewId, setReviewId] = useState<string | null>(null);
+  const [removeId, setRemoveId] = useState<string | null>(null);
 
   const query = useQuery({
-    queryKey,
-    queryFn: () =>
-      apiFetch(
-        `/api/v1/incubation-pipeline?cohort=${encodeURIComponent(pickedCohort)}`,
-        IncubationPipelineOverview
-      ),
+    queryKey: ["incubation-pipeline", pickedCohort],
+    queryFn: () => apiFetch(`/api/v1/incubation-pipeline?cohort=${encodeURIComponent(pickedCohort)}`, IncubationPipelineOverview),
+  });
+  // Mentor names for the "Assigned mentor" suggestions in the forms.
+  const mentors = useQuery({
+    queryKey: ["incubation-mentors"],
+    queryFn: () => apiFetch("/api/v1/incubation/mentors", MentorNetworkOverview),
+    staleTime: 60_000,
   });
   // The server picks the cohort when none is chosen yet (the newest one with ventures).
-  const selectedCohort = query.data?.cohort ?? pickedCohort;
+  const cohort = query.data?.cohort ?? pickedCohort;
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3500);
+  const refreshAll = () => {
+    void qc.invalidateQueries({ queryKey: ["incubation-pipeline"] });
+    void qc.invalidateQueries({ queryKey: ["home", "incubation"] });
   };
 
-  const errorMessage = (err: unknown, fallback: string) =>
-    err instanceof ApiError || err instanceof Error ? err.message || fallback : fallback;
-
-  // Mutation: Create Venture
   const createMutation = useMutation({
-    mutationFn: (body: CreateVentureInput) =>
-      apiFetch("/api/v1/incubation-pipeline/ventures", PipelineVenture, {
-        method: "POST",
-        body,
-      }),
-    onSuccess: (newV) => {
-      qc.invalidateQueries({ queryKey: ["incubation-pipeline"] });
-      setIsAddOpen(false);
-      showToast(`Venture "${newV.name}" added to pipeline!`);
+    mutationFn: (body: CreateVentureInput) => apiFetch("/api/v1/incubation-pipeline/ventures", PipelineVenture, { method: "POST", body }),
+    onSuccess: (v) => {
+      refreshAll();
+      setAdding(false);
+      show(`${v.name} was added to the pipeline at ${v.stage}.`);
     },
-    onError: (err) => showToast(errorMessage(err, "Failed to add venture.")),
   });
 
-  // Mutation: Advance Stage
   const stageMutation = useMutation({
-    mutationFn: ({ id, stage }: { id: string; stage: IncubationStage }) =>
-      apiFetch(`/api/v1/incubation-pipeline/ventures/${encodeURIComponent(id)}/stage`, PipelineVenture, {
-        method: "PATCH",
-        body: { stage },
-      }),
-    onSuccess: (updated) => {
-      qc.invalidateQueries({ queryKey: ["incubation-pipeline"] });
-      showToast(`Moved "${updated.name}" to ${updated.stage}`);
+    mutationFn: ({ id, stage: next }: { id: string; stage: IncubationStage }) =>
+      apiFetch(`/api/v1/incubation-pipeline/ventures/${encodeURIComponent(id)}/stage`, PipelineVenture, { method: "PATCH", body: { stage: next } }),
+    onSuccess: (v) => {
+      refreshAll();
+      show(`${v.name} moved to ${v.stage}.`);
     },
-    onError: (err) => showToast(errorMessage(err, "Failed to update stage.")),
+    onError: (err) => show(errorText(err, "The stage could not be changed."), "error"),
   });
 
-  // Mutation: Review Venture
   const reviewMutation = useMutation({
     mutationFn: ({ id, review }: { id: string; review: ReviewVentureInput }) =>
-      apiFetch(`/api/v1/incubation-pipeline/ventures/${encodeURIComponent(id)}/review`, PipelineVenture, {
-        method: "POST",
-        body: review,
-      }),
-    onSuccess: (updated) => {
-      qc.invalidateQueries({ queryKey: ["incubation-pipeline"] });
-      setReviewingVenture(null);
-      showToast(`Review saved for "${updated.name}" (${updated.reviewVerdict})`);
+      apiFetch(`/api/v1/incubation-pipeline/ventures/${encodeURIComponent(id)}/review`, PipelineVenture, { method: "POST", body: review }),
+    onSuccess: (v) => {
+      refreshAll();
+      void qc.invalidateQueries({ queryKey: ["incubation-mentors"] });
+      setReviewId(null);
+      show(`Panel review saved for ${v.name}: ${v.reviewVerdict ?? "recorded"}.`);
     },
-    onError: (err) => showToast(errorMessage(err, "Failed to submit review.")),
   });
 
-  // Mutation: Delete Venture
   const deleteMutation = useMutation({
-    mutationFn: (id: string) =>
-      apiFetch(`/api/v1/incubation-pipeline/ventures/${encodeURIComponent(id)}`, z.object({ ok: z.boolean() }), {
-        method: "DELETE",
-      }),
+    mutationFn: (id: string) => apiFetch(`/api/v1/incubation-pipeline/ventures/${encodeURIComponent(id)}`, z.object({ ok: z.boolean() }), { method: "DELETE" }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["incubation-pipeline"] });
-      showToast("Venture removed from pipeline.");
+      refreshAll();
+      setRemoveId(null);
+      setPreviewId(null);
+      show("The venture was removed from the pipeline.");
     },
-    onError: (err) => showToast(errorMessage(err, "Failed to delete venture.")),
+    onError: (err) => show(errorText(err, "The venture could not be removed."), "error"),
   });
 
-  const filteredVentures = useMemo(() => {
-    if (!query.data?.ventures) return [];
-    return query.data.ventures.filter((v) => {
-      const matchesStage = stageFilter === "All" || v.stage === stageFilter;
-      const matchesDomain = domainFilter === "All" || v.domain === domainFilter;
-      const q = search.toLowerCase().trim();
-      const matchesSearch =
-        !q ||
-        v.name.toLowerCase().includes(q) ||
-        v.tagline.toLowerCase().includes(q) ||
-        v.leadFounder.toLowerCase().includes(q) ||
-        v.department.toLowerCase().includes(q) ||
-        v.founders.some((f) => f.toLowerCase().includes(q));
-      return matchesStage && matchesDomain && matchesSearch;
-    });
-  }, [query.data?.ventures, stageFilter, domainFilter, search]);
+  const all = useMemo(() => query.data?.ventures ?? [], [query.data?.ventures]);
 
-  const handleExportCsv = () => {
-    if (!filteredVentures.length) return;
-    const headers = [
-      "Venture Name",
-      "Tagline",
-      "Domain",
-      "Stage",
-      "Readiness Score",
-      "Lead Founder",
-      "Lead Email",
-      "Department",
-      "Assigned Mentor",
-      "Seed Grant",
-      "Review Verdict",
-    ];
-    const rows = filteredVentures.map((v) => [
-      `"${v.name.replace(/"/g, '""')}"`,
-      `"${v.tagline.replace(/"/g, '""')}"`,
-      `"${v.domain}"`,
-      `"${v.stage}"`,
-      v.readinessScore,
-      `"${v.leadFounder}"`,
-      `"${v.leadEmail}"`,
-      `"${v.department}"`,
-      `"${v.mentorName}"`,
-      `"${v.grantAmount}"`,
-      `"${v.reviewVerdict || "Pending"}"`,
-    ]);
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute(
-      "download",
-      `incubation-pipeline-${selectedCohort.replace(/\s+/g, "-")}-${new Date().toISOString().slice(0, 10)}.csv`
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  // Search and domain narrow every view; the stage filter applies to the table (the board always shows every stage).
+  const searched = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return all.filter((v) => {
+      if (domain !== "All" && v.domain !== domain) return false;
+      if (!q) return true;
+      return [v.name, v.tagline, v.leadFounder, v.department, v.mentorName, ...v.founders].some((s) => s.toLowerCase().includes(q));
+    });
+  }, [all, search, domain]);
+  const rows = stage === "All" ? searched : searched.filter((v) => v.stage === stage);
+  const stageCount = (st: IncubationStage) => searched.filter((v) => v.stage === st).length;
+
+  const preview = all.find((v) => v.id === previewId) ?? null;
+  const reviewing = all.find((v) => v.id === reviewId) ?? null;
+  const removing = all.find((v) => v.id === removeId) ?? null;
+  const mentorNames = (mentors.data?.mentors ?? []).map((m) => m.name);
+
+  const resetFilters = () => {
+    setSearch("");
+    setDomain("All");
+    setStage("All");
   };
 
-  if (query.isLoading) return <TemplateSkeleton />;
-  if (query.error || !query.data) {
-    return <LoadError error={query.error} onRetry={() => void query.refetch()} />;
-  }
+  const moveTo = (v: PipelineVenture, next: IncubationStage) => {
+    if (v.stage === next) return;
+    stageMutation.mutate({ id: v.id, stage: next });
+  };
 
-  const { totalVentures, inReviewCount, incubatedCount, seedGrantsTotal, totalMentors, stages, availableCohorts } =
-    query.data;
+  const onDrop = (e: DragEvent, next: IncubationStage) => {
+    e.preventDefault();
+    setDropTarget(null);
+    const v = all.find((x) => x.id === e.dataTransfer.getData("text/plain"));
+    if (v) moveTo(v, next);
+  };
 
-  const renderVentureCard = (v: PipelineVenture) => (
-    <Card
-      key={v.id}
-      className="group relative flex flex-col justify-between p-3.5 transition-all hover:border-line-2 hover:shadow-md"
-    >
-      <div>
-        <div className="mb-1.5 flex items-start justify-between gap-2">
-          <Badge tone={DOMAIN_TONES[v.domain] ?? "brand"} className="text-[10px]">
-            {v.domain}
-          </Badge>
-          <span className="text-[10px] font-semibold text-ink-3 tabular-nums">
-            {v.readinessScore}% ready
-          </span>
-        </div>
+  const exportCsv = () => {
+    if (!rows.length) return;
+    downloadCsv(`incubation-pipeline-${cohort.replace(/\s+/g, "-")}-${new Date().toISOString().slice(0, 10)}.csv`, [
+      ["Venture Name", "Tagline", "Domain", "Stage", "Readiness Score", "Lead Founder", "Lead Email", "Department", "Assigned Mentor", "Seed Grant", "Review Verdict"],
+      ...rows.map((v) => [v.name, v.tagline, v.domain, v.stage, v.readinessScore, v.leadFounder, v.leadEmail, v.department, v.mentorName, v.grantAmount, v.reviewVerdict || "Pending"]),
+    ]);
+    show(`Downloaded ${rows.length} venture${rows.length === 1 ? "" : "s"} as CSV.`);
+  };
 
-        <h4 className="text-xs font-bold text-ink group-hover:text-brand line-clamp-1">
-          {v.name}
-        </h4>
-        <p className="mt-1 text-[11px] text-ink-2 line-clamp-2 leading-relaxed">
-          {v.tagline}
-        </p>
+  if (query.isPending) return <TemplateSkeleton />;
+  if (query.isError) return <LoadError error={query.error} onRetry={() => void query.refetch()} />;
 
-        {/* Readiness score bar */}
-        <div className="mt-2.5">
-          <Progress
-            value={v.readinessScore}
-            tone={v.readinessScore >= 85 ? "teal" : v.readinessScore >= 70 ? "brand" : "amber"}
-          />
-        </div>
-
-        {/* Founders & Dept */}
-        <div className="mt-2.5 space-y-1 text-[11px] text-ink-3">
-          <div className="flex items-center gap-1.5 truncate">
-            <Users className="size-3 shrink-0 text-ink-3" />
-            <span className="truncate">
-              {v.leadFounder} {v.founders.length > 1 ? `+${v.founders.length - 1}` : ""}
-            </span>
-          </div>
-          <div className="truncate text-[10px] text-ink-3">
-            {v.department}
-          </div>
-        </div>
-
-        {/* Grant & Mentor info */}
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 pt-2 border-t border-line/60 text-[10px]">
-          {v.grantAmount !== "—" && (
-            <span className="inline-flex items-center gap-1 rounded bg-gold-soft px-1.5 py-0.5 font-medium text-amber">
-              <Award className="size-3" /> {v.grantAmount.split(" ")[0]}
-            </span>
-          )}
-          <span className="truncate text-ink-3">
-            Mentor: <span className="font-medium text-ink">{v.mentorName}</span>
-          </span>
-        </div>
-
-        {/* Review badge if reviewed */}
-        {v.reviewVerdict && v.reviewVerdict !== "Pending Review" && (
-          <div className="mt-2 flex items-center justify-between rounded bg-surface-2 px-2 py-1 text-[10px]">
-            <span className="truncate font-semibold text-ink">{v.reviewVerdict}</span>
-            <span className="shrink-0 font-bold text-brand">{v.reviewScore}/100</span>
-          </div>
-        )}
-      </div>
-
-      {/* Actions Footer */}
-      <div className="mt-3 flex items-center justify-between gap-1.5 border-t border-line/60 pt-2">
-        {/* Stage Transition Selector */}
-        <select
-          value={v.stage}
-          onChange={(e) =>
-            stageMutation.mutate({
-              id: v.id,
-              stage: e.target.value as IncubationStage,
-            })
-          }
-          className="h-7 max-w-[125px] sm:max-w-[140px] truncate rounded border border-line bg-surface px-1.5 text-[10px] font-medium text-ink hover:bg-surface-2"
-        >
-          {INCUBATION_STAGES.map((s) => (
-            <option key={s} value={s}>
-              → {s}
-            </option>
-          ))}
-        </select>
-
-        <div className="flex shrink-0 items-center gap-1">
-          <Button
-            variant="secondary"
-            onClick={() => setReviewingVenture(v)}
-            className="h-7 px-2 text-[10px]"
-          >
-            Review
-          </Button>
-          <button
-            onClick={() => {
-              if (confirm(`Remove venture "${v.name}" from the pipeline?`)) {
-                deleteMutation.mutate(v.id);
-              }
-            }}
-            className="rounded p-1 text-ink-3 hover:bg-rose-soft hover:text-rose transition"
-            title="Delete venture"
-          >
-            <Trash2 className="size-3.5" />
-          </button>
-        </div>
-      </div>
-    </Card>
-  );
+  const { totalVentures, inReviewCount, incubatedCount, seedGrantsTotal, totalMentors, availableCohorts } = query.data;
+  const filtered = Boolean(search || domain !== "All" || stage !== "All");
 
   return (
-    <div className="space-y-4 sm:space-y-6">
-      {/* Toast Notification */}
-      {toast ? (
-        <div className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-50 flex items-center gap-2 rounded-lg bg-ink px-3.5 py-2.5 sm:px-4 sm:py-3 text-xs sm:text-sm text-surface shadow-xl">
-          <Sparkles className="size-4 text-gold shrink-0" />
-          <span>{toast}</span>
-        </div>
-      ) : null}
+    <div className="@container space-y-6">
+      <Toast toast={toast} onDismiss={dismiss} />
+      <datalist id="pipeline-mentor-names">
+        {mentorNames.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
 
-      {/* KPI Overview Strip - Fully responsive across mobile, tablet, and desktop */}
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 xl:grid-cols-5">
-        <Card className="p-3 sm:p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-ink-3">Total Ventures</span>
-            <Rocket className="size-3.5 sm:size-4 text-brand" />
-          </div>
-          <p className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold tracking-tight text-ink">{totalVentures}</p>
-          <span className="text-[10px] sm:text-xs text-ink-3 line-clamp-1">In active {selectedCohort}</span>
-        </Card>
-
-        <Card className="p-3 sm:p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-ink-3">In Panel Review</span>
-            <Flame className="size-3.5 sm:size-4 text-rose" />
-          </div>
-          <p className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold tracking-tight text-ink">{inReviewCount}</p>
-          <span className="text-[10px] sm:text-xs text-rose font-medium line-clamp-1">Scheduled for decision</span>
-        </Card>
-
-        <Card className="p-3 sm:p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-ink-3">Incubated</span>
-            <Award className="size-3.5 sm:size-4 text-teal" />
-          </div>
-          <p className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold tracking-tight text-ink">{incubatedCount}</p>
-          <span className="text-[10px] sm:text-xs text-teal font-medium line-clamp-1">Admitted into cell</span>
-        </Card>
-
-        <Card className="p-3 sm:p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-ink-3">Seed Grants</span>
-            <TrendingUp className="size-3.5 sm:size-4 text-gold" />
-          </div>
-          <p className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold tracking-tight text-ink">{seedGrantsTotal}</p>
-          <span className="text-[10px] sm:text-xs text-ink-3 line-clamp-1">Disbursed & approved</span>
-        </Card>
-
-        <Card className="col-span-2 sm:col-span-1 p-3 sm:p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-ink-3">Active Mentors</span>
-            <UserCheck className="size-3.5 sm:size-4 text-sky" />
-          </div>
-          <p className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold tracking-tight text-ink">{totalMentors}</p>
-          <span className="text-[10px] sm:text-xs text-ink-3 line-clamp-1">Faculty & industry network</span>
-        </Card>
-      </div>
-
-      {/* Interactive Visual Stage Stepper */}
-      <Card className="p-3.5 sm:p-5">
-        <div className="mb-2.5 sm:mb-3 flex flex-wrap items-center justify-between gap-1">
-          <div>
-            <h3 className="text-xs sm:text-sm font-semibold text-ink">Incubation Stage Progression</h3>
-            <p className="text-[10px] sm:text-xs text-ink-3">Tap any phase to filter the pipeline</p>
-          </div>
-          {stageFilter !== "All" && (
-            <button
-              onClick={() => setStageFilter("All")}
-              className="text-[11px] sm:text-xs font-medium text-brand hover:underline"
-            >
-              Reset to all stages
-            </button>
-          )}
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          {stages.map((stg, idx) => {
-            const isSelected = stageFilter === stg.stage;
-            return (
-              <button
-                key={stg.stage}
-                onClick={() => setStageFilter(isSelected ? "All" : stg.stage)}
-                className={cn(
-                  "flex flex-col justify-between rounded-lg border p-2.5 sm:p-3 text-left transition-all",
-                  isSelected
-                    ? "border-brand bg-brand/5 shadow-xs"
-                    : "border-line bg-surface hover:border-line-2 hover:bg-surface-2"
-                )}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] sm:text-[11px] font-bold text-ink-3">PHASE {idx + 1}</span>
-                  <span
-                    className={cn(
-                      "flex size-4.5 sm:size-5 items-center justify-center rounded-full text-[10px] sm:text-xs font-bold",
-                      STAGE_COLORS[stg.stage].bar
-                    )}
-                  >
-                    {stg.count}
-                  </span>
-                </div>
-                <div className="mt-1.5 sm:mt-2">
-                  <p className="text-[11px] sm:text-xs font-semibold text-ink line-clamp-1">{stg.label}</p>
-                  <p className="text-[9px] sm:text-[10px] text-ink-3 line-clamp-1">{stg.description}</p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </Card>
-
-      {/* Filter & Action Toolbar - Responsive for all mobile & desktop viewports */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2 sm:gap-2.5">
-          {/* Cohort Selector */}
-          <select
-            value={selectedCohort}
-            onChange={(e) => setPickedCohort(e.target.value)}
-            className={cn(inputClass, "h-9 w-full sm:w-48 text-xs font-medium")}
-          >
-            {availableCohorts.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-
-          {/* Domain Filter */}
-          <select
-            value={domainFilter}
-            onChange={(e) => setDomainFilter(e.target.value)}
-            className={cn(inputClass, "h-9 w-full sm:w-36 text-xs")}
-          >
-            <option value="All">All Domains</option>
-            {INCUBATION_DOMAINS.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
-
-          {/* Search Box */}
-          <div className="relative w-full sm:w-56 md:w-64">
-            <Search className="absolute left-2.5 top-2.5 size-4 text-ink-3" />
-            <input
-              type="text"
-              placeholder="Search ventures, founders..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className={cn(inputClass, "h-9 pl-9 pr-8 text-xs w-full")}
-            />
-            {search && (
-              <button
-                onClick={() => setSearch("")}
-                className="absolute right-2.5 top-2.5 text-ink-3 hover:text-ink"
-              >
-                <X className="size-4" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
-          {/* View Toggle */}
-          <div className="flex rounded-lg border border-line bg-surface p-0.5">
-            <button
-              onClick={() => setViewMode("kanban")}
-              className={cn(
-                "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition",
-                viewMode === "kanban" ? "bg-surface-2 text-ink shadow-xs" : "text-ink-3 hover:text-ink"
-              )}
-            >
-              <Kanban className="size-3.5" /> Board
-            </button>
-            <button
-              onClick={() => setViewMode("table")}
-              className={cn(
-                "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition",
-                viewMode === "table" ? "bg-surface-2 text-ink shadow-xs" : "text-ink-3 hover:text-ink"
-              )}
-            >
-              <List className="size-3.5" /> Table
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button variant="secondary" onClick={handleExportCsv} className="h-9 px-2.5 sm:px-3 gap-1.5 text-xs">
-              <Download className="size-3.5" /> <span className="hidden sm:inline">Export</span> CSV
-            </Button>
-
-            <Button onClick={() => setIsAddOpen(true)} className="h-9 px-2.5 sm:px-3 gap-1.5 text-xs">
-              <Plus className="size-3.5" /> Add Venture
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Content: Kanban or Table */}
-      {filteredVentures.length === 0 ? (
-        <EmptyState
-          title="No ventures match your filter"
-          body="Try resetting the stage or domain filters, or register a new venture into the incubation pipeline."
-          action={
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setStageFilter("All");
-                setDomainFilter("All");
-                setSearch("");
-              }}
-            >
-              Clear Filters
-            </Button>
-          }
+      {/* Overview */}
+      <section aria-label="Pipeline overview" className="grid grid-cols-1 gap-3 @min-[19rem]:grid-cols-2 @min-[56rem]:grid-cols-5">
+        <StatTile label="Ventures in cohort" value={totalVentures} note={cohort || "All cohorts"} tone="brand" icon="rocket" onClick={resetFilters} active={!filtered} />
+        <StatTile
+          label="Awaiting panel review"
+          value={inReviewCount}
+          note={inReviewCount ? "Waiting for a decision" : "Nothing waiting"}
+          tone="rose"
+          icon="gavel"
+          onClick={() => setStage(stage === "Incubation Review" ? "All" : "Incubation Review")}
+          active={stage === "Incubation Review"}
         />
-      ) : viewMode === "kanban" ? (
-        /* KANBAN STAGE PIPELINE VIEW:
-           - When stageFilter === "All": Smooth horizontal-scrolling Kanban columns (300px min-width each, snap-aligned)
-             guaranteeing perfect layout without column cramping on phones, tablets, and laptops!
-           - When filtered to a single stage: Renders a spacious responsive card grid! */
-        stageFilter === "All" ? (
-          <div className="relative -mx-4 sm:mx-0">
-            <div className="flex gap-3.5 sm:gap-4 overflow-x-auto px-4 sm:px-0 pb-4 pt-1 snap-x snap-mandatory">
-              {INCUBATION_STAGES.map((stg) => {
-                const stageVentures = filteredVentures.filter((v) => v.stage === stg);
-                return (
-                  <div
-                    key={stg}
-                    className="flex w-[275px] sm:w-[295px] md:w-[310px] shrink-0 snap-start flex-col rounded-xl border border-line bg-surface-2/60 p-3"
-                  >
-                    <div className="mb-3 flex items-center justify-between pb-2 border-b border-line">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-ink">{stg}</span>
-                        <span className="rounded-full bg-surface-3 px-1.5 py-0.5 text-[10px] font-bold text-ink-2">
-                          {stageVentures.length}
-                        </span>
-                      </div>
-                    </div>
+        <StatTile
+          label="Incubated"
+          value={incubatedCount}
+          note="Admitted to the cell"
+          tone="teal"
+          icon="rocket-lunch"
+          onClick={() => setStage(stage === "Incubated" ? "All" : "Incubated")}
+          active={stage === "Incubated"}
+        />
+        <StatTile label="Seed grants" value={seedGrantsTotal} note="Approved across ventures" tone="gold" icon="hand-holding-usd" />
+        <StatTile label="Mentors" value={totalMentors} note="Faculty and industry network" tone="sky" icon="handshake" href="/incubation/mentors" />
+      </section>
 
-                    <div className="flex flex-1 flex-col gap-3 overflow-y-auto max-h-[720px] pr-0.5">
-                      {stageVentures.length === 0 ? (
-                        <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-line-2 p-6 text-center text-xs text-ink-3">
-                          No ventures at this stage
-                        </div>
+      <Card className="overflow-hidden">
+        {/* Toolbar */}
+        <div className="space-y-3 border-b border-line p-3 sm:p-4">
+          <div className="flex flex-col gap-3 @4xl:flex-row @4xl:items-center @4xl:justify-between">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <label htmlFor="pl-cohort" className="sr-only">
+                Cohort
+              </label>
+              <span className="relative">
+                <Fi name="calendar" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-ink-3" />
+                <select id="pl-cohort" value={cohort} onChange={(e) => setPickedCohort(e.target.value)} className={cn(inputClass, "h-10 w-auto! py-0 pl-8! text-sm font-medium")}>
+                  {availableCohorts.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </span>
+              <SearchField id="pl-search" label="Search ventures" value={search} onChange={setSearch} placeholder="Search venture, founder, mentor or department…" className="flex-[1_1_16rem] @4xl:w-80 @4xl:flex-none" />
+              <FilterSelect id="pl-domain" label="Domain" value={domain} onChange={setDomain} allLabel="All domains" options={INCUBATION_DOMAINS} />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <ViewToggle value={view} onChange={setView} options={VIEWS} />
+              <Button variant="secondary" size="sm" onClick={exportCsv} disabled={!rows.length}>
+                <Fi name="download" /> Export CSV
+              </Button>
+              <Button size="sm" onClick={() => setAdding(true)}>
+                <Fi name="plus" /> Add venture
+              </Button>
+            </div>
+          </div>
+
+          {view === "table" ? (
+            <div className="overflow-x-auto">
+              <div className="p-segment" role="tablist" aria-label="Filter by stage">
+                <button type="button" role="tab" aria-selected={stage === "All"} onClick={() => setStage("All")}>
+                  All stages <span className="p-count">{searched.length}</span>
+                </button>
+                {INCUBATION_STAGES.map((st) => (
+                  <button key={st} type="button" role="tab" aria-selected={stage === st} onClick={() => setStage(st)}>
+                    {VENTURE_STAGE_META[st].short} <span className="p-count">{stageCount(st)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="flex items-center gap-1.5 text-xs text-ink-3">
+              <Fi name="info" /> Drag a card to another column to move the venture, or use the stage menu on the card.
+            </p>
+          )}
+
+          {search || domain !== "All" ? (
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-line pt-3">
+              {search ? <FilterChip label={`“${search}”`} onRemove={() => setSearch("")} /> : null}
+              {domain !== "All" ? <FilterChip label={domain} onRemove={() => setDomain("All")} /> : null}
+              <button type="button" onClick={resetFilters} className="ml-1 text-xs font-medium text-brand hover:underline">
+                Clear all
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        {/* Content */}
+        {all.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              title={`No ventures in ${cohort || "this cohort"} yet`}
+              body="Register a student venture to start tracking it from idea through validation, MVP, mentorship and the incubation review."
+              action={
+                <Button onClick={() => setAdding(true)}>
+                  <Fi name="plus" /> Add venture
+                </Button>
+              }
+            />
+          </div>
+        ) : view === "board" ? (
+          <div className="overflow-x-auto p-3 sm:p-4">
+            <div className="grid auto-cols-[minmax(16rem,1fr)] grid-flow-col gap-3">
+              {INCUBATION_STAGES.map((st) => {
+                const items = searched.filter((v) => v.stage === st);
+                const meta = VENTURE_STAGE_META[st];
+                return (
+                  <section
+                    key={st}
+                    aria-label={`${st}: ${items.length}`}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (dropTarget !== st) setDropTarget(st);
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropTarget(null);
+                    }}
+                    onDrop={(e) => onDrop(e, st)}
+                    className={cn("flex min-h-72 flex-col rounded-xl border bg-surface-2/40 transition-colors", dropTarget === st ? "border-brand bg-brand-soft/40" : "border-line")}
+                  >
+                    <header className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5">
+                      <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-ink">
+                        <span className={cn("grid size-6 shrink-0 place-items-center rounded-md text-xs", toneClasses[meta.tone])}>
+                          <Fi name={meta.icon} />
+                        </span>
+                        <span className="truncate">{st}</span>
+                      </span>
+                      <Badge tone="neutral">{items.length}</Badge>
+                    </header>
+                    <ul className="flex-1 space-y-2 p-2">
+                      {items.length === 0 ? (
+                        <li className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-xs text-ink-3">Drop a venture here</li>
                       ) : (
-                        stageVentures.map(renderVentureCard)
+                        items.map((v) => (
+                          <li
+                            key={v.id}
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData("text/plain", v.id);
+                              e.dataTransfer.effectAllowed = "move";
+                            }}
+                            onDragEnd={() => setDropTarget(null)}
+                            className="group cursor-grab rounded-lg border border-line bg-surface p-3 shadow-xs transition-shadow hover:shadow-md active:cursor-grabbing"
+                          >
+                            <div className="flex items-start gap-2.5">
+                              <PersonAvatar name={v.name} size="sm" />
+                              <div className="min-w-0 flex-1">
+                                <button type="button" onClick={() => setPreviewId(v.id)} className="block max-w-full truncate text-left text-sm font-medium text-ink hover:text-brand">
+                                  {v.name}
+                                </button>
+                                <p className="truncate text-xs text-ink-3">{v.leadFounder}</p>
+                              </div>
+                              <Fi name="grip-dots-vertical" className="mt-1 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100" />
+                            </div>
+                            <p className="mt-2 line-clamp-2 text-xs leading-5 text-ink-2">{v.tagline}</p>
+                            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                              <Badge tone={domainTone(v.domain)}>{v.domain}</Badge>
+                              {isReviewed(v.reviewVerdict) ? <Badge tone={verdictTone(v.reviewVerdict)}>{v.reviewVerdict}</Badge> : null}
+                            </div>
+                            <ScoreMeter value={v.readinessScore} className="mt-2.5" label={`${v.name} readiness`} />
+                            <label htmlFor={`mv-${v.id}`} className="sr-only">
+                              Move {v.name} to stage
+                            </label>
+                            <select id={`mv-${v.id}`} value={v.stage} onChange={(e) => moveTo(v, e.target.value as IncubationStage)} className={cn(inputClass, "mt-2.5 h-8 py-0 text-xs")}>
+                              {INCUBATION_STAGES.map((x) => (
+                                <option key={x} value={x}>
+                                  {x}
+                                </option>
+                              ))}
+                            </select>
+                          </li>
+                        ))
                       )}
-                    </div>
-                  </div>
+                    </ul>
+                  </section>
                 );
               })}
             </div>
           </div>
+        ) : rows.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              title="No ventures match"
+              body="Try another stage, domain or search term."
+              action={
+                <Button variant="secondary" onClick={resetFilters}>
+                  <Fi name="rotate-left" /> Reset filters
+                </Button>
+              }
+            />
+          </div>
         ) : (
-          /* Filtered Single Stage Grid */
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-ink">
-                Showing {filteredVentures.length} venture{filteredVentures.length === 1 ? "" : "s"} in{" "}
-                <span className="text-brand font-semibold">{stageFilter}</span>
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-4">
-              {filteredVentures.map(renderVentureCard)}
-            </div>
-          </div>
-        )
-      ) : (
-        /* TABLE VIEW - Fully horizontally scrollable with responsive padding */
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] text-left text-xs">
-              <thead className="border-b border-line bg-surface-2 text-ink-3">
-                <tr>
-                  <th className="px-3.5 sm:px-4 py-3 font-semibold">Venture</th>
-                  <th className="px-3.5 sm:px-4 py-3 font-semibold">Domain</th>
-                  <th className="px-3.5 sm:px-4 py-3 font-semibold">Current Stage</th>
-                  <th className="px-3.5 sm:px-4 py-3 font-semibold">Readiness</th>
-                  <th className="px-3.5 sm:px-4 py-3 font-semibold">Founders / Dept</th>
-                  <th className="px-3.5 sm:px-4 py-3 font-semibold">Mentor</th>
-                  <th className="px-3.5 sm:px-4 py-3 font-semibold">Seed Grant</th>
-                  <th className="px-3.5 sm:px-4 py-3 font-semibold">Panel Review</th>
-                  <th className="px-3.5 sm:px-4 py-3 font-semibold text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {filteredVentures.map((v) => (
-                  <tr key={v.id} className="hover:bg-surface-2/40 transition">
-                    <td className="px-3.5 sm:px-4 py-3 max-w-[220px]">
-                      <p className="font-bold text-ink truncate">{v.name}</p>
-                      <p className="text-[11px] text-ink-3 line-clamp-1">{v.tagline}</p>
-                    </td>
-                    <td className="px-3.5 sm:px-4 py-3">
-                      <Badge tone={DOMAIN_TONES[v.domain] ?? "brand"}>{v.domain}</Badge>
-                    </td>
-                    <td className="px-3.5 sm:px-4 py-3">
-                      <select
-                        value={v.stage}
-                        onChange={(e) =>
-                          stageMutation.mutate({
-                            id: v.id,
-                            stage: e.target.value as IncubationStage,
-                          })
-                        }
-                        className="h-7 rounded border border-line bg-surface px-2 text-xs font-semibold text-ink"
-                      >
-                        {INCUBATION_STAGES.map((s) => (
-                          <option key={s} value={s}>
-                            {s}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-3.5 sm:px-4 py-3">
-                      <div className="w-24">
-                        <div className="mb-1 flex justify-between text-[10px] text-ink-3">
-                          <span>Score</span>
-                          <span className="font-bold text-ink">{v.readinessScore}%</span>
-                        </div>
-                        <Progress value={v.readinessScore} tone={v.readinessScore >= 80 ? "teal" : "brand"} />
-                      </div>
-                    </td>
-                    <td className="px-3.5 sm:px-4 py-3 max-w-[160px]">
-                      <p className="font-medium text-ink truncate">{v.leadFounder}</p>
-                      <p className="text-[11px] text-ink-3 truncate">{v.department}</p>
-                    </td>
-                    <td className="px-3.5 sm:px-4 py-3 text-ink-2 truncate max-w-[140px]">{v.mentorName}</td>
-                    <td className="px-3.5 sm:px-4 py-3">
-                      <span className="font-semibold text-ink whitespace-nowrap">{v.grantAmount}</span>
-                    </td>
-                    <td className="px-3.5 sm:px-4 py-3 whitespace-nowrap">
-                      {v.reviewVerdict && v.reviewVerdict !== "Pending Review" ? (
-                        <div>
-                          <span className="inline-block rounded bg-teal-soft px-1.5 py-0.5 text-[10px] font-semibold text-teal">
-                            {v.reviewVerdict}
-                          </span>
-                          <span className="ml-1 text-[10px] font-bold text-ink-3">{v.reviewScore}/100</span>
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-ink-3">Pending Panel</span>
-                      )}
-                    </td>
-                    <td className="px-3.5 sm:px-4 py-3 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          variant="secondary"
-                          onClick={() => setReviewingVenture(v)}
-                          className="h-7 px-2.5 text-xs"
-                        >
-                          Review
-                        </Button>
-                        <button
-                          onClick={() => {
-                            if (confirm(`Delete venture "${v.name}"?`)) {
-                              deleteMutation.mutate(v.id);
-                            }
-                          }}
-                          className="rounded p-1 text-ink-3 hover:text-rose transition"
-                        >
-                          <Trash2 className="size-3.5" />
-                        </button>
-                      </div>
-                    </td>
+          <>
+            <div className="hidden overflow-x-auto @3xl:block">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr>
+                    <th scope="col" className="px-4 py-3">Venture</th>
+                    <th scope="col" className="px-4 py-3">Stage</th>
+                    <th scope="col" className="px-4 py-3">Readiness</th>
+                    <th scope="col" className="hidden px-4 py-3 @5xl:table-cell">Lead founder</th>
+                    <th scope="col" className="hidden px-4 py-3 @6xl:table-cell">Mentor</th>
+                    <th scope="col" className="px-4 py-3">Panel review</th>
+                    <th scope="col" className="px-4 py-3 text-right">
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
-
-      {/* MODAL 1: ADD VENTURE - Scrollable & Responsive on all mobile screens */}
-      {isAddOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-3 sm:p-4 backdrop-blur-xs overflow-y-auto">
-          <Card className="w-full max-w-lg p-4 sm:p-6 shadow-2xl animate-in fade-in zoom-in-95 max-h-[92vh] flex flex-col my-auto">
-            <div className="mb-3.5 flex items-center justify-between border-b border-line pb-3 shrink-0">
-              <div>
-                <h3 className="text-sm sm:text-base font-bold text-ink">Register New Venture</h3>
-                <p className="text-[11px] sm:text-xs text-ink-3">Add a venture into the incubation pipeline</p>
-              </div>
-              <button onClick={() => setIsAddOpen(false)} className="rounded p-1 text-ink-3 hover:text-ink">
-                <X className="size-5" />
-              </button>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {rows.map((v) => (
+                    <tr key={v.id}>
+                      <td className="px-4 py-3">
+                        <div className="flex min-w-56 max-w-80 items-center gap-3">
+                          <PersonAvatar name={v.name} size="sm" />
+                          <div className="min-w-0">
+                            <button type="button" onClick={() => setPreviewId(v.id)} className="block max-w-full truncate text-left font-medium text-ink hover:text-brand">
+                              {v.name}
+                            </button>
+                            <p className="truncate text-xs text-ink-3" title={v.tagline}>
+                              <span className={cn("mr-1 inline-block size-1.5 rounded-full align-middle", toneBar[domainTone(v.domain)])} aria-hidden />
+                              {v.domain} · {v.tagline}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <StagePill value={v.stage} onChange={(next) => moveTo(v, next)} label={`Stage for ${v.name}`} />
+                      </td>
+                      <td className="px-4 py-3">
+                        <ScoreMeter value={v.readinessScore} label={`${v.name} readiness`} />
+                      </td>
+                      <td className="hidden px-4 py-3 @5xl:table-cell">
+                        <p className="max-w-44 truncate text-ink">
+                          {v.leadFounder}
+                          {v.founders.length > 1 ? <span className="text-ink-3"> +{v.founders.length - 1}</span> : null}
+                        </p>
+                        <p className="max-w-44 truncate text-xs text-ink-3">{v.department}</p>
+                      </td>
+                      <td className="hidden px-4 py-3 @6xl:table-cell">
+                        {v.mentorName && v.mentorName !== "Unassigned" ? <span className="block max-w-40 truncate text-ink-2">{v.mentorName}</span> : <Badge tone="amber">Unassigned</Badge>}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {isReviewed(v.reviewVerdict) ? (
+                          <span className="flex flex-col items-start gap-1">
+                            <Badge tone={verdictTone(v.reviewVerdict)}>{v.reviewVerdict}</Badge>
+                            {v.reviewScore !== undefined ? <span className="text-xs tabular-nums text-ink-3">Score {v.reviewScore}/100</span> : null}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-ink-3">Not reviewed</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1">
+                          <button type="button" className="p-icon-action" onClick={() => setPreviewId(v.id)} aria-label={`Preview ${v.name}`} title="Preview">
+                            <Fi name="eye" />
+                          </button>
+                          <button type="button" className="p-icon-action" data-tone="danger" onClick={() => setRemoveId(v.id)} aria-label={`Remove ${v.name}`} title="Remove">
+                            <Fi name="trash" />
+                          </button>
+                          <Button variant="secondary" size="sm" onClick={() => setReviewId(v.id)} className="ml-1">
+                            <Fi name="gavel" /> {isReviewed(v.reviewVerdict) ? "Edit review" : "Review"}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
+            <ul className="divide-y divide-line @3xl:hidden">
+              {rows.map((v) => (
+                <li key={v.id} className="px-4 py-3.5">
+                  <div className="flex items-start gap-3">
+                    <PersonAvatar name={v.name} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <button type="button" onClick={() => setPreviewId(v.id)} className="block max-w-full truncate text-left font-medium text-ink">
+                        {v.name}
+                      </button>
+                      <p className="truncate text-xs text-ink-3">
+                        {v.leadFounder} · {v.domain}
+                      </p>
+                    </div>
+                    <Badge tone={VENTURE_STAGE_META[v.stage].tone}>{VENTURE_STAGE_META[v.stage].short}</Badge>
+                  </div>
+                  <ScoreMeter value={v.readinessScore} className="mt-2.5" label={`${v.name} readiness`} />
+                  <div className="mt-2.5 flex gap-2">
+                    <Button variant="secondary" size="sm" onClick={() => setPreviewId(v.id)} className="flex-1">
+                      <Fi name="eye" /> View
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => setReviewId(v.id)} className="flex-1">
+                      <Fi name="gavel" /> Review
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <p className="border-t border-line px-4 py-3 text-xs text-ink-3">
+              Showing <span className="font-semibold text-ink">{rows.length}</span> of <span className="font-semibold text-ink">{all.length}</span> ventures in {cohort}
+            </p>
+          </>
+        )}
+      </Card>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const form = e.currentTarget;
-                const fd = new FormData(form);
-                const foundersStr = String(fd.get("founders") || "");
-                const founders = foundersStr
-                  ? foundersStr.split(",").map((s) => s.trim()).filter(Boolean)
-                  : [];
+      {/* Preview */}
+      <SideDrawer open={Boolean(preview)} onClose={() => setPreviewId(null)} label="Venture preview" icon="rocket" labelledBy="vp-title">
+        {preview ? (
+          <VenturePreview
+            v={preview}
+            moving={stageMutation.isPending}
+            onMove={(next) => moveTo(preview, next)}
+            onReview={() => setReviewId(preview.id)}
+            onRemove={() => setRemoveId(preview.id)}
+          />
+        ) : null}
+      </SideDrawer>
 
-                createMutation.mutate({
-                  name: String(fd.get("name")),
-                  tagline: String(fd.get("tagline")),
-                  domain: String(fd.get("domain")),
-                  cohort: selectedCohort,
-                  stage: (fd.get("stage") as IncubationStage) || "Idea",
-                  leadFounder: String(fd.get("leadFounder")),
-                  leadEmail: String(fd.get("leadEmail")),
-                  founders,
-                  department: String(fd.get("department")),
-                  mentorName: String(fd.get("mentorName") || "Unassigned"),
-                  pitchDeckUrl: String(fd.get("pitchDeckUrl") || ""),
-                  demoUrl: String(fd.get("demoUrl") || ""),
-                });
-              }}
-              className="space-y-3.5 text-xs overflow-y-auto pr-1"
-            >
-              {createMutation.error && (
-                <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
-                  <AlertCircle className="size-4 shrink-0" />
-                  <span>{errorMessage(createMutation.error, "Failed to add venture.")}</span>
-                </div>
-              )}
-              <div>
-                <label className="block font-semibold text-ink">Venture Name *</label>
-                <input
-                  name="name"
-                  required
-                  placeholder="e.g. TerraScan Drone Mapping"
-                  className={cn(inputClass, "mt-1")}
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-ink">One-line Tagline / Value Proposition *</label>
-                <input
-                  name="tagline"
-                  required
-                  placeholder="Autonomous LiDAR thermal survey for solar plant degradation"
-                  className={cn(inputClass, "mt-1")}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-ink">Domain Sector *</label>
-                  <select name="domain" className={cn(inputClass, "mt-1")}>
+      {/* Add venture */}
+      <FormDialog open={adding} onClose={() => setAdding(false)} title="Add a venture" description={`Registers the venture in the ${cohort || "current"} cohort.`} icon="rocket" size="lg">
+        <form
+          className="flex min-h-0 flex-1 flex-col"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const fd = new FormData(e.currentTarget);
+            const founders = String(fd.get("founders") || "")
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean);
+            createMutation.mutate({
+              name: String(fd.get("name")),
+              tagline: String(fd.get("tagline")),
+              domain: String(fd.get("domain")),
+              cohort,
+              stage: (fd.get("stage") as IncubationStage) || "Idea",
+              leadFounder: String(fd.get("leadFounder")),
+              leadEmail: String(fd.get("leadEmail")),
+              founders,
+              department: String(fd.get("department")),
+              mentorName: String(fd.get("mentorName") || "Unassigned"),
+              pitchDeckUrl: String(fd.get("pitchDeckUrl") || ""),
+              demoUrl: String(fd.get("demoUrl") || ""),
+            });
+          }}
+        >
+          <div className={dialogBodyClass}>
+            <FormError error={createMutation.error} fallback="The venture could not be added." />
+            <FormSection title="Venture">
+              <Field label="Venture name" htmlFor="nv-name">
+                <input id="nv-name" name="name" required minLength={3} placeholder="e.g. TerraScan Drone Mapping" className={inputClass} />
+              </Field>
+              <Field label="One-line value proposition" htmlFor="nv-tagline" hint="What it does and for whom, in a sentence.">
+                <input id="nv-tagline" name="tagline" required minLength={5} placeholder="Autonomous thermal surveys for solar plant degradation" className={inputClass} />
+              </Field>
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <Field label="Domain" htmlFor="nv-domain">
+                  <select id="nv-domain" name="domain" className={inputClass}>
                     {INCUBATION_DOMAINS.map((d) => (
                       <option key={d} value={d}>
                         {d}
                       </option>
                     ))}
                   </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-ink">Initial Pipeline Stage</label>
-                  <select name="stage" className={cn(inputClass, "mt-1")}>
+                </Field>
+                <Field label="Starting stage" htmlFor="nv-stage">
+                  <select id="nv-stage" name="stage" defaultValue="Idea" className={inputClass}>
                     {INCUBATION_STAGES.map((s) => (
                       <option key={s} value={s}>
                         {s}
                       </option>
                     ))}
                   </select>
-                </div>
+                </Field>
               </div>
+            </FormSection>
+            <FormSection title="Team">
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <Field label="Lead founder" htmlFor="nv-lead">
+                  <input id="nv-lead" name="leadFounder" required minLength={2} placeholder="Student founder name" className={inputClass} />
+                </Field>
+                <Field label="Lead founder email" htmlFor="nv-email">
+                  <input id="nv-email" name="leadEmail" type="email" required placeholder="name@college.edu.in" className={inputClass} />
+                </Field>
+                <Field label="Department" htmlFor="nv-dept">
+                  <input id="nv-dept" name="department" required minLength={2} placeholder="e.g. Computer Science & Engineering" className={inputClass} />
+                </Field>
+                <Field label="Co-founders" htmlFor="nv-founders" hint="Separate names with commas.">
+                  <input id="nv-founders" name="founders" placeholder="Karthik R., Divya M." className={inputClass} />
+                </Field>
+              </div>
+            </FormSection>
+            <FormSection title="Support and links">
+              <Field label="Assigned mentor" htmlFor="nv-mentor" hint="Optional. Pick from the mentor network or type a name.">
+                <input id="nv-mentor" name="mentorName" list="pipeline-mentor-names" placeholder="Unassigned" className={inputClass} />
+              </Field>
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <Field label="Pitch deck link" htmlFor="nv-deck">
+                  <input id="nv-deck" name="pitchDeckUrl" placeholder="https://drive.google.com/…" className={inputClass} />
+                </Field>
+                <Field label="Demo or prototype link" htmlFor="nv-demo">
+                  <input id="nv-demo" name="demoUrl" placeholder="https://…" className={inputClass} />
+                </Field>
+              </div>
+            </FormSection>
+          </div>
+          <div className={dialogFooterClass}>
+            <Button type="button" variant="secondary" onClick={() => setAdding(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={createMutation.isPending}>
+              <Fi name={createMutation.isPending ? "spinner" : "plus"} className={createMutation.isPending ? "animate-spin" : undefined} /> Add to pipeline
+            </Button>
+          </div>
+        </form>
+      </FormDialog>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-ink">Lead Founder *</label>
-                  <input
-                    name="leadFounder"
-                    required
-                    placeholder="Student founder name"
-                    className={cn(inputClass, "mt-1")}
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-ink">Lead Email *</label>
-                  <input
-                    name="leadEmail"
-                    type="email"
-                    required
-                    placeholder="student@ait.edu.in"
-                    className={cn(inputClass, "mt-1")}
-                  />
-                </div>
-              </div>
+      {/* Panel review */}
+      <FormDialog
+        open={Boolean(reviewing)}
+        onClose={() => setReviewId(null)}
+        title="Panel review"
+        description={reviewing ? `${reviewing.name} · ${reviewing.stage}` : undefined}
+        icon="gavel"
+        size="lg"
+      >
+        {reviewing ? <ReviewForm v={reviewing} busy={reviewMutation.isPending} error={reviewMutation.error} onCancel={() => setReviewId(null)} onSubmit={(review) => reviewMutation.mutate({ id: reviewing.id, review })} /> : null}
+      </FormDialog>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-ink">Department *</label>
-                  <input
-                    name="department"
-                    required
-                    placeholder="e.g. Computer Science & Engg"
-                    className={cn(inputClass, "mt-1")}
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-ink">Assigned Mentor</label>
-                  <input
-                    name="mentorName"
-                    placeholder="Faculty or Industry Mentor"
-                    className={cn(inputClass, "mt-1")}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-ink">Co-Founders (comma separated)</label>
-                <input
-                  name="founders"
-                  placeholder="Karthik R., Divya M., Arun S."
-                  className={cn(inputClass, "mt-1")}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-ink">Pitch Deck URL</label>
-                  <input
-                    name="pitchDeckUrl"
-                    placeholder="https://drive.google.com/..."
-                    className={cn(inputClass, "mt-1")}
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-ink">Demo / Prototype URL</label>
-                  <input
-                    name="demoUrl"
-                    placeholder="https://prototype.ait.edu.in"
-                    className={cn(inputClass, "mt-1")}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 border-t border-line pt-3.5 shrink-0">
-                <Button variant="secondary" type="button" onClick={() => setIsAddOpen(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={createMutation.isPending}>
-                  {createMutation.isPending ? <Spinner className="size-4" /> : "Add to Pipeline"}
-                </Button>
-              </div>
-            </form>
-          </Card>
-        </div>
-      )}
-
-      {/* MODAL 2: PANEL REVIEW & EVALUATION - Scrollable & Responsive */}
-      {reviewingVenture && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-3 sm:p-4 backdrop-blur-xs overflow-y-auto">
-          <Card className="w-full max-w-lg p-4 sm:p-6 shadow-2xl animate-in fade-in zoom-in-95 max-h-[92vh] flex flex-col my-auto">
-            <div className="mb-3.5 flex items-center justify-between border-b border-line pb-3 shrink-0">
-              <div>
-                <h3 className="text-sm sm:text-base font-bold text-ink">Incubation Panel Evaluation</h3>
-                <p className="text-[11px] sm:text-xs text-ink-3">
-                  Reviewing: <span className="font-semibold text-ink">{reviewingVenture.name}</span>
-                </p>
-              </div>
-              <button
-                onClick={() => setReviewingVenture(null)}
-                className="rounded p-1 text-ink-3 hover:text-ink"
-              >
-                <X className="size-5" />
-              </button>
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const form = e.currentTarget;
-                const fd = new FormData(form);
-                reviewMutation.mutate({
-                  id: reviewingVenture.id,
-                  review: {
-                    verdict: String(fd.get("verdict")),
-                    score: Number(fd.get("score")),
-                    grantAmount: String(fd.get("grantAmount") || reviewingVenture.grantAmount),
-                    mentorName: String(fd.get("mentorName") || reviewingVenture.mentorName),
-                    notes: String(fd.get("notes")),
-                  },
-                });
-              }}
-              className="space-y-3.5 text-xs overflow-y-auto pr-1"
-            >
-              {reviewMutation.error && (
-                <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
-                  <AlertCircle className="size-4 shrink-0" />
-                  <span>{errorMessage(reviewMutation.error, "Failed to submit review.")}</span>
-                </div>
-              )}
-              <div className="rounded-lg bg-surface-2 p-3">
-                <p className="font-semibold text-ink">{reviewingVenture.tagline}</p>
-                <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-ink-3">
-                  <span>Founder: {reviewingVenture.leadFounder}</span>
-                  <span>·</span>
-                  <span>Dept: {reviewingVenture.department}</span>
-                  <span>·</span>
-                  <span>Current: {reviewingVenture.stage}</span>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-ink">Panel Verdict *</label>
-                <select
-                  name="verdict"
-                  defaultValue={reviewingVenture.reviewVerdict || "Approved for Incubation"}
-                  className={cn(inputClass, "mt-1")}
-                >
-                  <option value="Approved for Incubation">Approved for Incubation (Admit to Cell)</option>
-                  <option value="Recommended for Grant">Recommended for Seed Grant</option>
-                  <option value="Needs Iteration">Needs Further Prototyping & Iteration</option>
-                  <option value="Deferred">Deferred for Next Cohort</option>
-                </select>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between">
-                  <label className="block font-semibold text-ink">Readiness / Evaluation Score (0–100)</label>
-                  <span id="score-val" className="font-bold text-brand text-sm">
-                    {reviewingVenture.reviewScore || 85}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  name="score"
-                  min="30"
-                  max="100"
-                  defaultValue={reviewingVenture.reviewScore || 85}
-                  onChange={(e) => {
-                    const el = document.getElementById("score-val");
-                    if (el) el.textContent = e.target.value;
-                  }}
-                  className="mt-1 w-full accent-brand"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-ink">Grant Allocation (if approved)</label>
-                  <input
-                    name="grantAmount"
-                    defaultValue={reviewingVenture.grantAmount === "\u2014" ? "" : reviewingVenture.grantAmount}
-                    placeholder="e.g. ₹2,00,000 (Seed Grant)"
-                    className={cn(inputClass, "mt-1")}
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-ink">Assigned Mentor</label>
-                  <input
-                    name="mentorName"
-                    defaultValue={reviewingVenture.mentorName}
-                    placeholder="Dr. Meena Raghavan"
-                    className={cn(inputClass, "mt-1")}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-ink">Panel Remarks & Next Steps *</label>
-                <textarea
-                  name="notes"
-                  rows={3}
-                  required
-                  defaultValue={reviewingVenture.reviewNotes || ""}
-                  placeholder="Key strengths, milestone targets before grant disbursement, customer validation requirements..."
-                  className={cn(inputClass, "mt-1 py-2")}
-                />
-              </div>
-
-              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 border-t border-line pt-3.5 shrink-0">
-                <Button variant="secondary" type="button" onClick={() => setReviewingVenture(null)}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={reviewMutation.isPending}>
-                  {reviewMutation.isPending ? <Spinner className="size-4" /> : "Save Panel Evaluation"}
-                </Button>
-              </div>
-            </form>
-          </Card>
-        </div>
-      )}
+      <ConfirmDialog
+        open={Boolean(removing)}
+        onClose={() => setRemoveId(null)}
+        onConfirm={() => removing && deleteMutation.mutate(removing.id)}
+        busy={deleteMutation.isPending}
+        title="Remove this venture?"
+        body={
+          <>
+            <strong className="font-semibold text-ink">{removing?.name}</strong> and its panel review will be removed from the {cohort} pipeline. This can’t be undone.
+          </>
+        }
+        confirmLabel="Remove venture"
+      />
     </div>
+  );
+}
+
+function StagePill({ value, onChange, label }: { value: IncubationStage; onChange: (v: IncubationStage) => void; label: string }) {
+  return (
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value as IncubationStage)}
+      className={cn("h-8 max-w-48 cursor-pointer truncate rounded-full border border-transparent px-3 pr-7 text-xs font-medium outline-none transition focus-visible:ring-4 focus-visible:ring-brand/15", toneClasses[VENTURE_STAGE_META[value].tone])}
+    >
+      {INCUBATION_STAGES.map((st) => (
+        <option key={st} value={st}>
+          {st}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function VenturePreview({
+  v,
+  moving,
+  onMove,
+  onReview,
+  onRemove,
+}: {
+  v: PipelineVenture;
+  moving: boolean;
+  onMove: (next: IncubationStage) => void;
+  onReview: () => void;
+  onRemove: () => void;
+}) {
+  const current = INCUBATION_STAGES.indexOf(v.stage);
+  const next = current < INCUBATION_STAGES.length - 1 ? INCUBATION_STAGES[current + 1] : null;
+  const team = Array.from(new Set([v.leadFounder, ...v.founders].filter(Boolean)));
+  const reviewed = isReviewed(v.reviewVerdict);
+
+  return (
+    <>
+      <div className="border-b border-line px-5 py-5">
+        <div className="flex items-start gap-3.5">
+          <PersonAvatar name={v.name} size="lg" />
+          <div className="min-w-0 flex-1">
+            <h2 id="vp-title" className="text-lg font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
+              {v.name}
+            </h2>
+            <p className="mt-0.5 text-sm leading-6 text-ink-2">{v.tagline}</p>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              <Badge tone={VENTURE_STAGE_META[v.stage].tone}>
+                <Fi name={VENTURE_STAGE_META[v.stage].icon} /> {v.stage}
+              </Badge>
+              <Badge tone={domainTone(v.domain)}>{v.domain}</Badge>
+              <Badge tone="neutral">
+                <Fi name="calendar" /> {v.cohort}
+              </Badge>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className={drawerBodyClass}>
+        <section>
+          <h3 className="eyebrow mb-2.5">At a glance</h3>
+          <Glance
+            items={[
+              ["Readiness", `${v.readinessScore}%`],
+              ["Panel score", reviewed && v.reviewScore !== undefined ? `${v.reviewScore}/100` : "—"],
+              ["Founders", String(team.length)],
+              ["Seed grant", v.grantAmount && v.grantAmount !== "—" ? v.grantAmount : "None yet"],
+            ]}
+          />
+        </section>
+
+        <section>
+          <h3 className="eyebrow mb-2.5 flex items-center justify-between">
+            Pipeline stage
+            {next ? (
+              <button type="button" onClick={() => onMove(next)} disabled={moving} className="inline-flex items-center gap-1 text-xs font-medium normal-case tracking-normal text-brand hover:underline disabled:opacity-50">
+                Move to {VENTURE_STAGE_META[next].short} <Fi name="arrow-right" className="text-[10px]" />
+              </button>
+            ) : null}
+          </h3>
+          <StageStepper steps={INCUBATION_STAGES} current={current} />
+        </section>
+
+        <section>
+          <h3 className="eyebrow mb-2.5">Panel review</h3>
+          {reviewed ? (
+            <div className="rounded-xl border border-line px-3.5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Badge tone={verdictTone(v.reviewVerdict)}>{v.reviewVerdict}</Badge>
+                {v.reviewScore !== undefined ? <span className="text-sm font-semibold tabular-nums text-ink">{v.reviewScore}/100</span> : null}
+              </div>
+              {v.reviewNotes ? <p className="mt-2 text-sm leading-6 text-ink-2">{v.reviewNotes}</p> : null}
+            </div>
+          ) : (
+            <p className="rounded-xl border border-dashed border-line px-3.5 py-3 text-sm text-ink-3">Not reviewed by the panel yet.</p>
+          )}
+        </section>
+
+        <section>
+          <h3 className="eyebrow mb-2.5">Team</h3>
+          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+            {team.map((name) => (
+              <li key={name} className="flex items-center gap-3 px-3.5 py-2.5">
+                <PersonAvatar name={name} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-ink">{name}</p>
+                  <p className="truncate text-xs text-ink-3">{name === v.leadFounder ? "Lead founder" : "Co-founder"}</p>
+                </div>
+                {name === v.leadFounder && v.leadEmail ? (
+                  <a href={`mailto:${v.leadEmail}`} className="p-icon-action" aria-label={`Email ${name}`} title={v.leadEmail}>
+                    <Fi name="envelope" />
+                  </a>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section>
+          <h3 className="eyebrow mb-2.5">Details</h3>
+          <DetailList
+            rows={[
+              ["Department", v.department],
+              ["Mentor", v.mentorName && v.mentorName !== "Unassigned" ? v.mentorName : "Unassigned"],
+              ["Submitted", shortDate(v.submittedAt)],
+              ["Last updated", shortDate(v.updatedAt)],
+            ]}
+          />
+          {v.pitchDeckUrl || v.demoUrl ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <LinkChip href={v.pitchDeckUrl} icon="presentation">
+                Pitch deck
+              </LinkChip>
+              <LinkChip href={v.demoUrl} icon="play-alt">
+                Demo
+              </LinkChip>
+            </div>
+          ) : null}
+        </section>
+      </div>
+
+      <div className={drawerFooterClass}>
+        <Button onClick={onReview}>
+          <Fi name="gavel" /> {reviewed ? "Edit panel review" : "Panel review"}
+        </Button>
+        <Button variant="secondary" onClick={onRemove} className="ui-btn-danger-outline ml-auto">
+          <Fi name="trash" /> Remove
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function ReviewForm({
+  v,
+  busy,
+  error,
+  onCancel,
+  onSubmit,
+}: {
+  v: PipelineVenture;
+  busy: boolean;
+  error: unknown;
+  onCancel: () => void;
+  onSubmit: (review: ReviewVentureInput) => void;
+}) {
+  const [score, setScore] = useState(v.reviewScore || 85);
+  const [verdict, setVerdict] = useState(isReviewed(v.reviewVerdict) ? v.reviewVerdict : "Approved for Incubation");
+
+  return (
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        onSubmit({
+          verdict,
+          score,
+          grantAmount: String(fd.get("grantAmount") || v.grantAmount),
+          mentorName: String(fd.get("mentorName") || v.mentorName),
+          notes: String(fd.get("notes")),
+        });
+      }}
+    >
+      <div className={dialogBodyClass}>
+        <FormError error={error} fallback="The review could not be saved." />
+        <div className="rounded-xl border border-line bg-surface-2/50 px-3.5 py-3 text-sm">
+          <p className="font-medium text-ink">{v.tagline}</p>
+          <p className="mt-1 text-xs text-ink-3">
+            {v.leadFounder} · {v.department} · readiness {v.readinessScore}%
+          </p>
+        </div>
+
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium text-ink">Panel verdict</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {REVIEW_VERDICTS.map((o) => (
+              <label
+                key={o.value}
+                className={cn(
+                  "flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 transition-colors has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brand/15",
+                  verdict === o.value ? "border-brand bg-brand-soft/50" : "border-line hover:bg-surface-2/60",
+                )}
+              >
+                <input type="radio" name="verdict" value={o.value} checked={verdict === o.value} onChange={() => setVerdict(o.value)} className="sr-only" />
+                <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg text-sm", toneClasses[o.tone])}>
+                  <Fi name={o.icon} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-ink">{o.label}</span>
+                  <span className="block text-xs text-ink-3">{o.hint}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div>
+          <div className="mb-1.5 flex items-center justify-between">
+            <label htmlFor="rv-score" className="text-sm font-medium text-ink">
+              Evaluation score
+            </label>
+            <span className="text-sm font-semibold tabular-nums text-brand">{score}/100</span>
+          </div>
+          <input id="rv-score" type="range" min={30} max={100} value={score} onChange={(e) => setScore(Number(e.target.value))} className="w-full accent-brand" />
+          <div className="mt-1 flex justify-between text-[11px] text-ink-3">
+            <span>30</span>
+            <span>100</span>
+          </div>
+        </div>
+
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          <Field label="Seed grant allocation" htmlFor="rv-grant" hint="Leave blank to keep the current amount.">
+            <input id="rv-grant" name="grantAmount" defaultValue={v.grantAmount === "—" ? "" : v.grantAmount} placeholder="e.g. ₹2,00,000" className={inputClass} />
+          </Field>
+          <Field label="Assigned mentor" htmlFor="rv-mentor">
+            <input id="rv-mentor" name="mentorName" list="pipeline-mentor-names" defaultValue={v.mentorName === "Unassigned" ? "" : v.mentorName} placeholder="Unassigned" className={inputClass} />
+          </Field>
+        </div>
+
+        <Field label="Remarks and next steps" htmlFor="rv-notes">
+          <textarea id="rv-notes" name="notes" rows={4} required defaultValue={v.reviewNotes || ""} placeholder="Strengths, milestones before grant release, customer validation still needed…" className={inputClass} />
+        </Field>
+      </div>
+      <div className={dialogFooterClass}>
+        <Button type="button" variant="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={busy}>
+          <Fi name={busy ? "spinner" : "check"} className={busy ? "animate-spin" : undefined} /> Save review
+        </Button>
+      </div>
+    </form>
   );
 }

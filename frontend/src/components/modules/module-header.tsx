@@ -44,7 +44,18 @@ const recruiterHeaders: typeof compactHeaders = {
   "recruiter-interviews": { icon: "calendar-clock", description: "Today’s and upcoming interview panels, meeting details and the feedback each round still needs." },
 };
 
-const roleHeaders: Partial<Record<Role, typeof compactHeaders>> = { admin: adminHeaders, recruiter: recruiterHeaders };
+/** Incubation Head wording: venture-building language for the innovation cell. */
+const incubationHeaders: typeof compactHeaders = {
+  "incubation-pipeline": { icon: "rocket", description: "Move ventures from idea to incubation, run panel reviews and track readiness, mentors and seed grants for each cohort." },
+  startups: { icon: "bulb", description: "The cell’s startup portfolio: stage, legal status, funding, pilots and IP for every venture, with milestone updates." },
+  mentors: { icon: "handshake", description: "Industry, alumni and faculty mentors: availability, the ventures each one guides and the sessions they have logged." },
+  "funding-readiness": { icon: "coins", description: "Score each startup on six investor dimensions, verify diligence documents and plan the steps to its next round." },
+  hackathons: { icon: "trophy", description: "Hackathons for the campus: problem statements, registered teams, judging and results." },
+  alumni: { icon: "users-alt", description: "Alumni mentors, speakers and advisors who can support ventures in the cell." },
+  "notice-board": { icon: "megaphone", description: "Campus announcements, deadlines and updates for the innovation cell." },
+};
+
+const roleHeaders: Partial<Record<Role, typeof compactHeaders>> = { admin: adminHeaders, recruiter: recruiterHeaders, incubation: incubationHeaders };
 
 export function ModuleHeader({
   mod,
@@ -72,7 +83,7 @@ export function ModuleHeader({
     ...crumbs,
   ];
 
-  // Principal, Super Admin and Recruiter portals: one calm page header everywhere (no gradient banner or grid texture),
+  // Principal, Super Admin, Recruiter and Incubation Head portals: one calm page header everywhere (no gradient banner or grid texture),
   // so every module, record and form page opens the same way: breadcrumb, icon, title, summary, then actions.
   if (usesProUi(role)) {
     const meta = roleHeaders[role]?.[mod.slug] ?? institutionHeaders[mod.slug] ?? compactHeaders[mod.slug];
