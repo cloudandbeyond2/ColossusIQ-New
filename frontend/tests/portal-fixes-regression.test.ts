@@ -108,11 +108,11 @@ describe("Super Admin & Portal Fixes Regression", () => {
     expect((await call(as("institution", "COL-1002"), "DELETE", `modules/events/${id}`)).status).toBe(404);
     expect((await call(as("institution", "COL-1001"), "DELETE", `modules/events/${id}`)).status).toBe(200);
 
-    const direct = createEvent({ title: "Scoped Direct" }, "COL-1001");
-    expect(listEvents("COL-1002").events.some((e) => e.id === direct.id)).toBe(false);
-    expect(updateEvent(direct.id, { title: "X" }, "COL-1002")).toBeNull();
-    expect(deleteEvent(direct.id, "COL-1002")).toBe(false);
-    expect(deleteEvent(direct.id, "COL-1001")).toBe(true);
+    const direct = await createEvent({ title: "Scoped Direct" }, "COL-1001");
+    expect((await listEvents("COL-1002")).events.some((e) => e.id === direct.id)).toBe(false);
+    expect(await updateEvent(direct.id, { title: "X" }, "COL-1002")).toBeNull();
+    expect(await deleteEvent(direct.id, "COL-1002")).toBe(false);
+    expect(await deleteEvent(direct.id, "COL-1001")).toBe(true);
   });
 
   it("protects incubation/*, incubation-pipeline, and alumni routes via API_AREAS & Module Control", async () => {

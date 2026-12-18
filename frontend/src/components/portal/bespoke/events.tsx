@@ -9,7 +9,6 @@ import {
   Trash2,
   Edit3,
   X,
-  Calendar,
   MapPin,
   Users,
   Clock,
@@ -31,10 +30,10 @@ import { cn } from "@/lib/utils";
 
 /* ── Types ──────────────────────────────────────────── */
 
-const EVENT_TYPES = ["Academic", "Cultural", "Sports", "Workshop", "Seminar", "Exam", "Holiday", "Other"] as const;
+const EVENT_TYPES = ["Seminar", "Workshop", "Hackathon", "Cultural", "Sports", "Alumni", "Social service"] as const;
 type EventType = typeof EVENT_TYPES[number];
 
-const EVENT_STATUSES = ["Upcoming", "Ongoing", "Completed", "Cancelled"] as const;
+const EVENT_STATUSES = ["Draft", "Published", "Completed", "Cancelled"] as const;
 type EventStatus = typeof EVENT_STATUSES[number];
 
 interface CalEvent {
@@ -43,12 +42,12 @@ interface CalEvent {
   type: EventType;
   status: EventStatus;
   date: string;
-  endDate?: string;
   time?: string;
   venue?: string;
   organizer?: string;
   capacity?: number;
   registered?: number;
+  registrationOpen?: boolean;
   description?: string;
   collegeId?: string;
 }
@@ -57,18 +56,18 @@ const EventSchema = z.object({
   id: z.string(),
   title: z.string(),
   type: z.string().transform((v): EventType =>
-    EVENT_TYPES.includes(v as EventType) ? (v as EventType) : "Other"
+    EVENT_TYPES.includes(v as EventType) ? (v as EventType) : "Seminar"
   ),
   status: z.string().transform((v): EventStatus =>
-    EVENT_STATUSES.includes(v as EventStatus) ? (v as EventStatus) : "Upcoming"
+    EVENT_STATUSES.includes(v as EventStatus) ? (v as EventStatus) : "Published"
   ),
   date: z.string(),
-  endDate: z.string().optional(),
   time: z.string().optional(),
   venue: z.string().optional(),
   organizer: z.string().optional(),
   capacity: z.number().optional(),
   registered: z.number().optional(),
+  registrationOpen: z.boolean().optional(),
   description: z.string().optional(),
   collegeId: z.string().optional(),
 });
@@ -82,32 +81,27 @@ const EventListSchema = z.union([
 
 type EventForm = Omit<CalEvent, "id">;
 const EMPTY_FORM: EventForm = {
-  title: "", type: "Academic", status: "Upcoming", date: "",
-  endDate: "", time: "", venue: "", organizer: "", capacity: 0, description: "", collegeId: "",
+  title: "", type: "Seminar", status: "Published", date: "",
+  time: "09:00", venue: "", organizer: "", capacity: 100, registrationOpen: true, description: "", collegeId: "",
 };
-
-/* ── Demo data ───────────────────────────────────────── */
-
-const DEMO: CalEvent[] = [
-  { id: "1", title: "End Semester Examination", type: "Exam", status: "Upcoming", date: "2026-11-10", endDate: "2026-11-25", time: "09:00", venue: "Main Examination Hall", organizer: "Controller of Exams", capacity: 300, registered: 240, description: "End semester exams for all departments." },
-  { id: "2", title: "Tech Symposium 2026", type: "Academic", status: "Upcoming", date: "2026-11-05", time: "10:00", venue: "Auditorium", organizer: "CSE Department", capacity: 500, registered: 320 },
-  { id: "3", title: "Annual Sports Meet", type: "Sports", status: "Upcoming", date: "2026-10-30", endDate: "2026-10-31", time: "08:00", venue: "Sports Ground", organizer: "Physical Education Dept", capacity: 600, registered: 580 },
-  { id: "4", title: "AI Workshop - Basics to Production", type: "Workshop", status: "Completed", date: "2026-10-15", time: "10:00", venue: "Lab 3, Block B", organizer: "Dr. Anand V.", capacity: 60, registered: 60 },
-  { id: "5", title: "Diwali Holiday", type: "Holiday", status: "Completed", date: "2026-10-20", endDate: "2026-10-22", organizer: "Administration" },
-  { id: "6", title: "Placement Drive - TCS", type: "Academic", status: "Upcoming", date: "2026-11-08", time: "09:00", venue: "Seminar Hall", organizer: "Placement Cell", capacity: 120, registered: 95 },
-];
 
 /* ── Helpers ─────────────────────────────────────────── */
 
 const TYPE_COLORS: Record<EventType, string> = {
-  Academic: "bg-sky-soft text-sky", Cultural: "bg-violet-soft text-violet",
-  Sports: "bg-teal-soft text-teal", Workshop: "bg-violet-soft text-violet",
-  Seminar: "bg-brand-soft text-brand", Exam: "bg-rose-soft text-rose",
-  Holiday: "bg-amber-soft text-amber", Other: "bg-surface-2 text-ink-2",
+  Seminar: "bg-brand-soft text-brand",
+  Workshop: "bg-violet-soft text-violet",
+  Hackathon: "bg-sky-soft text-sky",
+  Cultural: "bg-violet-soft text-violet",
+  Sports: "bg-teal-soft text-teal",
+  Alumni: "bg-amber-soft text-amber",
+  "Social service": "bg-teal-soft text-teal",
 };
 
 const STATUS_COLORS: Record<EventStatus, string> = {
-  Upcoming: "text-sky", Ongoing: "text-teal", Completed: "text-ink-2", Cancelled: "text-rose",
+  Draft: "text-ink-2",
+  Published: "text-sky",
+  Completed: "text-teal",
+  Cancelled: "text-rose",
 };
 
 function dateLabel(value: string, options: Intl.DateTimeFormatOptions) {
@@ -146,11 +140,6 @@ function EventCard({ event: e, canManage, onEdit, onDelete }: {
             <h3 className="mt-1 text-base font-semibold leading-snug text-ink @3xl/card:text-lg">{e.title}</h3>
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs leading-5 text-ink-2 @3xl/card:text-sm">
               {e.time && <span className="inline-flex items-center gap-1.5"><Clock className="size-3.5 shrink-0" />{e.time}</span>}
-              {e.endDate && e.endDate !== e.date && (
-                <span className="inline-flex items-center gap-1.5"><Calendar className="size-3.5 shrink-0" />
-                  Ends {dateLabel(e.endDate, { day: "numeric", month: "short", year: "numeric" })}
-                </span>
-              )}
               {e.venue && <span className="inline-flex items-center gap-1.5"><MapPin className="size-3.5 shrink-0" />{e.venue}</span>}
               {e.organizer && <span className="inline-flex items-center gap-1.5"><Users className="size-3.5 shrink-0" />{e.organizer}</span>}
             </div>
@@ -213,7 +202,6 @@ function EventModal({ initial, colleges, isAdmin, onClose, onSave, saving, error
   const set = <K extends keyof EventForm>(k: K, v: EventForm[K]) => setForm((p) => ({ ...p, [k]: v }));
 
   const dialog = useRef<HTMLDialogElement>(null);
-  const invalidRange = Boolean(form.date && form.endDate && form.endDate < form.date);
   useEffect(() => {
     const node = dialog.current;
     node?.showModal();
@@ -225,7 +213,9 @@ function EventModal({ initial, colleges, isAdmin, onClose, onSave, saving, error
       className="m-auto max-h-[92dvh] w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-2xl bg-surface text-ink shadow-xl backdrop:bg-black/45 backdrop:backdrop-blur-sm">
       <form className="flex max-h-[92dvh] flex-col" onSubmit={(e) => {
         e.preventDefault();
-        if (!saving && !invalidRange && form.title.trim() && form.date) onSave(form);
+        if (!saving && form.title.trim() && form.date && (form.venue ?? "").trim() && (form.organizer ?? "").trim() && (form.capacity ?? 0) >= 1) {
+          onSave(form);
+        }
       }}>
         <div className="flex items-center gap-3 border-b border-line px-5 py-4">
           <CalendarDays className="size-5 text-brand" />
@@ -235,14 +225,14 @@ function EventModal({ initial, colleges, isAdmin, onClose, onSave, saving, error
         <div className="grid grid-cols-1 gap-4 overflow-y-auto p-5 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Field label="Event title *" htmlFor="event-title">
-              <input id="event-title" required className={inputClass} value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="Annual Tech Symposium" />
+              <input id="event-title" required maxLength={100} className={inputClass} value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="Annual Tech Symposium" />
             </Field>
           </div>
-          {isAdmin && colleges.length > 0 && (
+          {isAdmin && colleges.length > 0 && !initial.title && (
             <div className="sm:col-span-2">
-              <Field label="College / Scope" htmlFor="event-college">
+              <Field label="College" htmlFor="event-college">
                 <select id="event-college" className={inputClass} value={form.collegeId ?? ""} onChange={(e) => set("collegeId", e.target.value)}>
-                  <option value="">All Colleges (University-wide)</option>
+                  <option value="">Select college...</option>
                   {colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </Field>
@@ -258,34 +248,37 @@ function EventModal({ initial, colleges, isAdmin, onClose, onSave, saving, error
               {EVENT_STATUSES.map((s) => <option key={s}>{s}</option>)}
             </select>
           </Field>
-          <Field label="Start date *" htmlFor="event-start-date">
+          <Field label="Date *" htmlFor="event-start-date">
             <input id="event-start-date" required className={inputClass} type="date" value={form.date} onChange={(e) => set("date", e.target.value)} />
           </Field>
-          <Field label="End date" error={invalidRange ? "Choose the start date or a later date." : undefined} htmlFor="event-end-date">
-            <input id="event-end-date" min={form.date} aria-invalid={invalidRange} className={inputClass} type="date" value={form.endDate ?? ""} onChange={(e) => set("endDate", e.target.value)} />
+          <Field label="Start time *" htmlFor="event-time">
+            <input id="event-time" required className={inputClass} type="time" value={form.time ?? "09:00"} onChange={(e) => set("time", e.target.value)} />
           </Field>
-          <Field label="Time" htmlFor="event-time">
-            <input id="event-time" className={inputClass} type="time" value={form.time ?? ""} onChange={(e) => set("time", e.target.value)} />
+          <Field label="Venue *" htmlFor="event-venue">
+            <input id="event-venue" required maxLength={80} className={inputClass} value={form.venue ?? ""} onChange={(e) => set("venue", e.target.value)} placeholder="Auditorium, Hall A..." />
           </Field>
-          <Field label="Venue" htmlFor="event-venue">
-            <input id="event-venue" className={inputClass} value={form.venue ?? ""} onChange={(e) => set("venue", e.target.value)} placeholder="Auditorium, Hall A..." />
+          <Field label="Organizer *" htmlFor="event-organizer">
+            <input id="event-organizer" required maxLength={80} className={inputClass} value={form.organizer ?? ""} onChange={(e) => set("organizer", e.target.value)} placeholder="Department / Faculty" />
           </Field>
-          <Field label="Organizer" htmlFor="event-organizer">
-            <input id="event-organizer" className={inputClass} value={form.organizer ?? ""} onChange={(e) => set("organizer", e.target.value)} placeholder="Department / Faculty" />
+          <Field label="Capacity *" htmlFor="event-capacity">
+            <input id="event-capacity" required className={inputClass} type="number" min={1} max={20000} value={form.capacity ?? 100} onChange={(e) => set("capacity", Number(e.target.value))} />
           </Field>
-          <Field label="Capacity" htmlFor="event-capacity">
-            <input id="event-capacity" className={inputClass} type="number" min={0} value={form.capacity ?? 0} onChange={(e) => set("capacity", Number(e.target.value))} />
-          </Field>
+          <div className="flex items-end pb-2">
+            <label htmlFor="event-reg-open" className="inline-flex cursor-pointer items-center gap-2 text-sm text-ink">
+              <input id="event-reg-open" type="checkbox" className="size-4 accent-brand" checked={form.registrationOpen !== false} onChange={(e) => set("registrationOpen", e.target.checked)} />
+              Registrations open
+            </label>
+          </div>
           <div className="sm:col-span-2">
             <Field label="Description" htmlFor="event-description">
-              <textarea id="event-description" className={cn(inputClass, "resize-none")} rows={2} value={form.description ?? ""} onChange={(e) => set("description", e.target.value)} placeholder="Brief event description..." />
+              <textarea id="event-description" maxLength={1500} className={cn(inputClass, "resize-none")} rows={2} value={form.description ?? ""} onChange={(e) => set("description", e.target.value)} placeholder="Brief event description..." />
             </Field>
           </div>
         </div>
         {error && <p role="alert" className="px-5 py-2 text-sm text-rose">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">
           <Button variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button type="submit" disabled={saving || invalidRange || !form.title.trim() || !form.date}>
+          <Button type="submit" disabled={saving || !form.title.trim() || !form.date || !(form.venue ?? "").trim() || !(form.organizer ?? "").trim() || (form.capacity ?? 0) < 1}>
             {saving ? <Spinner className="h-4 w-4 mr-2" /> : null}
             {initial.title ? "Save changes" : "Create event"}
           </Button>
@@ -327,7 +320,7 @@ export function EventsModule({ role }: { role: Role }) {
     staleTime: 60_000,
   });
 
-  const events = data?.events ?? (isError ? DEMO : []);
+  const events = data?.events ?? [];
 
   const saveMutation = useMutation({
     mutationFn: (payload: EventForm & { id?: string }) =>
@@ -359,6 +352,7 @@ export function EventsModule({ role }: { role: Role }) {
 
   const [month, setMonth] = useState("");
   const canManage = can(role, "events:manage") && !isError;
+  const visibleStatuses: readonly EventStatus[] = canManage ? EVENT_STATUSES : ["Published", "Completed", "Cancelled"];
   const months = [...new Set(events.map((e) => e.date.slice(0, 7)))].sort();
   const needle = search.trim().toLowerCase();
   const matches = events.filter((e) =>
@@ -366,7 +360,7 @@ export function EventsModule({ role }: { role: Role }) {
     (!month || e.date.startsWith(month)) &&
     (!needle || [e.title, e.venue, e.organizer].some((text) => text?.toLowerCase().includes(needle))),
   );
-  const counts = { All: matches.length, Upcoming: 0, Ongoing: 0, Completed: 0, Cancelled: 0 };
+  const counts: Record<"All" | EventStatus, number> = { All: matches.length, Draft: 0, Published: 0, Completed: 0, Cancelled: 0 };
   for (const event of matches) counts[event.status]++;
   const filtered = matches.filter((e) => statusFilter === "All" || e.status === statusFilter)
     .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "").localeCompare(b.time ?? ""));
@@ -440,7 +434,7 @@ export function EventsModule({ role }: { role: Role }) {
       </div>
       {isError && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-soft px-4 py-3 text-sm text-amber">
-          {data ? "Could not refresh events. Showing the last available data." : "Unable to load events. Showing read-only examples."}
+          {data ? "Could not refresh events. Showing the last available data." : "Unable to load events from the database."}
           <Button variant="secondary" size="sm" onClick={() => void refetch()}>Retry</Button>
         </div>
       )}
@@ -465,11 +459,11 @@ export function EventsModule({ role }: { role: Role }) {
         <div className="flex flex-wrap items-center gap-2">
           <select aria-label="Event status" className={cn(inputClass, "min-w-0 flex-1 cursor-pointer @3xl:hidden")}
             value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as EventStatus | "All")}>
-            {(["All", ...EVENT_STATUSES] as const).map((status) => (
+            {(["All", ...visibleStatuses] as const).map((status) => (
               <option key={status} value={status}>{status === "All" ? "All events" : status} ({counts[status]})</option>
             ))}
           </select>
-          {(["All", ...EVENT_STATUSES] as const).map((status) => (
+          {(["All", ...visibleStatuses] as const).map((status) => (
             <button key={status} type="button" aria-pressed={statusFilter === status} onClick={() => setStatusFilter(status)}
               className={cn("hidden items-center gap-2 rounded-full px-3 py-2 text-sm font-medium transition-colors @3xl:inline-flex",
                 statusFilter === status ? "bg-brand text-white dark:text-slate-950" : "bg-surface-2/70 text-ink-2 hover:bg-brand-soft")}>
