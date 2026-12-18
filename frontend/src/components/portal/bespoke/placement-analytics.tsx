@@ -9,6 +9,7 @@ import {
   InstitutionalPlacementTargets,
 } from "@/lib/api/placement-analytics-schemas";
 import type { Role } from "@/lib/auth/roles";
+import { findModule } from "@/config/modules";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import {
   Badge,
@@ -17,9 +18,11 @@ import {
   CardBody,
   CardHeader,
   EmptyState,
+  Field,
   Progress,
   inputClass,
 } from "@/components/ui/primitives";
+import { dialogBodyClass, dialogFooterClass, FormDialog, FormError } from "./portal-kit";
 import { Fi } from "@/components/ui/icon";
 import { toCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
@@ -32,6 +35,12 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
   const isPlacement = role === "placement";
   const isInstitution = role === "institution";
   const isAdmin = role === "admin";
+  // Links into other screens only when this role can open them (department skills is for HODs and principals).
+  const hrefIfOpen = (slug: string) => (findModule(slug)?.roles.includes(role) ? `/${role}/${slug}` : null);
+  const skillsDesk = hrefIfOpen("department-skills");
+  const warningHref = hrefIfOpen("early-warning");
+  const drivesHref = hrefIfOpen("drives");
+  const boardHref = hrefIfOpen("placement-board");
 
   // HOD defaults to their own department (Computer Science & Engineering) with easy toggle to All
   const [selectedDept, setSelectedDept] = useState<string>(isHod ? "Computer Science & Engineering" : "all");
@@ -85,6 +94,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
       setMockInterviewTarget(data.institutionalTargets.mockInterviewCompletionTarget);
       setTargetCompaniesCount(data.institutionalTargets.targetCompaniesCount);
     }
+    updateTargetsMutation.reset();
     setShowTargetModal(true);
   };
 
@@ -395,9 +405,11 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                   Curriculum Studio (Electives)
                 </Link>
                 <span>·</span>
-                <Link href={`/${role}/early-warning`} className="hover:text-brand underline decoration-dotted">
+                {warningHref ? (
+<Link href={warningHref} className="hover:text-brand underline decoration-dotted">
                   Early Warning Alerts
                 </Link>
+) : null}
               </>
             )}
             {(role === "institution" || role === "admin") && (
@@ -701,9 +713,11 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                 title="Campus Recruitment Funnel"
                 subtitle="Student progression from registration through final offer"
                 action={
-                  <Link href="/placement/drives" className="text-xs text-brand hover:underline font-semibold">
+                  drivesHref ? (
+<Link href={drivesHref} className="text-xs text-brand hover:underline font-semibold">
                     Manage Drives ↗
                   </Link>
+) : null
                 }
               />
               <CardBody className="space-y-3">
@@ -781,12 +795,14 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className={cn(inputClass, "h-9 py-1.5 px-3 text-xs w-full sm:w-64")}
                 />
-                <Link
-                  href={`/${role === "placement" ? "institution" : role}/department-skills`}
+                {skillsDesk ? (
+<Link
+                  href={skillsDesk}
                   className="hidden sm:inline-flex items-center gap-1 text-xs text-brand hover:underline font-medium"
                 >
                   Bridge Courses ↗
                 </Link>
+) : null}
               </div>
             }
           />
@@ -873,9 +889,11 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                   <option value="Mass">Mass</option>
                 </select>
 
-                <Link href="/placement/drives" className="text-xs font-semibold text-brand hover:underline ml-2">
+                {drivesHref ? (
+<Link href={drivesHref} className="text-xs font-semibold text-brand hover:underline ml-2">
                   Placement Drives Hub ↗
                 </Link>
+) : null}
               </div>
             }
           />
@@ -922,9 +940,11 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                           </Badge>
                         </td>
                         <td className="py-3.5 px-4 text-right">
-                          <Link href="/placement/placement-board" className="text-xs text-brand hover:underline font-medium">
+                          {boardHref ? (
+<Link href={boardHref} className="text-xs text-brand hover:underline font-medium">
                             Shortlist Students ↗
                           </Link>
+) : null}
                         </td>
                       </tr>
                     );
@@ -943,12 +963,14 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
             <span className="text-xs text-ink-3">
               Identified critical gaps across departments. Click &quot;Launch Bridge Course&quot; to push interventions directly into Department Skills.
             </span>
-            <Link
-              href={`/${role === "placement" ? "institution" : role}/department-skills`}
+            {skillsDesk ? (
+<Link
+              href={skillsDesk}
               className="text-xs font-semibold text-brand hover:underline flex items-center gap-1"
             >
               Open Department Skills Desk ↗
             </Link>
+) : null}
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -976,18 +998,22 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                     {gap.recommendation}
                   </div>
                   <div className="pt-2 border-t border-surface-2 flex items-center justify-between">
-                    <Link
-                      href={`/${role === "placement" ? "institution" : role}/department-skills`}
+                    {skillsDesk ? (
+<Link
+                      href={skillsDesk}
                       className="text-brand font-semibold hover:underline flex items-center gap-1 text-[11px]"
                     >
                       <Fi name="target" className="size-3" /> Launch Bridge Course ↗
                     </Link>
-                    <Link
-                      href={`/${role}/early-warning`}
+) : null}
+                    {warningHref ? (
+<Link
+                      href={warningHref}
                       className="text-ink-3 hover:text-ink text-[11px]"
                     >
                       Check Early Warning ↗
                     </Link>
+) : null}
                   </div>
                 </div>
               </Card>
@@ -1023,12 +1049,14 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                   className={cn(inputClass, "h-9 py-1.5 px-3 text-xs w-full sm:w-56")}
                 />
 
-                <Link
-                  href="/placement/placement-board"
+                {boardHref ? (
+<Link
+                  href={boardHref}
                   className="hidden sm:inline-flex items-center gap-1 text-xs text-brand hover:underline font-semibold"
                 >
                   Placement Board ↗
                 </Link>
+) : null}
               </div>
             }
           />
@@ -1079,12 +1107,14 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                         </Badge>
                       </td>
                       <td className="py-3.5 px-4 text-right">
-                        <Link
-                          href="/placement/placement-board"
+                        {boardHref ? (
+<Link
+                          href={boardHref}
                           className="text-xs font-semibold text-brand hover:underline"
                         >
                           Readiness Board ↗
                         </Link>
+) : null}
                       </td>
                     </tr>
                   ))}
@@ -1096,85 +1126,58 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
       )}
 
       {/* Target Setting Modal */}
-      {showTargetModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 animate-in fade-in">
-          <div className="w-full max-w-md rounded-xl bg-surface border border-surface-2 p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-surface-2 pb-3">
-              <h3 className="text-lg font-bold text-ink">Set Institutional Placement Targets</h3>
-              <button onClick={() => setShowTargetModal(false)} className="text-ink-3 hover:text-ink">
-                <Fi name="x" className="size-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-4">
-              <div>
-                <label className="text-xs font-semibold text-ink block mb-1">Target Placement Percentage (%)</label>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="range"
-                    min="60"
-                    max="100"
-                    value={targetPlacementPct}
-                    onChange={(e) => setTargetPlacementPct(Number(e.target.value))}
-                    className="flex-1"
-                  />
-                  <span className="w-12 text-right font-bold text-sm text-ink">{targetPlacementPct}%</span>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-ink block mb-1">Target Average Package (₹ LPA)</label>
+      <FormDialog
+        open={showTargetModal}
+        onClose={() => setShowTargetModal(false)}
+        title="Set institutional placement targets"
+        description="The goals the analytics compare this year's results against."
+        icon="bullseye"
+        size="sm"
+      >
+        <form
+          className="flex min-h-0 flex-1 flex-col"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSaveTargets();
+          }}
+        >
+          <div className={dialogBodyClass}>
+            <FormError error={updateTargetsMutation.error} fallback="The targets could not be saved. Try again." />
+            <Field label="Target placement percentage" htmlFor="pt-pct">
+              <div className="flex items-center gap-3">
                 <input
-                  type="number"
-                  step="0.5"
-                  min="3"
-                  max="30"
-                  value={minAverageLpaTarget}
-                  onChange={(e) => setMinAverageLpaTarget(Number(e.target.value))}
-                  className={cn(inputClass, "w-full")}
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-ink block mb-1">Mock Interview Completion Target (%)</label>
-                <input
-                  type="number"
-                  min="50"
+                  id="pt-pct"
+                  type="range"
+                  min="60"
                   max="100"
-                  value={mockInterviewTarget}
-                  onChange={(e) => setMockInterviewTarget(Number(e.target.value))}
-                  className={cn(inputClass, "w-full")}
+                  value={targetPlacementPct}
+                  onChange={(e) => setTargetPlacementPct(Number(e.target.value))}
+                  className="flex-1 accent-brand"
                 />
+                <span className="w-12 rounded-md bg-brand-soft py-1 text-center text-sm font-semibold tabular-nums text-brand">{targetPlacementPct}%</span>
               </div>
-
-              <div>
-                <label className="text-xs font-semibold text-ink block mb-1">Target Recruiting Partners Count</label>
-                <input
-                  type="number"
-                  min="10"
-                  max="200"
-                  value={targetCompaniesCount}
-                  onChange={(e) => setTargetCompaniesCount(Number(e.target.value))}
-                  className={cn(inputClass, "w-full")}
-                />
-              </div>
-            </div>
-
-            <div className="mt-6 flex items-center justify-end gap-3 border-t border-surface-2 pt-3">
-              <Button variant="secondary" onClick={() => setShowTargetModal(false)}>
-                Cancel
-              </Button>
-              <Button
-                onClick={handleSaveTargets}
-                disabled={updateTargetsMutation.isPending}
-                className="bg-brand text-white hover:bg-brand-hover"
-              >
-                {updateTargetsMutation.isPending ? "Saving..." : "Save Targets"}
-              </Button>
-            </div>
+            </Field>
+            <Field label="Target average package (₹ LPA)" htmlFor="pt-lpa">
+              <input id="pt-lpa" type="number" step="0.5" min="3" max="30" value={minAverageLpaTarget} onChange={(e) => setMinAverageLpaTarget(Number(e.target.value))} className={inputClass} />
+            </Field>
+            <Field label="Mock interview completion target (%)" htmlFor="pt-mock">
+              <input id="pt-mock" type="number" min="50" max="100" value={mockInterviewTarget} onChange={(e) => setMockInterviewTarget(Number(e.target.value))} className={inputClass} />
+            </Field>
+            <Field label="Target recruiting partners" htmlFor="pt-partners">
+              <input id="pt-partners" type="number" min="10" max="200" value={targetCompaniesCount} onChange={(e) => setTargetCompaniesCount(Number(e.target.value))} className={inputClass} />
+            </Field>
           </div>
-        </div>
-      )}
+          <div className={dialogFooterClass}>
+            <Button type="button" variant="secondary" onClick={() => setShowTargetModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={updateTargetsMutation.isPending}>
+              <Fi name={updateTargetsMutation.isPending ? "spinner" : "check"} className={updateTargetsMutation.isPending ? "animate-spin" : undefined} />{" "}
+              {updateTargetsMutation.isPending ? "Saving…" : "Save targets"}
+            </Button>
+          </div>
+        </form>
+      </FormDialog>
     </div>
   );
 }

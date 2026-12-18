@@ -38,6 +38,7 @@ import {
   selectFilterClass,
 } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
+import { DialogShell } from "./portal-kit";
 
 /* ── Types ─────────────────────────────────────────── */
 
@@ -1090,8 +1091,7 @@ export function StudentsModule({ role }: { role: Role }) {
 
       {/* ── MODAL 1: ADD / IMPORT STUDENTS (POST) ── */}
       {isImportModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-xl rounded-2xl border border-line bg-surface p-6 shadow-xl space-y-5">
+        <DialogShell onClose={() => setIsImportModalOpen(false)} label={importTab === "form" ? "Add student" : "Import students"} width="max-w-xl" className="space-y-5">
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-line pb-3">
               <div>
@@ -1432,14 +1432,12 @@ export function StudentsModule({ role }: { role: Role }) {
                 </div>
               </div>
             )}
-          </div>
-        </div>
+        </DialogShell>
       )}
 
       {/* ── MODAL 2: EDIT STUDENT (PUT) ── */}
       {editingStudent && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-xl space-y-4">
+        <DialogShell onClose={() => setEditingStudent(null)} label="Edit student record" width="max-w-lg" className="space-y-4">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <div>
                 <h2 className="text-lg font-bold text-ink">Edit Student Record</h2>
@@ -1589,14 +1587,12 @@ export function StudentsModule({ role }: { role: Role }) {
                 </Button>
               </div>
             </form>
-          </div>
-        </div>
+        </DialogShell>
       )}
 
       {/* ── MODAL 3: DELETE CONFIRMATION (DELETE) ── */}
       {deletingStudent && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-xl space-y-4">
+        <DialogShell onClose={() => setDeletingStudent(null)} label="Delete student" width="max-w-md" className="space-y-4">
             <div className="flex items-center gap-3">
               <span className="flex size-10 items-center justify-center rounded-xl bg-rose/10 text-rose shrink-0">
                 <Trash2 className="size-5" />
@@ -1626,8 +1622,7 @@ export function StudentsModule({ role }: { role: Role }) {
                 Delete Student
               </Button>
             </div>
-          </div>
-        </div>
+        </DialogShell>
       )}
     </div>
   );
