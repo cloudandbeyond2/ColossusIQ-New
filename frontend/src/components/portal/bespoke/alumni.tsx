@@ -49,6 +49,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { Role } from "@/lib/auth/roles";
 import { Modal } from "./assignments-shared";
+import { ConfirmDialog, errorText, Toast, useToast } from "./portal-kit";
 
 const ALUMNI_KEY = ["alumni-network"] as const;
 const Ok = z.object({ ok: z.boolean() });
@@ -73,6 +74,9 @@ export function AlumniModule({ role }: { role: Role }) {
   const [selectedTopic, setSelectedTopic] = useState<string>("All");
   const [onlyAvailable, setOnlyAvailable] = useState(false);
 
+  const { toast, show, dismiss } = useToast();
+  const [cancelId, setCancelId] = useState<string | null>(null);
+
   // Modals state
   const [requestModalMentor, setRequestModalMentor] = useState<AlumniMemberItem | null>(null);
   const [showAddMentorModal, setShowAddMentorModal] = useState(false);
@@ -91,6 +95,7 @@ export function AlumniModule({ role }: { role: Role }) {
       void qc.invalidateQueries({ queryKey: ALUMNI_KEY });
       setRequestModalMentor(null);
       setRequestMessage("");
+      show("Mentorship request sent.");
     },
   });
 
@@ -99,6 +104,12 @@ export function AlumniModule({ role }: { role: Role }) {
       apiFetch(`/api/v1/alumni/requests/${requestId}`, Ok, { method: "DELETE" }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ALUMNI_KEY });
+      setCancelId(null);
+      show("Mentorship request cancelled.");
+    },
+    onError: (err) => {
+      setCancelId(null);
+      show(errorText(err, "The request could not be cancelled."), "error");
     },
   });
 
@@ -108,6 +119,7 @@ export function AlumniModule({ role }: { role: Role }) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ALUMNI_KEY });
       setShowAddMentorModal(false);
+      show("Alumni mentor added to the directory.");
     },
   });
 
@@ -157,6 +169,8 @@ export function AlumniModule({ role }: { role: Role }) {
 
   return (
     <div className="space-y-6">
+      <Toast toast={toast} onDismiss={dismiss} />
+
       {/* ── Summary Metrics ── */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Card className="p-4">
@@ -250,7 +264,7 @@ export function AlumniModule({ role }: { role: Role }) {
       {activeTab === "requests" ? (
         <RequestsView
           requests={requests}
-          onCancel={(id) => cancelRequestMutation.mutate(id)}
+          onCancel={(id) => setCancelId(id)}
           cancelling={cancelRequestMutation.isPending}
           onRequestNew={() => {
             setActiveTab("directory");
@@ -522,7 +536,7 @@ export function AlumniModule({ role }: { role: Role }) {
             </div>
 
             <div className="rounded-lg border border-line bg-surface p-2.5 text-[11px] text-ink-3">
-              ✓ Once submitted, your request is forwarded to the mentor and saved in your institution's alumni mentorship pipeline.
+              ✓ Once submitted, your request is forwarded to the mentor and saved in your institution’s alumni mentorship pipeline.
             </div>
 
             <div className="flex items-center justify-end gap-2 border-t border-line pt-3">
@@ -535,7 +549,7 @@ export function AlumniModule({ role }: { role: Role }) {
                   requestMutation.mutate({
                     alumniId: requestModalMentor.id,
                     topic: requestTopic,
-                    preferredMode: requestMode as any,
+                    preferredMode: requestMode as RequestMentorshipBody["preferredMode"],
                     message: requestMessage,
                   })
                 }
@@ -622,6 +636,17 @@ export function AlumniModule({ role }: { role: Role }) {
           isSubmitting={addMentorMutation.isPending}
         />
       )}
+
+      <ConfirmDialog
+        open={cancelId !== null}
+        onClose={() => setCancelId(null)}
+        onConfirm={() => cancelId && cancelRequestMutation.mutate(cancelId)}
+        busy={cancelRequestMutation.isPending}
+        title="Cancel this mentorship request?"
+        body={`Your request to ${requests.find((r) => r.id === cancelId)?.alumniName ?? "this alumnus"} will be withdrawn. You can send a new one later.`}
+        confirmLabel="Cancel request"
+        cancelLabel="Keep request"
+      />
     </div>
   );
 }
@@ -693,7 +718,7 @@ function RequestsView({
 
                 {r.message && (
                   <p className="mt-2 text-xs italic text-ink-2 bg-surface-2/40 p-2 rounded-lg border border-line/60">
-                    "{r.message}"
+                    “{r.message}”
                   </p>
                 )}
 

@@ -8,9 +8,7 @@ import {
   Filter,
   Plus,
   Search,
-  Sparkles,
   Users,
-  X,
   Code,
   Trophy,
   ExternalLink,
@@ -36,10 +34,13 @@ import {
   Button,
   Card,
   EmptyState,
+  Field,
   inputClass,
   Spinner,
 } from "@/components/ui/primitives";
+import { downloadCsv } from "@/lib/csv";
 import { cn, formatNumber } from "@/lib/utils";
+import { ConfirmDialog, dialogBodyClass, dialogFooterClass, FormDialog, Toast, useToast } from "./portal-kit";
 
 const DOMAINS = [
   "AI & Machine Learning",
@@ -71,7 +72,7 @@ export function HackathonsModule({ role }: { role?: Role }) {
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [selectedHackathon, setSelectedHackathon] = useState<HackathonItem | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const { toast, show, dismiss } = useToast();
   const [rowsPerPage, setRowsPerPage] = useState<number>(10);
   const [page, setPage] = useState<number>(1);
   const [deletingTeamId, setDeletingTeamId] = useState<string | null>(null);
@@ -86,11 +87,11 @@ export function HackathonsModule({ role }: { role?: Role }) {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["hackathons"] });
-      setToast("Registered team removed successfully.");
+      show("The registered team was removed.");
       setDeletingTeamId(null);
     },
     onError: (err) => {
-      setToast(err instanceof Error ? err.message : "Failed to remove registered team");
+      show(err instanceof Error ? err.message : "The registered team could not be removed.", "error");
       setDeletingTeamId(null);
     },
   });
@@ -100,9 +101,10 @@ export function HackathonsModule({ role }: { role?: Role }) {
     queryFn: () => apiFetch("/api/v1/hackathons", HackathonsOverview),
   });
 
+  const allHackathons = query.data?.hackathons;
   const filteredHackathons = useMemo(() => {
-    if (!query.data?.hackathons) return [];
-    return query.data.hackathons.filter((h) => {
+    if (!allHackathons) return [];
+    return allHackathons.filter((h) => {
       const matchesStatus = statusFilter === "All" || h.status === statusFilter;
       const q = search.toLowerCase().trim();
       const matchesSearch =
@@ -113,27 +115,14 @@ export function HackathonsModule({ role }: { role?: Role }) {
         h.domain.toLowerCase().includes(q);
       return matchesStatus && matchesSearch;
     });
-  }, [query.data?.hackathons, statusFilter, search]);
+  }, [allHackathons, statusFilter, search]);
 
   const handleExportCsv = () => {
     if (!filteredHackathons.length) return;
-    const headers = ["Hackathon", "Organizing Body", "Date", "Registered Teams", "Status", "Prize Pool"];
-    const rows = filteredHackathons.map((h) => [
-      `"${h.name.replace(/"/g, '""')}"`,
-      `"${h.host.replace(/"/g, '""')}"`,
-      `"${h.date.replace(/"/g, '""')}"`,
-      h.teamsCount,
-      `"${h.status}"`,
-      `"${h.prizePool}"`,
+    downloadCsv(`hackathons-${new Date().toISOString().slice(0, 10)}.csv`, [
+      ["Hackathon", "Organizing Body", "Date", "Registered Teams", "Status", "Prize Pool"],
+      ...filteredHackathons.map((h) => [h.name, h.host, h.date, h.teamsCount, h.status, h.prizePool]),
     ]);
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `hackathons-${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
   };
 
   const openRegisterModal = (hackathon?: HackathonItem) => {
@@ -150,18 +139,7 @@ export function HackathonsModule({ role }: { role?: Role }) {
 
   return (
     <div className="space-y-6">
-      {/* Toast Alert */}
-      {toast ? (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-teal/20 bg-teal-soft px-4 py-3 text-sm text-teal shadow-xs" role="status">
-          <span className="flex items-center gap-2">
-            <CheckCircle2 className="size-4 shrink-0" />
-            {toast}
-          </span>
-          <button onClick={() => setToast(null)} className="rounded p-1 hover:bg-teal/10" aria-label="Dismiss">
-            <X className="size-4" />
-          </button>
-        </div>
-      ) : null}
+      <Toast toast={toast} onDismiss={dismiss} />
 
       {/* KPI Metric Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -197,7 +175,7 @@ export function HackathonsModule({ role }: { role?: Role }) {
             </div>
           </div>
           <p className="mt-2 text-2xl font-bold tracking-tight text-ink">{formatNumber(kpis.myTeams)}</p>
-          <p className="mt-1 text-xs text-ink-3">Stored in PostgreSQL database</p>
+          <p className="mt-1 text-xs text-ink-3">{isStaff ? "Entries from your college" : "Teams you have entered"}</p>
         </Card>
 
         <Card className="p-5">
@@ -400,7 +378,7 @@ export function HackathonsModule({ role }: { role?: Role }) {
             </div>
           </>
         ) : (
-          /* My Registered Teams View (PostgreSQL Data) */
+          /* Registered teams */
           <div className="p-5">
             {myTeams.length === 0 ? (
               <div className="py-12 text-center">
@@ -454,37 +432,15 @@ export function HackathonsModule({ role }: { role?: Role }) {
                       <span className="text-[11px] text-ink-3">
                         Registered {new Date(team.createdAt).toLocaleDateString()}
                       </span>
-                      {deletingTeamId === team.id ? (
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs text-rose-600 font-medium">Delete team?</span>
-                          <button
-                            type="button"
-                            onClick={() => deleteTeamMutation.mutate(team.id)}
-                            disabled={deleteTeamMutation.isPending}
-                            className="rounded bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50 transition-colors shadow-2xs"
-                          >
-                            {deleteTeamMutation.isPending ? "Deleting..." : "Confirm"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeletingTeamId(null)}
-                            disabled={deleteTeamMutation.isPending}
-                            className="rounded border border-line bg-surface-2 px-2 py-1 text-xs font-medium text-ink hover:bg-surface-3 transition-colors"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setDeletingTeamId(team.id)}
-                          className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
-                          title="Delete registered team"
-                        >
-                          <Trash2 className="size-3.5" />
-                          <span>Delete Team</span>
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => setDeletingTeamId(team.id)}
+                        className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-rose transition-colors hover:bg-rose-soft"
+                        title="Delete registered team"
+                      >
+                        <Trash2 className="size-3.5" />
+                        <span>Delete team</span>
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -494,19 +450,43 @@ export function HackathonsModule({ role }: { role?: Role }) {
         )}
       </Card>
 
-      {/* Register Team Modal */}
-      {isRegisterOpen ? (
-        <RegisterHackathonTeamModal
-          hackathons={query.data.hackathons}
-          defaultHackathon={selectedHackathon}
-          onClose={() => setIsRegisterOpen(false)}
-          onSuccess={(team) => {
-            setIsRegisterOpen(false);
-            qc.invalidateQueries({ queryKey: ["hackathons"] });
-            setToast(`"${team.teamName}" successfully registered for ${team.hackathonName}!`);
-          }}
-        />
-      ) : null}
+      {/* Register team */}
+      <FormDialog
+        open={isRegisterOpen}
+        onClose={() => setIsRegisterOpen(false)}
+        title="Register a hackathon team"
+        description="The team is entered for the hackathon you choose below."
+        icon="trophy"
+        size="lg"
+      >
+        {isRegisterOpen ? (
+          <RegisterHackathonTeamModal
+            hackathons={query.data.hackathons}
+            defaultHackathon={selectedHackathon}
+            onClose={() => setIsRegisterOpen(false)}
+            onSuccess={(team) => {
+              setIsRegisterOpen(false);
+              qc.invalidateQueries({ queryKey: ["hackathons"] });
+              show(`“${team.teamName}” is registered for ${team.hackathonName}.`);
+            }}
+          />
+        ) : null}
+      </FormDialog>
+
+      <ConfirmDialog
+        open={deletingTeamId !== null}
+        onClose={() => setDeletingTeamId(null)}
+        onConfirm={() => deletingTeamId && deleteTeamMutation.mutate(deletingTeamId)}
+        busy={deleteTeamMutation.isPending}
+        title="Delete this team?"
+        body={
+          <>
+            <strong className="font-semibold text-ink">{myTeams.find((t) => t.id === deletingTeamId)?.teamName ?? "This team"}</strong> will be removed from{" "}
+            {myTeams.find((t) => t.id === deletingTeamId)?.hackathonName ?? "the hackathon"}. This can’t be undone.
+          </>
+        }
+        confirmLabel="Delete team"
+      />
     </div>
   );
 }
@@ -577,195 +557,86 @@ function RegisterHackathonTeamModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-xs" onClick={onClose} />
-      <div className="relative w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-line bg-surface p-6 shadow-xl">
-        <div className="flex items-start justify-between gap-3 border-b border-line pb-4">
-          <div>
-            <h2 className="text-xl font-bold text-ink flex items-center gap-2">
-              <Sparkles className="size-5 text-brand" /> Register Hackathon Team
-            </h2>
-            <p className="mt-1 text-xs text-ink-3">
-              Official campus team entry recorded directly into PostgreSQL database.
-            </p>
-          </div>
-          <button onClick={onClose} className="rounded-lg p-1 text-ink-3 hover:bg-surface-2" aria-label="Close">
-            <X className="size-5" />
-          </button>
-        </div>
-
+    <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+      <div className={dialogBodyClass}>
         {error ? (
-          <p className="mt-4 rounded-xl border border-rose/20 bg-rose-soft px-3 py-2 text-xs text-rose" role="alert">
+          <p className="rounded-xl border border-rose/20 bg-rose-soft px-3.5 py-2.5 text-sm text-rose" role="alert">
             {error}
           </p>
         ) : null}
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-ink-3">
-              Target Hackathon *
-            </label>
-            <select
-              value={selectedHackathonId}
-              onChange={(e) => setSelectedHackathonId(e.target.value)}
-              className={cn(inputClass, "mt-1.5")}
-              required
-            >
-              {hackathons.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.name} ({h.status} — {h.date})
+        <Field label="Hackathon" htmlFor="hk-event">
+          <select id="hk-event" value={selectedHackathonId} onChange={(e) => setSelectedHackathonId(e.target.value)} className={inputClass} required>
+            {hackathons.map((h) => (
+              <option key={h.id} value={h.id}>
+                {h.name} ({h.status} — {h.date})
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <Field label="Team name" htmlFor="hk-team">
+            <input id="hk-team" type="text" required placeholder="e.g. Neural Knights" value={teamName} onChange={(e) => setTeamName(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="Team size" htmlFor="hk-size" hint="Number of members, 1 to 10.">
+            <input id="hk-size" type="number" min="1" max="10" value={membersCount} onChange={(e) => setMembersCount(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="Team lead" htmlFor="hk-lead">
+            <input id="hk-lead" type="text" required placeholder="e.g. Bala Kumar" value={teamLeadName} onChange={(e) => setTeamLeadName(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="Roll no. or student ID" htmlFor="hk-roll">
+            <input id="hk-roll" type="text" placeholder="e.g. 23CS104" value={rollNo} onChange={(e) => setRollNo(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="Lead email" htmlFor="hk-email">
+            <input id="hk-email" type="email" placeholder="lead@college.edu" value={teamLeadEmail} onChange={(e) => setTeamLeadEmail(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="Track" htmlFor="hk-track">
+            <select id="hk-track" value={domain} onChange={(e) => setDomain(e.target.value)} className={inputClass}>
+              {DOMAINS.map((d) => (
+                <option key={d} value={d}>
+                  {d}
                 </option>
               ))}
             </select>
-          </div>
+          </Field>
+        </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-ink-3">
-                Team Name *
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. Neural Knights"
-                value={teamName}
-                onChange={(e) => setTeamName(e.target.value)}
-                className={cn(inputClass, "mt-1.5")}
-              />
-            </div>
+        <Field label="Team members" htmlFor="hk-members" hint="Separate names with commas.">
+          <input id="hk-members" type="text" placeholder="e.g. Anand K., Priya S., Rahul M." value={memberNames} onChange={(e) => setMemberNames(e.target.value)} className={inputClass} />
+        </Field>
 
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-ink-3">
-                Team Size (Members) *
-              </label>
-              <input
-                type="number"
-                min="1"
-                max="10"
-                value={membersCount}
-                onChange={(e) => setMembersCount(e.target.value)}
-                className={cn(inputClass, "mt-1.5")}
-              />
-            </div>
-          </div>
+        <Field label="Problem statement or project idea" htmlFor="hk-problem">
+          <textarea
+            id="hk-problem"
+            rows={3}
+            required
+            placeholder="Describe the problem you are solving or your project idea…"
+            value={problemStatement}
+            onChange={(e) => setProblemStatement(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-ink-3">
-                Team Lead Name *
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. Bala Kumar"
-                value={teamLeadName}
-                onChange={(e) => setTeamLeadName(e.target.value)}
-                className={cn(inputClass, "mt-1.5")}
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-ink-3">
-                Roll No / Student ID
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. 23CS104"
-                value={rollNo}
-                onChange={(e) => setRollNo(e.target.value)}
-                className={cn(inputClass, "mt-1.5")}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-ink-3">
-                Lead Email
-              </label>
-              <input
-                type="email"
-                placeholder="lead@college.edu"
-                value={teamLeadEmail}
-                onChange={(e) => setTeamLeadEmail(e.target.value)}
-                className={cn(inputClass, "mt-1.5")}
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-ink-3">
-                Innovation Domain / Track *
-              </label>
-              <select
-                value={domain}
-                onChange={(e) => setDomain(e.target.value)}
-                className={cn(inputClass, "mt-1.5")}
-              >
-                {DOMAINS.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-ink-3">
-              Team Member Names
-            </label>
-            <input
-              type="text"
-              placeholder="e.g. Anand K., Priya S., Rahul M."
-              value={memberNames}
-              onChange={(e) => setMemberNames(e.target.value)}
-              className={cn(inputClass, "mt-1.5")}
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-ink-3">
-              Problem Statement / Project Concept *
-            </label>
-            <textarea
-              rows={2}
-              required
-              placeholder="Describe the problem statement you are solving or your project idea..."
-              value={problemStatement}
-              onChange={(e) => setProblemStatement(e.target.value)}
-              className={cn(inputClass, "mt-1.5 resize-none")}
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-ink-3">
-              GitHub Repo / Prototype Link
-            </label>
-            <input
-              type="url"
-              placeholder="https://github.com/team/project"
-              value={repoUrl}
-              onChange={(e) => setRepoUrl(e.target.value)}
-              className={cn(inputClass, "mt-1.5")}
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-line">
-            <Button variant="secondary" onClick={onClose} type="button">
-              Cancel
-            </Button>
-            <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? (
-                <>
-                  <Spinner className="mr-2 size-4" /> Registering…
-                </>
-              ) : (
-                "Register Team"
-              )}
-            </Button>
-          </div>
-        </form>
+        <Field label="Repository or prototype link" htmlFor="hk-repo">
+          <input id="hk-repo" type="url" placeholder="https://github.com/team/project" value={repoUrl} onChange={(e) => setRepoUrl(e.target.value)} className={inputClass} />
+        </Field>
       </div>
-    </div>
+
+      <div className={dialogFooterClass}>
+        <Button variant="secondary" onClick={onClose} type="button">
+          Cancel
+        </Button>
+        <Button type="submit" disabled={mutation.isPending}>
+          {mutation.isPending ? (
+            <>
+              <Spinner className="size-4" /> Registering…
+            </>
+          ) : (
+            "Register team"
+          )}
+        </Button>
+      </div>
+    </form>
   );
 }
