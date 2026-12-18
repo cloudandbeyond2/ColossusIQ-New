@@ -6,13 +6,10 @@ import {
   Users,
   Search,
   Plus,
-  Sparkles,
   CheckCircle2,
   AlertCircle,
   Briefcase,
-  GraduationCap,
   Layers,
-  ArrowRight,
   Filter,
   X,
   UserPlus,
@@ -22,12 +19,10 @@ import { z } from "zod";
 import { apiFetch } from "@/lib/api/client";
 import {
   TeamCandidate,
-  TeamFinderOverview,
   TeamFinderOverviewSchema,
-  TeamRequestItem,
 } from "@/lib/api/team-finder-schemas";
 import { TemplateSkeleton } from "@/components/modules/shared";
-import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Progress, toneForScore } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardBody, EmptyState } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
 const DEPARTMENTS = [
@@ -118,22 +113,25 @@ export function TeamFinderModule() {
     },
   });
 
+  const candidates = data?.candidates;
+  const requests = data?.requests;
+
   // Available other departments for filter
   const otherDepartments = useMemo(() => {
-    if (!data?.candidates) return [];
+    if (!candidates) return [];
     const depts = new Set<string>();
-    data.candidates.forEach((c) => {
+    candidates.forEach((c) => {
       if (c.dept.toLowerCase() !== myDept.toLowerCase()) {
         depts.add(c.dept);
       }
     });
     return ["All Other Departments", ...Array.from(depts)];
-  }, [data?.candidates, myDept]);
+  }, [candidates, myDept]);
 
-  // Classmates (Same Department as Anand)
+  // Classmates (Same Department)
   const classmates = useMemo(() => {
-    if (!data?.candidates) return [];
-    return data.candidates.filter((c) => {
+    if (!candidates) return [];
+    return candidates.filter((c) => {
       const matchDept = c.dept.toLowerCase() === myDept.toLowerCase();
       const q = search.toLowerCase();
       const matchSearch =
@@ -143,12 +141,12 @@ export function TeamFinderModule() {
         c.skills.some((s) => s.toLowerCase().includes(q));
       return matchDept && matchSearch;
     });
-  }, [data?.candidates, myDept, search]);
+  }, [candidates, myDept, search]);
 
   // Inter-department candidates (Cross-branch)
   const interDeptCandidates = useMemo(() => {
-    if (!data?.candidates) return [];
-    return data.candidates.filter((c) => {
+    if (!candidates) return [];
+    return candidates.filter((c) => {
       const notMyDept = c.dept.toLowerCase() !== myDept.toLowerCase();
       const matchDept =
         interDeptFilter === "All Other Departments" || c.dept === interDeptFilter;
@@ -161,11 +159,11 @@ export function TeamFinderModule() {
         c.skills.some((s) => s.toLowerCase().includes(q));
       return notMyDept && matchDept && matchSearch;
     });
-  }, [data?.candidates, myDept, interDeptFilter, search]);
+  }, [candidates, myDept, interDeptFilter, search]);
 
   const filteredRequests = useMemo(() => {
-    if (!data?.requests) return [];
-    return data.requests.filter((r) => {
+    if (!requests) return [];
+    return requests.filter((r) => {
       const q = search.toLowerCase();
       return (
         !q ||
@@ -175,7 +173,7 @@ export function TeamFinderModule() {
         r.skillsRequired.some((s) => s.toLowerCase().includes(q))
       );
     });
-  }, [data?.requests, search]);
+  }, [requests, search]);
 
   if (isLoading || !data) return <TemplateSkeleton />;
 
@@ -196,24 +194,9 @@ export function TeamFinderModule() {
         </div>
       )}
 
-      {/* Header Banner & Stats */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => setIsPostOpen(true)} className="gap-2">
-            <Plus className="size-4" /> Post a Team Request
-          </Button>
-          <div className="flex items-center gap-2 rounded-xl border border-teal/30 bg-teal/5 px-3 py-2 text-xs font-semibold text-teal">
-            <GraduationCap className="size-4 text-teal" />
-            <span>Your Dept: {myDept}</span>
-          </div>
-          <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-ink-2">
-            <Briefcase className="size-4 text-amber" />
-            <span>{data.requests.length} Open Campus Requests</span>
-          </div>
-        </div>
-
-        {/* View Switcher Tabs */}
-        <div className="flex rounded-xl border border-line bg-surface-2 p-1 text-xs font-semibold">
+      {/* Toolbar: Tabs & Action */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap rounded-xl border border-line bg-surface-2 p-1 text-xs font-semibold">
           <button
             onClick={() => setActiveTab("classmates")}
             className={cn(
@@ -222,7 +205,7 @@ export function TeamFinderModule() {
             )}
           >
             <Users className="size-3.5 text-teal" />
-            <span>{isFaculty ? "Department Students" : "My Classmates"} ({data.candidates.filter((c) => c.dept.toLowerCase() === myDept.toLowerCase()).length})</span>
+            <span>{isFaculty ? "Department Students" : "Classmates"} ({data.candidates.filter((c) => c.dept.toLowerCase() === myDept.toLowerCase()).length})</span>
           </button>
           <button
             onClick={() => setActiveTab("interdept")}
@@ -232,7 +215,7 @@ export function TeamFinderModule() {
             )}
           >
             <Layers className="size-3.5 text-sky" />
-            <span>{isFaculty ? "Other Departments" : "Inter-Department"} ({data.candidates.filter((c) => c.dept.toLowerCase() !== myDept.toLowerCase()).length})</span>
+            <span>{isFaculty ? "Other Departments" : "Cross-Department"} ({data.candidates.filter((c) => c.dept.toLowerCase() !== myDept.toLowerCase()).length})</span>
           </button>
           <button
             onClick={() => setActiveTab("requests")}
@@ -245,34 +228,11 @@ export function TeamFinderModule() {
             <span>Campus Requests ({data.requests.length})</span>
           </button>
         </div>
+
+        <Button onClick={() => setIsPostOpen(true)} className="gap-2">
+          <Plus className="size-4" /> Post Team Request
+        </Button>
       </div>
-
-      {/* Helpful Mode Banner */}
-      {activeTab === "classmates" && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-teal/20 bg-teal/5 px-4 py-2.5 text-xs text-teal">
-          <GraduationCap className="size-4 shrink-0" />
-          <span>
-            <strong>{isFaculty ? `Department Student Roster (${myDept}):` : `Classmate Roster (${myDept}):`}</strong>{" "}
-            {isFaculty
-              ? `Showing students enrolled in ${myDept} available for project mentorship and research teams.`
-              : isMedical
-              ? `Showing peers in your ${myDept} department. Ideal for clinical postings, case studies, and department research.`
-              : `Showing peers in your branch. Ideal for semester lab coursework, internal assignments, and department mini-projects.`}
-          </span>
-        </div>
-      )}
-
-      {activeTab === "interdept" && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-sky/20 bg-sky/5 px-4 py-2.5 text-xs text-sky">
-          <Layers className="size-4 shrink-0" />
-          <span>
-            <strong>{isMedical ? "Cross-Department Clinical Talent:" : "Cross-Branch Talent:"}</strong>{" "}
-            {isMedical
-              ? `Showing medical students across General Surgery, Pathology, Community Medicine, and Anatomy. Ideal for ICMR-STS research and inter-departmental healthcare projects!`
-              : `Showing students in Electronics, Design, Management, and IT. Perfect for Multi-Disciplinary Capstones (MDP), Smart India Hackathons, and startup prototypes!`}
-          </span>
-        </div>
-      )}
 
       {/* Search & Filter Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -285,13 +245,13 @@ export function TeamFinderModule() {
             placeholder={
               activeTab === "classmates"
                 ? isMedical
-                  ? `Search ${isFaculty ? "students" : "classmates"} in ${myDept} by name, clinical skill (Histology, Dissection, Clinical Research...), or interest...`
-                  : `Search ${isFaculty ? "students" : "classmates"} in ${myDept} by name, skill (Python, React...), or interest...`
+                  ? "Search classmates by name, clinical skill, or interest..."
+                  : "Search classmates by name, skill, or interest..."
                 : activeTab === "interdept"
                 ? isMedical
-                  ? "Search cross-department peers by name, department, or clinical specialty..."
-                  : "Search cross-department peers by name, department, or specialized skill..."
-                : "Search requests by role, project, or required skills..."
+                  ? "Search peers by name, department, or clinical specialty..."
+                  : "Search peers by name, department, or skill..."
+                : "Search requests by role, project, or skill..."
             }
             className="w-full rounded-xl border border-line bg-surface py-2.5 pl-9 pr-4 text-sm text-ink placeholder:text-ink-3 focus:border-teal focus:outline-none"
           />
@@ -332,65 +292,61 @@ export function TeamFinderModule() {
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {displayedCandidates.map((cand) => (
               <Card key={cand.id} className="transition-all hover:shadow-md">
-                <CardBody className="space-y-4">
+                <CardBody className="flex h-full flex-col gap-3.5">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-teal/10 font-sans text-sm font-bold text-teal">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-teal/10 font-sans text-sm font-bold uppercase text-teal">
                         {cand.name
-                          .split(" ")
+                          .trim()
+                          .split(/\s+/)
+                          .slice(0, 2)
                           .map((n) => n[0])
                           .join("")}
                       </div>
-                      <div>
-                        <h4 className="font-semibold text-ink">{cand.name}</h4>
-                        <p className="text-xs text-ink-3 line-clamp-1">{cand.dept}</p>
+                      <div className="min-w-0">
+                        <h4 className="truncate font-semibold text-ink">{cand.name}</h4>
+                        {activeTab === "interdept" ? (
+                          <p className="truncate text-xs text-ink-3">{cand.dept}</p>
+                        ) : cand.cgpa ? (
+                          <p className="text-xs text-ink-3">CGPA {cand.cgpa}</p>
+                        ) : null}
                       </div>
                     </div>
-                    <div className="text-right">
-                      <Badge tone="teal" className="text-[11px]">
-                        {cand.match}% Match
-                      </Badge>
-                    </div>
+                    <Badge tone="teal" className="shrink-0 text-[11px]">
+                      {cand.match}% Match
+                    </Badge>
                   </div>
 
-                  {cand.bio && <p className="text-xs text-ink-2 leading-relaxed">{cand.bio}</p>}
+                  {cand.bio && <p className="line-clamp-2 text-xs leading-relaxed text-ink-2">{cand.bio}</p>}
 
-                  <div>
-                    <p className="text-[11px] font-semibold text-ink-3 uppercase tracking-wider mb-1.5">
-                      Skills & Tech Stack
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {cand.skills.map((skill) => (
-                        <span
-                          key={skill}
-                          className="rounded-lg border border-line bg-surface-2 px-2 py-0.5 text-xs text-ink-2"
-                        >
-                          {skill}
-                        </span>
-                      ))}
-                    </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {cand.skills.map((skill) => (
+                      <span
+                        key={skill}
+                        className="rounded-lg border border-line bg-surface-2 px-2 py-0.5 text-xs text-ink-2"
+                      >
+                        {skill}
+                      </span>
+                    ))}
                   </div>
 
-                  <div className="rounded-xl border border-line bg-surface-2 p-2.5 text-xs">
-                    <span className="font-medium text-ink-3">Interested in: </span>
-                    <span className="font-semibold text-ink">{cand.looking}</span>
-                  </div>
+                  <p className="mt-auto text-xs text-ink-3">
+                    Focus: <span className="font-medium text-ink">{cand.looking}</span>
+                  </p>
 
-                  <div className="pt-1">
-                    <Button
-                      variant="secondary"
-                      className="w-full gap-2 text-xs"
-                      onClick={() => {
-                        setInviteModalCandidate(cand);
-                        if (data.myProjects.length > 0) {
-                          setSelectedProjectId(data.myProjects[0]!.id);
-                        }
-                      }}
-                    >
-                      <UserPlus className="size-3.5 text-teal" />
-                      <span>Invite to Project Team</span>
-                    </Button>
-                  </div>
+                  <Button
+                    variant="secondary"
+                    className="w-full gap-2 text-xs"
+                    onClick={() => {
+                      setInviteModalCandidate(cand);
+                      if (data.myProjects.length > 0) {
+                        setSelectedProjectId(data.myProjects[0]!.id);
+                      }
+                    }}
+                  >
+                    <UserPlus className="size-3.5 text-teal" />
+                    <span>Invite to Project</span>
+                  </Button>
                 </CardBody>
               </Card>
             ))}
@@ -503,7 +459,7 @@ export function TeamFinderModule() {
                 </p>
                 <p>
                   <span className="font-semibold text-ink">Action: </span>
-                  Will dynamically add <span className="font-semibold text-teal">{inviteModalCandidate.name}</span> to the project team in the database.
+                  Adds <span className="font-semibold text-teal">{inviteModalCandidate.name}</span> to the selected project team.
                 </p>
               </div>
 
@@ -532,6 +488,11 @@ export function TeamFinderModule() {
       {isPostOpen && (
         <PostTeamRequestModal
           projects={data.myProjects}
+          defaultDepartment={myDept}
+          departmentOptions={[
+            "Any",
+            ...Array.from(new Set([myDept, ...DEPARTMENTS.filter((d) => d !== "All"), ...otherDepartments.filter((d) => d !== "All Other Departments")])),
+          ]}
           onClose={() => setIsPostOpen(false)}
           onSubmit={(req) => postRequestMutation.mutate(req)}
           isSubmitting={postRequestMutation.isPending}
@@ -543,11 +504,15 @@ export function TeamFinderModule() {
 
 function PostTeamRequestModal({
   projects,
+  defaultDepartment,
+  departmentOptions,
   onClose,
   onSubmit,
   isSubmitting,
 }: {
   projects: { id: string; title: string; domain: string }[];
+  defaultDepartment: string;
+  departmentOptions: string[];
   onClose: () => void;
   onSubmit: (data: {
     projectId: string;
@@ -564,7 +529,7 @@ function PostTeamRequestModal({
   const [projectTitle, setProjectTitle] = useState(projects[0]?.title || "My Project");
   const [roleNeeded, setRoleNeeded] = useState("Full Stack Developer");
   const [skillsInput, setSkillsInput] = useState("React, Python, FastAPI");
-  const [department, setDepartment] = useState("Computer Science & Engineering");
+  const [department, setDepartment] = useState(defaultDepartment || "Any");
   const [slots, setSlots] = useState(1);
   const [description, setDescription] = useState(
     "Looking for a motivated teammate to collaborate on API integration and frontend UI/UX."
@@ -659,9 +624,9 @@ function PostTeamRequestModal({
                 onChange={(e) => setDepartment(e.target.value)}
                 className="w-full rounded-xl border border-line bg-surface p-2.5 text-xs text-ink focus:border-teal focus:outline-none"
               >
-                {DEPARTMENTS.filter((d) => d !== "All").map((d) => (
+                {departmentOptions.map((d) => (
                   <option key={d} value={d}>
-                    {d}
+                    {d === "Any" ? "Any Department" : d}
                   </option>
                 ))}
               </select>

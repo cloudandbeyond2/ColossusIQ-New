@@ -418,3 +418,37 @@ export async function postgresDeleteProject(
   return true;
 }
 
+export async function postgresAddProjectTeammate(
+  session: ProjectSession,
+  projectId: string,
+  candidateName: string,
+): Promise<{ ok: boolean; team: string[] } | null> {
+  const t = db();
+  const cId = await resolveCollegeId(session.college);
+  const existing = cId
+    ? await t.$queryRaw<ProjectDbRow[]>`
+        SELECT * FROM projects
+        WHERE college_id = ${cId}::uuid
+          AND (public_id = ${projectId} OR id::text = ${projectId})
+        LIMIT 1
+      `
+    : await t.$queryRaw<ProjectDbRow[]>`
+        SELECT * FROM projects
+        WHERE public_id = ${projectId} OR id::text = ${projectId}
+        LIMIT 1
+      `;
+  if (!existing || existing.length === 0) return null;
+  const curr = existing[0]!;
+  const teamArr = parseJsonArray<string>(curr.team, []);
+  if (!teamArr.some((m) => m.toLowerCase() === candidateName.toLowerCase())) {
+    teamArr.push(candidateName);
+    await t.$executeRaw`
+      UPDATE projects
+      SET team = ${JSON.stringify(teamArr)}::jsonb,
+          updated_at = now()
+      WHERE id = ${curr.id}::uuid
+    `;
+  }
+  return { ok: true, team: teamArr };
+}
+

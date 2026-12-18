@@ -2237,7 +2237,9 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
       const data = (body as { data?: unknown })?.data ?? body;
       const parsed = AddTeammateInput.safeParse(data);
       if (!parsed.success) return err(400, "invalid_body", parsed.error.issues[0]?.message ?? "Invalid invite payload.");
-      return ok(await inviteStudentToProject(session, parsed.data));
+      const result = await inviteStudentToProject(session, parsed.data);
+      if (!result.ok) return err(404, "not_found", "Selected project not found.");
+      return ok(result);
     }
 
     case "POST team-finder/apply": {

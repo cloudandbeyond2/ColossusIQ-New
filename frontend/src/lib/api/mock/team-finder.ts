@@ -11,8 +11,7 @@ import { listProjects } from "./projects";
 import { studentStateStore } from "./student-state-store";
 import { sharedState } from "./global-state";
 import { dataBackend } from "@/lib/data";
-import { db } from "@/lib/data/postgres/db";
-import { ProjectDbRow } from "@/lib/data/postgres/projects";
+import { postgresAddProjectTeammate } from "@/lib/data/postgres/projects";
 import { getStudentAcademicProfile } from "./student-profile";
 import { getStudentsList } from "./students-store";
 import { collegeStream } from "./records";
@@ -192,14 +191,58 @@ export async function getTeamFinderOverview(
     team: p.team,
   }));
 
-  // Fetch campus requests from persistent store or shared state
-  let requests = sharedRequests;
+  // Fetch campus requests across the college from persistent student_state (shared without a DB migration)
+  const appCounts = new Map<string, number>();
+  const mergedMap = new Map<string, TeamRequestItem>();
+  const store = studentStateStore();
   try {
-    const saved = (await studentStateStore().get(session.sub, "team-requests")) ?? (await studentStateStore().get(session.sub, "team_requests"));
-    if (Array.isArray(saved) && saved.length > 0) {
-      requests = saved as TeamRequestItem[];
+    const hasCollegeScope = Boolean(session.college && session.college !== "all");
+    const [requestDocs, legacyDocs, applicationDocs] = hasCollegeScope
+      ? await Promise.all([
+          store.listByCollege(session.college, "team-requests"),
+          store.listByCollege(session.college, "team_requests"),
+          store.listByCollege(session.college, "team-request-applications"),
+        ])
+      : [
+          [await store.get(session.sub, "team-requests")].filter(Boolean),
+          [await store.get(session.sub, "team_requests")].filter(Boolean),
+          [await store.get(session.sub, "team-request-applications")].filter(Boolean),
+        ];
+
+    for (const doc of applicationDocs) {
+      if (!Array.isArray(doc)) continue;
+      for (const reqId of doc) {
+        if (typeof reqId === "string" && reqId) {
+          appCounts.set(reqId, (appCounts.get(reqId) ?? 0) + 1);
+        }
+      }
+    }
+
+    for (const doc of [...requestDocs, ...legacyDocs]) {
+      if (!Array.isArray(doc)) continue;
+      for (const item of doc as TeamRequestItem[]) {
+        if (item && typeof item.id === "string" && !mergedMap.has(item.id)) {
+          mergedMap.set(item.id, item);
+        }
+      }
     }
   } catch {}
+
+  if (mergedMap.size === 0 || dataBackend() === "memory") {
+    for (const item of sharedRequests) {
+      if (!mergedMap.has(item.id)) mergedMap.set(item.id, item);
+    }
+  }
+
+  const requests = [...mergedMap.values()]
+    .map((r) => ({
+      ...r,
+      applicantsCount:
+        r.id === "req-init-1"
+          ? Math.max(r.applicantsCount ?? 0, 2) + (appCounts.get(r.id) ?? 0)
+          : Math.max(r.applicantsCount ?? 0, appCounts.get(r.id) ?? 0),
+    }))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   let candidates: TeamCandidate[] = [];
   try {
@@ -277,32 +320,9 @@ export async function inviteStudentToProject(
   if (!candidateName) return { ok: false, team: [] };
 
   if (dataBackend() === "postgres") {
-    try {
-      // Find the project in PostgreSQL
-      const row = await db().$queryRaw<ProjectDbRow[]>`
-        SELECT * FROM "Project" WHERE id = ${input.projectId}
-      `;
-      if (row && row.length > 0) {
-        const prj = row[0]!;
-        let teamArr: string[] = [];
-        try {
-          teamArr = typeof prj.team === "string" ? JSON.parse(prj.team) : prj.team || [];
-        } catch {
-          teamArr = [];
-        }
-
-        if (!teamArr.some((m) => m.toLowerCase() === candidateName.toLowerCase())) {
-          teamArr.push(candidateName);
-          const updatedJson = JSON.stringify(teamArr);
-          await db().$executeRaw`
-            UPDATE "Project" SET team = ${updatedJson}::jsonb, "updatedAt" = NOW() WHERE id = ${input.projectId}
-          `;
-        }
-        return { ok: true, team: teamArr };
-      }
-    } catch (e) {
-      console.error("Failed to add teammate to postgres project", e);
-    }
+    const updated = await postgresAddProjectTeammate(session, input.projectId, candidateName);
+    if (updated) return updated;
+    return { ok: false, team: [] };
   }
 
   // Memory fallback
@@ -321,13 +341,33 @@ export async function inviteStudentToProject(
 }
 
 export async function applyToTeamRequest(
-  _session: SessionPayload,
+  session: SessionPayload,
   requestId: string
 ): Promise<{ ok: boolean; applicantsCount: number }> {
+  let count = 0;
   const req = sharedRequests.find((r) => r.id === requestId);
   if (req) {
     req.applicantsCount += 1;
-    return { ok: true, applicantsCount: req.applicantsCount };
+    count = req.applicantsCount;
   }
-  return { ok: true, applicantsCount: 1 };
+
+  try {
+    const store = studentStateStore();
+    const existing = await store.get(session.sub, "team-request-applications");
+    const applied = Array.isArray(existing) ? existing.filter((x): x is string => typeof x === "string") : [];
+    if (!applied.includes(requestId)) {
+      applied.push(requestId);
+      await store.save(session.college, session.sub, "team-request-applications", applied);
+    }
+    if (session.college && session.college !== "all") {
+      const allApps = await store.listByCollege(session.college, "team-request-applications");
+      const total = allApps.reduce<number>(
+        (acc, doc) => acc + (Array.isArray(doc) && doc.includes(requestId) ? 1 : 0),
+        0
+      );
+      if (total > 0) count = requestId === "req-init-1" ? 2 + total : total;
+    }
+  } catch {}
+
+  return { ok: true, applicantsCount: Math.max(1, count) };
 }
