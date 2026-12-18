@@ -519,6 +519,53 @@ function generateDefaultSubjectsForDepartment(deptName: string, deptCode: string
   }));
 }
 
+function courseMatchesTexts(
+  courseTitle: string,
+  courseCode: string,
+  texts: Array<string | null | undefined>
+): boolean {
+  const titleLower = courseTitle.trim().toLowerCase();
+  const codeLower = courseCode.trim().toLowerCase();
+  const STOP = new Set([
+    "introduction",
+    "fundamentals",
+    "principles",
+    "applications",
+    "management",
+    "engineering",
+    "systems",
+    "system",
+    "advanced",
+    "emerging",
+    "technologies",
+    "technology",
+    "practical",
+    "laboratory",
+    "course",
+    "with",
+    "and",
+    "data",
+    "base",
+    "learning",
+    "basic",
+    "basics",
+    "study",
+  ]);
+  const tokens = titleLower
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 4 && !STOP.has(w));
+
+  for (const raw of texts) {
+    if (!raw) continue;
+    const t = raw.trim().toLowerCase();
+    if (!t) continue;
+    if (codeLower && t.includes(codeLower)) return true;
+    if (titleLower.length >= 3 && (t.includes(titleLower) || titleLower.includes(t))) return true;
+    if (tokens.some((tok) => t.includes(tok))) return true;
+  }
+  return false;
+}
+
 export async function getStudentAcademicProfile(
   session: SessionPayload | { sub: string; name?: string; college: string }
 ): Promise<StudentAcademicProfile> {
@@ -673,22 +720,57 @@ export async function getStudentAcademicProfile(
         }
       }
 
-      // 2. Fetch real active courses from PostgreSQL for this college and department
-      const deptCourses = studentRecord?.departmentId
-        ? await t.course.findMany({
+      // 2. Prefer published LearningCourses (matching My Courses) for this college and department
+      const publishedLearningCourses = studentRecord?.departmentId
+        ? await t.learningCourse.findMany({
           where: {
             ...(collegePublicId ? { college: { publicId: collegePublicId } } : {}),
             departmentId: studentRecord.departmentId,
-            status: "Active",
+            status: "Published",
           },
-          include: { department: true },
+          include: {
+            department: true,
+            quiz: { select: { id: true } },
+            courseUnits: {
+              orderBy: { position: "asc" },
+              include: { lessons: { orderBy: { position: "asc" }, select: { id: true } } },
+            },
+          },
           orderBy: { title: "asc" },
         })
         : [];
 
-      const colCourses = deptCourses.length > 0
-        ? deptCourses
-        : (studentRecord?.departmentId
+      const completedLessonIds = new Set(
+        studentRecord
+          ? (
+              await t.lessonProgress.findMany({
+                where: { studentId: studentRecord.id },
+                select: { lessonId: true },
+              })
+            ).map((lp) => lp.lessonId)
+          : []
+      );
+
+      // Fallback to Course Management records only if no published LearningCourses exist yet
+      const deptCourses =
+        publishedLearningCourses.length === 0 && studentRecord?.departmentId
+          ? await t.course.findMany({
+            where: {
+              ...(collegePublicId ? { college: { publicId: collegePublicId } } : {}),
+              departmentId: studentRecord.departmentId,
+              status: "Active",
+            },
+            include: { department: true },
+            orderBy: { title: "asc" },
+          })
+          : [];
+
+      const colCourses =
+        publishedLearningCourses.length > 0
+          ? []
+          : deptCourses.length > 0
+          ? deptCourses
+          : studentRecord?.departmentId
           ? await t.course.findMany({
             where: {
               departmentId: studentRecord.departmentId,
@@ -697,19 +779,115 @@ export async function getStudentAcademicProfile(
             include: { department: true },
             orderBy: { title: "asc" },
           })
-          : []);
+          : [];
 
       const quizCount = studentRecord?.quizAttempts?.length || 0;
       const evalCount = studentRecord?.evaluationItems?.length || 0;
       const certCount = studentRecord?.certificates?.length || 0;
-      const hasActivity = quizCount > 0 || evalCount > 0 || certCount > 0;
+      const labStateRaw = await studentStateStore().get(userSub, "department-labs-progress").catch(() => undefined);
+      const labSubmissions =
+        labStateRaw && typeof labStateRaw === "object" && (labStateRaw as { submissions?: Record<string, { score?: number }> }).submissions
+          ? (labStateRaw as { submissions: Record<string, { score?: number }> }).submissions
+          : {};
+      const labCount = Object.keys(labSubmissions).length;
+      const hasActivity = quizCount > 0 || evalCount > 0 || certCount > 0 || labCount > 0 || completedLessonIds.size > 0;
 
-      if (colCourses.length > 0) {
-        // Map database courses to EnrolledSubject format
+      const collectCourseScores = (title: string, code: string, linkedQuizId?: string): number[] => {
+        const scores: number[] = [];
+        for (const a of studentRecord?.quizAttempts ?? []) {
+          const isCourseFinal = a.quiz?.purpose === "course_final";
+          const matches = linkedQuizId && a.quizId === linkedQuizId
+            ? true
+            : !isCourseFinal && courseMatchesTexts(title, code, [a.quiz?.title, a.quiz?.subject]);
+          if (matches) {
+            const pct =
+              a.percentage !== null && a.percentage !== undefined
+                ? Number(a.percentage)
+                : a.score !== null && a.total
+                ? Math.round((a.score / a.total) * 100)
+                : Number(a.score ?? 0);
+            scores.push(Math.max(0, Math.min(100, Math.round(pct))));
+          }
+        }
+        for (const cert of studentRecord?.certificates ?? []) {
+          const isCourseCert = cert.kind === "course";
+          const matches = linkedQuizId && cert.quizId === linkedQuizId
+            ? true
+            : !isCourseCert && courseMatchesTexts(title, code, [cert.course, cert.title]);
+          if (matches) {
+            scores.push(Math.max(0, Math.min(100, Math.round(Number(cert.percentage)))));
+          }
+        }
+        const labPrefix = `course-lab-${code.toLowerCase().replace(/[^a-z0-9]+/g, "-")}::`;
+        for (const [k, sub] of Object.entries(labSubmissions)) {
+          if (k.startsWith(labPrefix) && typeof sub.score === "number") {
+            scores.push(Math.max(0, Math.min(100, Math.round(sub.score))));
+          }
+        }
+        return scores;
+      };
+
+      if (publishedLearningCourses.length > 0) {
+        subjects = publishedLearningCourses.map((lc, idx) => {
+          const scores = collectCourseScores(lc.title, lc.code, lc.quiz?.id);
+          const avgScore = scores.length > 0
+            ? Math.round(scores.reduce((sum, s) => sum + s, 0) / scores.length)
+            : 0;
+
+          const totalLessons = lc.courseUnits.reduce((n, u) => n + u.lessons.length, 0);
+          const doneLessons = lc.courseUnits.reduce(
+            (n, u) => n + u.lessons.filter((l) => completedLessonIds.has(l.id)).length,
+            0
+          );
+          const lessonPct = totalLessons > 0 ? Math.round((doneLessons / totalLessons) * 100) : 0;
+
+          const units = lc.courseUnits.length > 0
+            ? lc.courseUnits.slice(0, 8).map((u, ui) => {
+                const uDone = u.lessons.filter((l) => completedLessonIds.has(l.id)).length;
+                const uLessonPct = u.lessons.length > 0 ? Math.round((uDone / u.lessons.length) * 100) : 0;
+                const uMastery =
+                  avgScore > 0 && uLessonPct > 0
+                    ? Math.round((avgScore + uLessonPct) / 2)
+                    : avgScore > 0
+                    ? avgScore
+                    : uLessonPct;
+                return {
+                  id: `${lc.code.toLowerCase()}-u${ui + 1}`,
+                  unit: `Unit ${ui + 1}`,
+                  title: u.title,
+                  mastery: uMastery,
+                };
+              })
+            : [
+                {
+                  id: `${lc.code.toLowerCase()}-u1`,
+                  unit: "Unit 1",
+                  title: "Core Principles & Architecture",
+                  mastery: avgScore || lessonPct,
+                },
+              ];
+
+          return {
+            code: lc.code,
+            title: lc.title,
+            shortName: lc.title.length > 15 ? lc.code : lc.title,
+            credits: lc.credits || 3,
+            facultyName: lc.facultyName || `Prof. ${idx % 2 === 0 ? "Dr. Meena Raghavan" : "Prof. R. Balaji"}`,
+            facultyDesignation: "Faculty",
+            semester,
+            attendancePercent: hasActivity ? Math.min(100, 80 + ((idx * 5) % 18)) : 0,
+            ia1Marks: avgScore > 0 ? avgScore : Math.round(lessonPct * 0.5),
+            ia2Marks: avgScore > 0 ? Math.min(100, avgScore + 4) : Math.round(lessonPct * 0.5),
+            semesterProgress: lessonPct || (avgScore > 0 ? Math.min(100, Math.max(50, avgScore)) : 0),
+            units,
+          };
+        });
+      } else if (colCourses.length > 0) {
+        // Fallback: Map Course Management records to EnrolledSubject format
         subjects = colCourses.map((c, idx) => {
-          const matchingAttempts = studentRecord?.quizAttempts?.filter((q) => q.quiz?.title?.includes(c.title)) || [];
-          const avgScore = matchingAttempts.length > 0
-            ? Math.round(matchingAttempts.reduce((sum, a) => sum + (a.score !== null ? a.score : 0), 0) / matchingAttempts.length)
+          const scores = collectCourseScores(c.title, c.code);
+          const avgScore = scores.length > 0
+            ? Math.round(scores.reduce((sum, s) => sum + s, 0) / scores.length)
             : 0;
 
           return {
@@ -723,7 +901,7 @@ export async function getStudentAcademicProfile(
             attendancePercent: hasActivity ? Math.min(100, 80 + ((idx * 5) % 18)) : 0,
             ia1Marks: avgScore,
             ia2Marks: avgScore > 0 ? Math.min(100, avgScore + 4) : 0,
-            semesterProgress: hasActivity ? Math.min(100, 50 + ((idx * 8) % 40)) : 0,
+            semesterProgress: avgScore > 0 ? Math.min(100, Math.max(50, avgScore)) : 0,
             units: [
               { id: `${c.code.toLowerCase()}-u1`, unit: "Unit 1", title: "Core Principles & Architecture", mastery: avgScore > 0 ? Math.min(100, avgScore + 8) : 0 },
               { id: `${c.code.toLowerCase()}-u2`, unit: "Unit 2", title: "Design & Analysis Methodology", mastery: avgScore },
@@ -737,11 +915,25 @@ export async function getStudentAcademicProfile(
         subjects = generateDefaultSubjectsForDepartment(department, departmentCode, semester);
       }
 
-      // Calculate live CGPA and credits earned from database
-      const avgMarks = hasActivity && subjects.length > 0
-        ? subjects.reduce((sum, s) => sum + (s.ia1Marks + s.ia2Marks) / 2, 0) / subjects.length
-        : 0;
-      cgpa = avgMarks > 0 ? Math.round((avgMarks / 10 + 1.2) * 100) / 100 : 0.00;
+      // Calculate live CGPA across graded subjects (falling back to overall quiz/certificate average)
+      const gradedSubjects = subjects.filter((s) => s.ia1Marks > 0 || s.ia2Marks > 0);
+      let avgMarks = 0;
+      if (gradedSubjects.length > 0) {
+        avgMarks =
+          gradedSubjects.reduce((sum, s) => sum + (s.ia1Marks + s.ia2Marks) / 2, 0) /
+          gradedSubjects.length;
+      } else if (hasActivity) {
+        const fallbackScores: number[] = [
+          ...(studentRecord?.quizAttempts ?? []).map((a) =>
+            a.percentage !== null && a.percentage !== undefined ? Number(a.percentage) : Number(a.score ?? 0)
+          ),
+          ...(studentRecord?.certificates ?? []).map((c) => Number(c.percentage)),
+        ];
+        if (fallbackScores.length > 0) {
+          avgMarks = fallbackScores.reduce((sum, v) => sum + v, 0) / fallbackScores.length;
+        }
+      }
+      cgpa = avgMarks > 0 ? Math.min(10, Math.round((avgMarks / 10 + 1.2) * 100) / 100) : 0.00;
       totalCredits = subjects.reduce((sum, s) => sum + s.credits, 0) || 120;
       creditsEarned = certCount > 0 ? Math.round(totalCredits * 0.55) + certCount * 3 : 0;
       streakDays = hasActivity ? Math.max(1, quizCount + certCount) : 0;
@@ -1099,7 +1291,11 @@ export async function generateDynamicSkillGraph(
     const avgUnitMastery = Math.round(
       s.units.reduce((sum, u) => sum + u.mastery, 0) / (s.units.length || 1)
     );
-    const score = isNew ? 0 : Math.max(30, Math.min(98, Math.round((avgUnitMastery + s.ia1Marks + s.ia2Marks) / 3)));
+    const hasSubjectActivity = avgUnitMastery > 0 || s.ia1Marks > 0 || s.ia2Marks > 0;
+    const score =
+      isNew || !hasSubjectActivity
+        ? 0
+        : Math.min(98, Math.round((avgUnitMastery + s.ia1Marks + s.ia2Marks) / 3));
     return {
       name: s.shortName,
       score,
