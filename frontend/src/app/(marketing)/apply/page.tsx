@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ApplyForm } from "@/components/marketing/apply-form";
 import { Fi } from "@/components/ui/icon";
+import { UNIVERSITY } from "@/config/tenancy";
 
 export const metadata: Metadata = { title: "Apply for admission 2026–27" };
 
@@ -19,7 +20,7 @@ export default function ApplyPage() {
           <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-medium">
             <Fi name="user-add" /> Admissions open · 2026–27
           </span>
-          <h1 className="mt-4 max-w-2xl text-4xl font-semibold leading-tight sm:text-5xl">Apply to a Tamil Nadu Technical University college</h1>
+          <h1 className="mt-4 max-w-2xl text-4xl font-semibold leading-tight sm:text-5xl">Apply to {UNIVERSITY.name}</h1>
           <p className="mt-4 max-w-2xl text-white/75">Complete the online application in about 10 minutes. You&apos;ll receive an application number instantly.</p>
           <div className="mt-8 grid gap-4 sm:grid-cols-3">
             {HIGHLIGHTS.map(([icon, title, body]) => (

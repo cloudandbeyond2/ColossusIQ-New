@@ -4,6 +4,7 @@ import { LinkButton } from "@/components/ui/primitives";
 import { HeroCollage } from "@/components/marketing/home/hero-collage";
 import { RoleSwitcher } from "@/components/marketing/home/role-switcher";
 import { cn } from "@/lib/utils";
+import { UNIVERSITY } from "@/config/tenancy";
 
 const STREAMS = [
   ["Engineering", "AICTE"],
@@ -50,7 +51,7 @@ export default function LandingPage() {
               <span aria-hidden className="h-px w-8 bg-line" />
               The AI-native campus
               <span aria-hidden className="h-px w-8 bg-line" />
-              Tamil Nadu Technical University
+              {UNIVERSITY.name}
             </p>
             <h1 className="display mt-6 text-[clamp(2.9rem,6.6vw,5.6rem)] text-ink">
               From first lecture

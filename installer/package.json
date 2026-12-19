@@ -1,0 +1,19 @@
+{
+  "name": "colossusiq-installer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Windows setup wizard for on-premise ColossusIQ installs",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:wizard": "node build.mjs --wizard-only",
+    "dev": "node build.mjs --wizard-only && node dist/wizard/wizard.cjs --dev"
+  },
+  "dependencies": {
+    "pg": "8.13.1",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.0",
+    "postject": "1.0.0-alpha.6"
+  }
+}

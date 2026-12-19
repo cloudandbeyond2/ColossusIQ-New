@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ColossusIQ Setup</title>
+<style>
+:root{--ink:#1b2140;--ink2:#4b5378;--ink3:#7a82a3;--line:#dfe2ee;--bg:#f5f3ee;--card:#fff;--brand:#2b3a8c;--brand2:#4d3fb8;--ok:#177a5b;--bad:#b4233a;--warn:#a86a00}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:linear-gradient(120deg,#1e2a5a,#4d3fb8);color:#fff;padding:18px 28px;display:flex;align-items:center;gap:14px}
+header b{font-size:20px;letter-spacing:.2px}header span{opacity:.75;font-size:13px}
+main{max-width:860px;margin:0 auto;padding:24px 20px 60px}
+ol.steps{display:flex;gap:8px;list-style:none;padding:0;margin:0 0 20px}
+ol.steps li{flex:1;padding:10px 12px;border-radius:10px;background:#e9e8f2;color:var(--ink3);font-size:13px;font-weight:600;display:flex;gap:8px;align-items:center}
+ol.steps li i{font-style:normal;width:22px;height:22px;border-radius:50%;background:#cfd2e6;color:#fff;display:grid;place-items:center;font-size:12px}
+ol.steps li.on{background:#fff;color:var(--brand);box-shadow:0 1px 4px #0001}ol.steps li.on i{background:var(--brand)}
+ol.steps li.done i{background:var(--ok)}ol.steps li.done{color:var(--ok)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin-bottom:16px}
+h2{margin:0 0 4px;font-size:19px}h3{margin:20px 0 8px;font-size:15px;color:var(--brand)}p.sub{margin:0 0 16px;color:var(--ink2)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}.full{grid-column:1/-1}
+@media(max-width:640px){.grid{grid-template-columns:1fr}ol.steps li span{display:none}}
+label{display:block;font-weight:600;font-size:13px;margin-bottom:4px}
+input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font:inherit;color:var(--ink);background:#fff}
+input:focus,select:focus,textarea:focus{outline:2px solid #4d3fb840;border-color:var(--brand2)}
+textarea{font-family:Consolas,monospace;font-size:12px}
+.err{color:var(--bad);font-size:12px;margin-top:3px;min-height:0}.hint{color:var(--ink3);font-size:12px;margin-top:3px}
+input.bad,select.bad,textarea.bad{border-color:var(--bad)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.nav{display:flex;justify-content:space-between;margin-top:18px}
+button{font:inherit;font-weight:600;border:0;border-radius:9px;padding:10px 20px;cursor:pointer;background:var(--brand);color:#fff}
+button.sec{background:#fff;color:var(--ink);border:1px solid var(--line)}button:disabled{opacity:.5;cursor:not-allowed}
+.tabs{display:flex;gap:8px;margin-bottom:14px}.tabs button{background:#fff;color:var(--ink2);border:1px solid var(--line);flex:1;padding:12px;text-align:left}
+.tabs button small{display:block;font-weight:400;color:var(--ink3)}.tabs button.on{border-color:var(--brand);box-shadow:0 0 0 2px #2b3a8c22;color:var(--brand)}
+.note{padding:10px 12px;border-radius:9px;font-size:13px;margin:10px 0}.note.ok{background:#e6f5ef;color:var(--ok)}.note.bad{background:#fbe9ec;color:var(--bad)}.note.warn{background:#fff3dc;color:var(--warn)}.note.info{background:#eceffb;color:var(--brand)}
+.prog{list-style:none;padding:0;margin:0}.prog li{padding:7px 0;display:flex;gap:10px;align-items:center;border-bottom:1px solid #eef}
+.dot{width:18px;height:18px;border-radius:50%;background:#d6d9ea;flex:none}.running .dot{background:#f2b33d;animation:p 1s infinite}.done .dot{background:var(--ok)}.error .dot{background:var(--bad)}
+@keyframes p{50%{opacity:.4}}pre{background:#10142b;color:#cfe;padding:12px;border-radius:9px;max-height:170px;overflow:auto;font-size:12px;white-space:pre-wrap}
+dl{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;margin:0;font-size:14px}dt{color:var(--ink3)}dd{margin:0;font-weight:600;word-break:break-all}
+.qr{display:flex;gap:20px;align-items:center;flex-wrap:wrap}.qr code{background:#f0eff7;padding:4px 8px;border-radius:6px;font-size:13px;word-break:break-all}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header><b>ColossusIQ</b><span>Installation wizard · on-premise edition</span></header>
+<main>
+<ol class="steps" id="steps">
+  <li><i>1</i><span>College details</span></li>
+  <li><i>2</i><span>Server &amp; database</span></li>
+  <li><i>3</i><span>Licence</span></li>
+  <li><i>4</i><span>Install</span></li>
+</ol>
+<div id="banner"></div>
+
+<!-- STEP 1 -->
+<section id="s1" class="card">
+  <h2>About your college</h2><p class="sub">This information appears on your college website and reports. You can edit most of it later in the app.</p>
+  <div class="grid">
+    <div class="full"><label for="c_name">College name</label><input id="c_name" placeholder="e.g. Anna Institute of Technology"><div class="err" data-for="c_name"></div></div>
+    <div><label for="c_shortName">Short name</label><input id="c_shortName" maxlength="12" placeholder="AIT"><div class="err" data-for="c_shortName"></div></div>
+    <div><label for="c_code">College code (4 digits)</label><input id="c_code" inputmode="numeric" maxlength="4" placeholder="1101"><div class="err" data-for="c_code"></div></div>
+    <div><label for="c_type">College type</label><select id="c_type"></select><div class="err" data-for="c_type"></div></div>
+    <div><label for="c_universityName">Affiliated university <span style="font-weight:400;color:var(--ink3)">(optional)</span></label><input id="c_universityName" placeholder="Leave blank to use the college name"></div>
+    <div class="full"><label for="c_address">Address</label><input id="c_address" placeholder="Street, area"></div>
+    <div><label for="c_city">City</label><input id="c_city"><div class="err" data-for="c_city"></div></div>
+    <div><label for="c_state">State</label><input id="c_state" value="Tamil Nadu"><div class="err" data-for="c_state"></div></div>
+    <div><label for="c_established">Year established <span style="font-weight:400;color:var(--ink3)">(optional)</span></label><input id="c_established" inputmode="numeric" maxlength="4"><div class="err" data-for="c_established"></div></div>
+    <div><label for="c_studentCapacity">Student capacity</label><input id="c_studentCapacity" inputmode="numeric" placeholder="3000 (60 to 50,000)"><div class="err" data-for="c_studentCapacity"></div></div>
+    <div><label for="c_principal">Principal</label><input id="c_principal"><div class="err" data-for="c_principal"></div></div>
+    <div><label for="c_phone">Office mobile number</label><input id="c_phone" inputmode="tel" placeholder="9840012345"><div class="err" data-for="c_phone"></div></div>
+    <div class="full"><label for="c_email">Official email</label><input id="c_email" type="email"><div class="err" data-for="c_email"></div></div>
+  </div>
+  <h3>Administrator account</h3>
+  <p class="sub" style="margin-bottom:10px">The first Super Admin. They create everyone else inside ColossusIQ. Sign-in is protected by an authenticator app, which you will set up at the end.</p>
+  <div class="grid">
+    <div><label for="a_fullName">Full name</label><input id="a_fullName"><div class="err" data-for="a_fullName"></div></div>
+    <div><label for="a_email">Sign-in email</label><input id="a_email" type="email"><div class="err" data-for="a_email"></div></div>
+    <div><label for="a_password">Password</label><input id="a_password" type="password" autocomplete="new-password"><div class="err" data-for="a_password"></div><div class="hint">12+ characters with upper-case, lower-case and a digit.</div></div>
+    <div><label for="a_password2">Confirm password</label><input id="a_password2" type="password" autocomplete="new-password"><div class="err" data-for="a_password2"></div></div>
+  </div>
+  <div class="nav"><span></span><button id="n1">Next: server &amp; database →</button></div>
+</section>
+
+<!-- STEP 2 -->
+<section id="s2" class="card hide">
+  <h2>Server and database</h2><p class="sub">Where ColossusIQ runs and where its data is stored.</p>
+  <h3 style="margin-top:0">This server</h3>
+  <div class="grid">
+    <div class="full"><label for="v_installDir">Install folder</label><input id="v_installDir"><div class="err" data-for="v_installDir"></div></div>
+    <div class="full"><label for="v_dataDir">Data &amp; settings folder</label><input id="v_dataDir"><div class="err" data-for="v_dataDir"></div><div class="hint">Holds settings, secrets, licence and logs. Locked to Administrators.</div></div>
+    <div><label for="v_port">Port</label><input id="v_port" inputmode="numeric"><div class="err" data-for="v_port"></div></div>
+    <div><label for="v_publicUrl">Address users will open</label><input id="v_publicUrl" placeholder="http://192.168.1.20:3000"><div class="err" data-for="v_publicUrl"></div><div class="hint">Used in emails and certificate QR codes.</div></div>
+    <div class="full"><label style="font-weight:400"><input type="checkbox" id="v_fw" checked style="width:auto"> Allow other computers on the network (opens the port in Windows Firewall)</label></div>
+    <div class="full"><label style="font-weight:400"><input type="checkbox" id="v_start" checked style="width:auto"> Start ColossusIQ when installation finishes (it always starts automatically after a reboot)</label></div>
+  </div>
+  <h3>Database (PostgreSQL 15 or newer)</h3>
+  <div class="tabs">
+    <button type="button" id="m_local" class="on">Local PostgreSQL<small>installed on this server</small></button>
+    <button type="button" id="m_remote">Cloud / remote PostgreSQL<small>AWS RDS, Azure, Google Cloud, Supabase, another server…</small></button>
+  </div>
+  <div class="grid">
+    <div><label for="d_host">Host</label><input id="d_host"><div class="err" data-for="d_host"></div></div>
+    <div><label for="d_port">Port</label><input id="d_port" inputmode="numeric" value="5432"><div class="err" data-for="d_port"></div></div>
+    <div><label for="d_database">Database name</label><input id="d_database" value="colossusiq"><div class="err" data-for="d_database"></div></div>
+    <div><label for="d_ssl">SSL / encryption</label><select id="d_ssl"><option value="disable">Off (same server or private network)</option><option value="require">Require SSL (don't verify certificate)</option><option value="verify-full">Require SSL and verify certificate</option></select></div>
+    <div><label for="d_user">User</label><input id="d_user" autocomplete="off"><div class="err" data-for="d_user"></div></div>
+    <div><label for="d_password">Password</label><input id="d_password" type="password" autocomplete="new-password"><div class="err" data-for="d_password"></div></div>
+    <div class="full"><label style="font-weight:400"><input type="checkbox" id="d_create" checked style="width:auto"> Create the database if it is missing</label><div class="hint">The user needs permission to create databases and extensions (pgcrypto, citext), or an empty database must already exist.</div></div>
+  </div>
+  <div class="row" style="margin-top:12px"><button class="sec" id="dbtest">Test connection</button><span id="dbres"></span></div>
+  <div id="dbnotes"></div>
+  <div class="nav"><button class="sec" id="b2">← Back</button><button id="n2" disabled>Next: licence →</button></div>
+</section>
+
+<!-- STEP 3 -->
+<section id="s3" class="card hide">
+  <h2>Licence approval</h2><p class="sub">ColossusIQ is licensed per server. Send the request code below to your ColossusIQ provider; they will return an activation key for this server. No internet connection is needed.</p>
+  <label for="l_req">1. Request code for this server</label>
+  <textarea id="l_req" rows="3" readonly></textarea>
+  <div class="row" style="margin:8px 0 16px"><button class="sec" id="l_copy">Copy</button><button class="sec" id="l_save">Save to a file</button><span id="l_saved" class="hint"></span></div>
+  <label for="l_key">2. Activation key</label>
+  <textarea id="l_key" rows="5" placeholder="CIQ1.…" spellcheck="false"></textarea>
+  <div class="row" style="margin-top:10px"><button id="l_check">Verify key</button></div>
+  <div id="l_res"></div>
+  <div class="nav"><button class="sec" id="b3">← Back</button><button id="n3" disabled>Review &amp; install →</button></div>
+</section>
+
+<!-- STEP 4 -->
+<section id="s4" class="card hide">
+  <h2 id="i_title">Ready to install</h2>
+  <div id="i_summary"></div>
+  <ul class="prog hide" id="i_prog"></ul>
+  <pre id="i_log" class="hide"></pre>
+  <div id="i_done"></div>
+  <div class="nav"><button class="sec" id="b4">← Back</button><button id="n4">Install ColossusIQ</button></div>
+</section>
+</main>
+
+<script>
+const TOKEN = "__TOKEN__";
+const $ = (id) => document.getElementById(id);
+const api = async (path, body) => {
+  const r = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: { "x-setup-token": TOKEN, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return r.json();
+};
+const state = { step: 1, env: null, dbOk: false, licOk: false, lic: null, mode: "local" };
+const v = (id) => $(id).value.trim();
+function show(n) {
+  state.step = n;
+  for (let i = 1; i <= 4; i++) $("s" + i).classList.toggle("hide", i !== n);
+  [...$("steps").children].forEach((li, i) => { li.className = i + 1 === n ? "on" : i + 1 < n ? "done" : ""; li.firstChild.textContent = i + 1 < n ? "✓" : i + 1; });
+  window.scrollTo(0, 0);
+  if (n === 4) summary();
+}
+function clearErrors(prefixes) {
+  document.querySelectorAll(".err").forEach((e) => (e.textContent = ""));
+  document.querySelectorAll(".bad").forEach((e) => e.classList.remove("bad"));
+}
+function showErrors(map, prefix) {
+  let first = null;
+  for (const [k, msg] of Object.entries(map)) {
+    const id = prefix + "_" + k;
+    const el = $(id); if (!el) continue;
+    el.classList.add("bad");
+    const e = document.querySelector('.err[data-for="' + id + '"]'); if (e) e.textContent = msg;
+    first = first || el;
+  }
+  if (first) first.focus();
+  return !Object.keys(map).length;
+}
+const college = () => ({ name: v("c_name"), shortName: v("c_shortName"), code: v("c_code"), type: v("c_type"), universityName: v("c_universityName"), city: v("c_city"), state: v("c_state"), address: v("c_address"), established: v("c_established") ? Number(v("c_established")) : null, studentCapacity: Number(v("c_studentCapacity")), principal: v("c_principal"), email: v("c_email"), phone: v("c_phone") });
+const admin = () => ({ fullName: v("a_fullName"), email: v("a_email"), password: $("a_password").value });
+const serverInfo = () => ({ installDir: v("v_installDir"), dataDir: v("v_dataDir"), port: Number(v("v_port")), publicUrl: v("v_publicUrl"), openFirewall: $("v_fw").checked, autoStart: $("v_start").checked });
+const dbInfo = () => ({ mode: state.mode, host: v("d_host"), port: Number(v("d_port")), database: v("d_database"), user: v("d_user"), password: $("d_password").value, ssl: $("d_ssl").value, createDatabase: $("d_create").checked });
+
+function note(kind, text) { const d = document.createElement("div"); d.className = "note " + kind; d.textContent = text; return d; }
+
+// ── Step 1
+$("n1").onclick = async () => {
+  clearErrors();
+  const a = await api("/api/validate/college", college());
+  const b = await api("/api/admin/validate", admin());
+  const okA = showErrors(a.errors, "c");
+  let okB = showErrors(b.errors, "a");
+  if ($("a_password").value !== $("a_password2").value) { showErrors({ password2: "Passwords do not match." }, "a"); okB = false; }
+  if (okA && okB) {
+    if (!$("v_publicUrl").value) $("v_publicUrl").value = "http://" + (location.hostname === "127.0.0.1" ? "localhost" : location.hostname) + ":" + v("v_port");
+    show(2);
+  }
+};
+// ── Step 2
+function setMode(m) {
+  state.mode = m; state.dbOk = false; $("n2").disabled = true; $("dbres").textContent = ""; $("dbnotes").replaceChildren();
+  $("m_local").classList.toggle("on", m === "local"); $("m_remote").classList.toggle("on", m === "remote");
+  if (m === "local") { $("d_host").value = "localhost"; $("d_ssl").value = "disable"; $("d_user").value = $("d_user").value || "postgres"; }
+  else { $("d_host").value = ""; $("d_ssl").value = "require"; $("d_user").value = ""; }
+}
+$("m_local").onclick = () => setMode("local"); $("m_remote").onclick = () => setMode("remote");
+["d_host","d_port","d_database","d_user","d_password","d_ssl","d_create"].forEach((id) => $(id).addEventListener("input", () => { state.dbOk = false; $("n2").disabled = true; }));
+$("dbtest").onclick = async () => {
+  clearErrors(); $("dbnotes").replaceChildren(); $("dbres").textContent = "Testing…";
+  const r = await api("/api/db/test", dbInfo());
+  if (r.errors) showErrors(r.errors, "d");
+  $("dbres").replaceChildren(); $("dbres").append(note(r.ok ? "ok" : "bad", r.ok ? "Connected · PostgreSQL " + r.version : r.error));
+  (r.warnings || []).forEach((w) => $("dbnotes").append(note("warn", w)));
+  state.dbOk = !!r.ok; $("n2").disabled = !r.ok;
+};
+$("b2").onclick = () => show(1);
+$("n2").onclick = async () => {
+  clearErrors();
+  const r = await api("/api/validate/server", serverInfo());
+  if (showErrors(r.errors, "v")) show(3);
+};
+// ── Step 3
+$("b3").onclick = () => show(2);
+$("l_copy").onclick = async () => { try { await navigator.clipboard.writeText($("l_req").value); $("l_saved").textContent = "Copied."; } catch { $("l_req").select(); } };
+$("l_save").onclick = async () => { const r = await api("/api/license/save-request", {}); $("l_saved").textContent = "Saved to " + r.file; };
+$("l_key").addEventListener("input", () => { state.licOk = false; $("n3").disabled = true; });
+$("l_check").onclick = async () => {
+  const r = await api("/api/license/check", { key: $("l_key").value });
+  const box = $("l_res"); box.replaceChildren();
+  state.licOk = r.ok; state.lic = r; $("n3").disabled = !r.ok;
+  box.append(note(r.ok ? "ok" : "bad", r.message));
+  if (r.ok) {
+    const dl = document.createElement("dl");
+    [["Licensed to", r.college], ["Licence ID", r.id], ["Valid until", r.expires], ["Students / staff", r.maxStudents + " / " + r.maxStaff]].forEach(([k, val]) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = val; dl.append(dt, dd); });
+    box.append(dl);
+    if (r.college && r.college.toLowerCase().replace(/\s+/g, "") !== college().name.toLowerCase().replace(/\s+/g, "")) box.append(note("warn", "This licence is issued to \"" + r.college + "\" but you entered \"" + college().name + "\". Make sure this is the right key."));
+  }
+};
+$("n3").onclick = () => show(4);
+// ── Step 4
+$("b4").onclick = () => show(3);
+function summary() {
+  const c = college(), s = serverInfo(), d = dbInfo();
+  const dl = document.createElement("dl");
+  [["College", c.name + " (" + c.shortName + ")"], ["Administrator", admin().email], ["Install folder", s.installDir], ["Data folder", s.dataDir], ["Address", s.publicUrl + " (port " + s.port + ")"], ["Database", d.user + "@" + d.host + ":" + d.port + "/" + d.database + (d.ssl === "disable" ? "" : " · SSL")], ["Licence", state.lic ? state.lic.id + " · until " + state.lic.expires : ""]].forEach(([k, val]) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = val; dl.append(dt, dd); });
+  $("i_summary").replaceChildren(dl);
+}
+let poll = null;
+$("n4").onclick = async () => {
+  $("n4").disabled = true; $("b4").disabled = true;
+  const r = await api("/api/install", { college: college(), server: serverInfo(), db: dbInfo(), admin: admin(), licenseKey: $("l_key").value.trim() });
+  if (r.errors) { alert("Please go back and fix: " + Object.values(r.errors).join(" ")); $("n4").disabled = false; $("b4").disabled = false; return; }
+  $("i_title").textContent = "Installing…"; $("i_summary").classList.add("hide"); $("i_prog").classList.remove("hide"); $("i_log").classList.remove("hide"); $("n4").classList.add("hide"); $("b4").classList.add("hide");
+  poll = setInterval(refresh, 1000); refresh();
+};
+async function refresh() {
+  const j = await api("/api/install");
+  $("i_prog").replaceChildren(...j.steps.map((s) => { const li = document.createElement("li"); li.className = s.status; const d = document.createElement("span"); d.className = "dot"; const t = document.createElement("span"); t.textContent = s.title; li.append(d, t); return li; }));
+  $("i_log").textContent = j.log.join("\n"); $("i_log").scrollTop = 1e9;
+  if (j.running) return;
+  clearInterval(poll);
+  if (j.error) { $("i_title").textContent = "Installation stopped"; $("i_done").replaceChildren(note("bad", j.error), note("info", "Nothing was lost: fix the problem and press Try again. Setup keeps what it already finished.")); const b = document.createElement("button"); b.textContent = "Try again"; b.onclick = () => { $("i_done").replaceChildren(); $("i_prog").classList.add("hide"); $("i_log").classList.add("hide"); $("i_summary").classList.remove("hide"); $("n4").classList.remove("hide"); $("b4").classList.remove("hide"); $("n4").disabled = false; $("b4").disabled = false; $("i_title").textContent = "Ready to install"; }; $("i_done").append(b); return; }
+  finish(j.result);
+}
+function finish(r) {
+  $("i_title").textContent = "ColossusIQ is installed";
+  const box = $("i_done"); box.replaceChildren();
+  box.append(note(r.healthy ? "ok" : "warn", r.healthy ? r.college + " is running at " + r.url : "Installed, but the service has not answered yet. Check the log in your data folder."));
+  if (r.totpUri) {
+    const h = document.createElement("h3"); h.textContent = "Set up the administrator's authenticator"; box.append(h);
+    const p = document.createElement("p"); p.className = "sub"; p.textContent = "Open an authenticator app (Microsoft Authenticator, Google Authenticator…), add an account and scan this code. You need it every time " + r.adminEmail + " signs in."; box.append(p);
+    const q = document.createElement("div"); q.className = "qr"; const img = document.createElement("div"); img.innerHTML = r.totpQrSvg; const k = document.createElement("div"); k.innerHTML = "Can't scan? Enter this key manually:<br>"; const code = document.createElement("code"); code.textContent = r.totpSecret; k.append(code); q.append(img, k); box.append(q);
+    const l = document.createElement("label"); l.style.cssText = "font-weight:400;margin-top:14px"; const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "mfaok"; cb.style.width = "auto"; l.append(cb, " I have added the account in my authenticator app"); box.append(l);
+    box.append(note("info", "A copy of this key is kept in " + r.mfaFile + " until you tick the box and finish, so you can recover if you close this window early."));
+  }
+  const b = document.createElement("button"); b.textContent = "Finish and open ColossusIQ"; b.style.marginTop = "12px";
+  b.onclick = async () => { if (r.totpUri && !$("mfaok").checked) { alert("Add the account to your authenticator app first, then tick the box."); return; } await api("/api/finish", { mfaConfirmed: true, openUrl: r.url }); document.body.textContent = "Setup finished. You can close this window."; };
+  box.append(b);
+}
+// ── boot
+(async () => {
+  const env = await api("/api/env"); state.env = env;
+  env.collegeTypes.forEach((t) => { const o = document.createElement("option"); o.textContent = t; $("c_type").append(o); });
+  $("v_installDir").value = env.defaults.installDir; $("v_dataDir").value = env.defaults.dataDir; $("v_port").value = env.defaults.port;
+  $("l_req").value = env.requestCode;
+  setMode("local");
+  const b = $("banner");
+  if (!env.payloadOk) b.append(note("bad", "The application files (payload folder) were not found next to this installer."));
+  if (!env.admin && !env.dev) b.append(note("warn", "Not running as Administrator. Close this window and run the setup program as Administrator."));
+  if (!env.hardwareOk) b.append(note("warn", "This computer's hardware identifiers could not be read, so it cannot be licensed. Run setup as Administrator on the real server."));
+})();
+</script>
+</body>
+</html>

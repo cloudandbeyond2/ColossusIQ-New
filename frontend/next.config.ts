@@ -17,6 +17,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Installer packaging (installer/build.mjs): a self-contained server build in its own folder, so `npm run dev` is untouched.
+  ...(process.env.CIQ_STANDALONE === "1" ? { output: "standalone" as const, distDir: ".next-build", outputFileTracingRoot: process.cwd() } : {}),
   // Native / engine-backed packages used only by the PostgreSQL data store.
   serverExternalPackages: ["@prisma/client", "@node-rs/argon2"],
   turbopack: { root: process.cwd() },

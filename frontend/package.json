@@ -22,7 +22,9 @@
     "db:seed-fees": "tsx db/scripts/seed-fees.ts",
     "db:seed-policy-docs": "tsx db/scripts/seed-policy-docs.ts",
     "db:seed-aicte": "tsx db/scripts/seed-aicte.ts",
-    "db:seed-incubation": "tsx db/scripts/seed-incubation.ts"
+    "db:seed-incubation": "tsx db/scripts/seed-incubation.ts",
+    "license": "tsx license-tools/ciq-license.ts",
+    "license:request": "tsx license-tools/request-code.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.131.0",

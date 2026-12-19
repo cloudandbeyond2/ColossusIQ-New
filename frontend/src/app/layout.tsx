@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { Providers } from "@/components/providers";
 import { isLang } from "@/lib/i18n/dict";
 import { ServiceWorkerRegister } from "@/components/sw-register";
+import { LicenseBanner } from "@/components/license-banner";
 // Flaticon UIcons — self-hosted icon fonts (regular + solid rounded). Credit: https://www.flaticon.com/uicons
 import "@flaticon/flaticon-uicons/css/regular/rounded.css";
 import "@flaticon/flaticon-uicons/css/solid/rounded.css";
@@ -51,6 +52,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         >
           Skip to content
         </a>
+        <LicenseBanner />
         <Providers initialLang={lang} initialTheme={theme}>
           {children}
         </Providers>

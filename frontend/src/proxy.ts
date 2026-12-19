@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth/session";
 import { portalPath, roleForPath } from "@/lib/auth/routes";
+import { getLicenseStatus, licenseEnforced } from "@/lib/license/service";
 
 function buildCsp(nonce: string): string {
   const isDev = process.env.NODE_ENV === "development";
@@ -50,6 +51,14 @@ export async function proxy(request: NextRequest) {
   // client-supplied value never reaches the server.
   requestHeaders.set("x-pathname", pathname);
   requestHeaders.set("Content-Security-Policy", csp);
+
+  // Installed builds: nothing but the activation page is reachable without a usable licence.
+  if (licenseEnforced() && pathname !== "/activate" && !(await getLicenseStatus()).usable) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/activate";
+    url.search = "";
+    return withSecurity(NextResponse.redirect(url), csp);
+  }
 
   const portalRole = roleForPath(pathname);
   const isAuthPage = pathname === "/login" || pathname.startsWith("/login/");

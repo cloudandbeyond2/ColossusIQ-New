@@ -53,6 +53,7 @@ import { getMedia, saveMedia } from "@/lib/api/mock/media";
 import { getSite, publicCollegeDirectory, publicCollegePage, saveSite } from "@/lib/api/mock/website";
 import { audit } from "@/lib/api/mock/audit";
 import { publicCertificate } from "@/lib/api/mock/learning";
+import { getLicenseStatus, licenseEnforced } from "@/lib/license/service";
 
 /*
  * Mock implementation of the ColossusIQ REST API (/api/v1/*).
@@ -174,6 +175,14 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
   const segs = (await ctx.params).path ?? [];
   if (segs.length > 6 || segs.some((s) => s.length > 64)) return error(400, "bad_path", "Invalid path.");
   const route = segs.join("/");
+
+  // ── Licence gate (installed builds) ──────────────
+  if (licenseEnforced()) {
+    const lic = await getLicenseStatus();
+    if (!lic.usable) return error(403, "license_required", lic.message);
+    // Past expiry (grace period) the system is read-only; signing in/out must keep working so staff can reach the renewal page.
+    if (lic.readOnly && method !== "GET" && !route.startsWith("auth/")) return error(403, "license_read_only", lic.message);
+  }
 
   // ── CSRF bootstrap ────────────────────────────────
   if (method === "GET" && route === "auth/csrf") {

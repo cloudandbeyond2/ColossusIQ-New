@@ -10,3 +10,7 @@ next-env.d.ts
 .attendance-data.json
 .question-papers-data.json
 .document-history-data.json
+
+# local licence store (dev)
+.data/
+.next-build/
