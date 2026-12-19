@@ -333,7 +333,7 @@ export async function listQuestionPapers(
     try {
       const t = db();
       let collegeUuid: string | null = null;
-      if (collegeId && collegeId !== "all" && collegeId !== "COL-001") {
+      if (collegeId && collegeId !== "all") {
         const col = await t.college.findFirst({
           where: {
             OR: [
@@ -357,7 +357,10 @@ export async function listQuestionPapers(
 
       if (collegeUuid) {
         params.push(collegeUuid);
-        whereClauses.push(`(college_id = $${params.length}::uuid OR college_id IS NULL)`);
+        whereClauses.push(`college_id = $${params.length}::uuid`);
+      } else if (collegeId && collegeId !== "all") {
+        // Specified college did not resolve to a real college UUID — return empty instead of leaking all rows.
+        return { papers: [], total: 0, page, pageSize, totalPages: 1 };
       }
 
       if (codeFilter && codeFilter !== "ALL") {
@@ -468,7 +471,7 @@ export async function listQuestionPapers(
   const all = loadPapers();
   const filtered = all
     .filter((p) => {
-      if (collegeId && p.collegeId !== collegeId && p.collegeId !== "COL-001") return false;
+      if (collegeId && collegeId !== "all" && p.collegeId !== collegeId) return false;
       if (courseCode && courseCode !== "ALL" && !p.courseCode.toLowerCase().includes(courseCode.toLowerCase()) && !p.courseTitle.toLowerCase().includes(courseCode.toLowerCase())) return false;
       if (search && search.trim()) {
         const q = search.toLowerCase();

@@ -36,26 +36,33 @@ export async function resolveUserDepartment(session: SessionPayload): Promise<st
         });
         if (ra?.department?.name) return ra.department.name;
 
-        // 2. Any role assignment for this user with an assigned department
+        // 2. Any role assignment for this user with an assigned department (scoped to current college)
         const anyRa = await db().roleAssignment.findFirst({
           where: {
             userId: session.sub,
+            ...(collegeUuid ? { collegeId: collegeUuid } : {}),
             departmentId: { not: null },
           },
           include: { department: true },
         });
         if (anyRa?.department?.name) return anyRa.department.name;
 
-        // 3. Staff table
+        // 3. Staff table (scoped to current college)
         const staff = await db().staff.findFirst({
-          where: { userId: session.sub },
+          where: {
+            userId: session.sub,
+            ...(collegeUuid ? { collegeId: collegeUuid } : {}),
+          },
           include: { department: true },
         });
         if (staff?.department?.name) return staff.department.name;
 
-        // 4. Student table
+        // 4. Student table (scoped to current college)
         const student = await db().student.findFirst({
-          where: { userId: session.sub },
+          where: {
+            userId: session.sub,
+            ...(collegeUuid ? { collegeId: collegeUuid } : {}),
+          },
           include: { department: true },
         });
         if (student?.department?.name) return student.department.name;

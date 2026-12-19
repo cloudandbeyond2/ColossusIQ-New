@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ColossusIQ — Complete Architecture, Configuration & Workflow Guide</title>
+<style>
+  :root {
+    --brand: #1e2a5a;
+    --brand-2: #34459f;
+    --brand-soft: #e8ebf6;
+    --gold: #c9962b;
+    --gold-soft: #f7eed8;
+    --teal: #0f766e;
+    --teal-soft: #dcf1ee;
+    --rose: #b42318;
+    --rose-soft: #fbe6e4;
+    --amber: #b45309;
+    --amber-soft: #fdf0dc;
+    --sky: #1d5fa8;
+    --sky-soft: #e0ecf8;
+    --bg: #f8f7f2;
+    --surface: #ffffff;
+    --surface-2: #f1efe7;
+    --line: #e0dbce;
+    --ink: #1b2233;
+    --ink-2: #4a5268;
+    --ink-3: #6b7285;
+    --radius: 14px;
+    --shadow: 0 1px 2px rgba(27,34,51,.05), 0 8px 24px -8px rgba(30,42,90,.09);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.62;
+  }
+  /* Layout */
+  .app { display: flex; min-height: 100vh; }
+  .sidebar {
+    width: 280px; flex-shrink: 0; position: sticky; top: 0; height: 100vh;
+    overflow-y: auto; background: #141d42; color: #fff; padding: 22px 16px;
+    border-right: 1px solid rgba(255,255,255,.08);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+  .brand-badge {
+    width: 38px; height: 38px; border-radius: 10px; background: var(--gold); color: #141d42;
+    display: grid; place-items: center; font-weight: 800; font-size: 16px;
+  }
+  .brand h1 { font-size: 16px; margin: 0; letter-spacing: -.01em; }
+  .brand span { display: block; font-size: 11px; color: #b9c3ea; }
+  .nav-group { font-size: 10px; text-transform: uppercase; letter-spacing: .12em; color: #8c99cf; margin: 16px 10px 6px; font-weight: 700; }
+  .sidebar a {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px;
+    color: #dbe2ff; text-decoration: none; font-size: 13px; transition: .15s;
+  }
+  .sidebar a:hover { background: rgba(255,255,255,.09); color: #fff; }
+  .sidebar a.active { background: #efb64d; color: #141d42; font-weight: 700; }
+  .num { font-size: 11px; opacity: .7; min-width: 20px; font-variant-numeric: tabular-nums; }
+  .main { flex: 1; min-width: 0; padding: 30px 42px 80px; max-width: 1140px; }
+  /* Hero */
+  .hero {
+    background: linear-gradient(135deg, #1e2a5a 0%, #2d3e8c 65%, #3c3496 100%);
+    color: #fff; border-radius: 20px; padding: 34px 36px; margin-bottom: 28px;
+    box-shadow: 0 18px 40px -20px rgba(30,42,90,.45);
+  }
+  .hero-tag {
+    display: inline-block; background: rgba(255,255,255,.15); padding: 4px 12px;
+    border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  }
+  .hero h2 { font-size: 30px; margin: 12px 0 8px; line-height: 1.2; letter-spacing: -.02em; }
+  .hero p { margin: 0; color: rgba(255,255,255,.85); max-width: 780px; font-size: 15px; }
+  .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 22px; }
+  .kpi { background: rgba(255,255,255,.11); border: 1px solid rgba(255,255,255,.16); border-radius: 12px; padding: 12px 14px; }
+  .kpi strong { display: block; font-size: 22px; line-height: 1.1; }
+  .kpi span { font-size: 12px; color: rgba(255,255,255,.78); }
+  /* Sections */
+  section {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 28px 30px; margin-bottom: 24px; box-shadow: var(--shadow); scroll-margin-top: 20px;
+  }
+  .sec-head { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 18px; }
+  .sec-num {
+    width: 34px; height: 34px; border-radius: 10px; background: var(--brand-soft); color: var(--brand);
+    display: grid; place-items: center; font-weight: 800; font-size: 14px; flex-shrink: 0;
+  }
+  section h3 { margin: 0; font-size: 21px; letter-spacing: -.015em; }
+  section .subtitle { margin: 2px 0 0; color: var(--ink-3); font-size: 13px; }
+  h4 { margin: 20px 0 8px; font-size: 15px; color: var(--brand); }
+  p { margin: 0 0 12px; font-size: 14.5px; color: var(--ink-2); }
+  ul, ol { margin: 6px 0 14px; padding-left: 20px; color: var(--ink-2); font-size: 14px; }
+  li { margin-bottom: 5px; }
+  /* Callouts */
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin: 14px 0; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 14px 0; }
+  .card {
+    border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px; background: #fcfcfa;
+  }
+  .card h5 { margin: 0 0 6px; font-size: 14px; color: var(--ink); }
+  .card p, .card li { font-size: 13px; }
+  .callout {
+    border-radius: 11px; padding: 13px 16px; margin: 14px 0; font-size: 13.5px; border-left: 4px solid;
+  }
+  .callout.info { background: var(--sky-soft); border-color: var(--sky); color: #123e70; }
+  .callout.warn { background: var(--amber-soft); border-color: var(--amber); color: #78350f; }
+  .callout.ok { background: var(--teal-soft); border-color: var(--teal); color: #115e59; }
+  .callout.danger { background: var(--rose-soft); border-color: var(--rose); color: #7f1d1d; }
+  /* Badges & Code */
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap;
+  }
+  .b-live { background: var(--teal-soft); color: var(--teal); }
+  .b-gap { background: var(--amber-soft); color: var(--amber); }
+  .b-sec { background: var(--rose-soft); color: var(--rose); }
+  .b-brand { background: var(--brand-soft); color: var(--brand); }
+  .b-both { background: var(--sky-soft); color: var(--sky); }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: var(--surface-2); padding: 2px 6px; border-radius: 6px; font-size: 12.5px; color: #1e2a5a;
+  }
+  pre {
+    background: #141d42; color: #e8ecff; padding: 16px; border-radius: 12px; overflow-x: auto;
+    font-size: 12.5px; line-height: 1.55; margin: 12px 0;
+  }
+  /* Tables */
+  .table-wrap { overflow-x: auto; margin: 14px 0; border: 1px solid var(--line); border-radius: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
+  th { background: var(--surface-2); text-align: left; padding: 10px 12px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); border-bottom: 1px solid var(--line); }
+  td { padding: 10px 12px; border-bottom: 1px solid #efece3; vertical-align: top; color: var(--ink-2); }
+  tr:last-child td { border-bottom: none; }
+  .yes { color: var(--teal); font-weight: 800; text-align: center; }
+  .no { color: #b6bcc9; text-align: center; }
+  /* Diagrams */
+  .diagram {
+    background: #fcfcfa; border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px; margin: 14px 0; overflow-x: auto; text-align: center;
+  }
+  .diagram svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+  .caption { font-size: 12px; color: var(--ink-3); margin-top: 8px; }
+  /* Controls */
+  .filter-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+  .filter-bar input {
+    padding: 8px 12px; border: 1px solid var(--line); border-radius: 9px; font-size: 13px; min-width: 240px;
+  }
+  .btn {
+    padding: 7px 12px; border-radius: 9px; border: 1px solid var(--line); background: #fff;
+    font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--ink-2);
+  }
+  .btn.active, .btn:hover { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .mobile-btn { display: none; position: fixed; bottom: 16px; right: 16px; z-index: 99; background: var(--brand); color: #fff; border: none; border-radius: 999px; padding: 12px 18px; font-weight: 700; box-shadow: 0 8px 20px rgba(0,0,0,.25); }
+  @media (max-width: 980px) {
+    .sidebar { position: fixed; left: -290px; z-index: 90; transition: left .2s; }
+    .sidebar.open { left: 0; }
+    .mobile-btn { display: block; }
+    .main { padding: 20px 16px 80px; }
+    .kpi-row { grid-template-columns: repeat(2, 1fr); }
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  }
+  @media print {
+    .sidebar, .mobile-btn, .filter-bar { display: none !important; }
+    .main { max-width: none; padding: 0; }
+    section { break-inside: avoid; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+<button class="mobile-btn" onclick="document.querySelector('.sidebar').classList.toggle('open')">☰ Menu</button>
+<div class="app">
+  <!-- SIDEBAR -->
+  <nav class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-badge">CQ</div>
+      <div>
+        <h1>ColossusIQ Blueprint</h1>
+        <span>Technical Owner Handbook</span>
+      </div>
+    </div>
+    <div class="nav-group">Foundation</div>
+    <a href="#s1"><span class="num">01</span> System Architecture</a>
+    <a href="#s2"><span class="num">02</span> ABC College Hierarchy</a>
+    <a href="#s3"><span class="num">03</span> Demo vs Production</a>
+    <div class="nav-group">Core Engineering</div>
+    <a href="#s4"><span class="num">04</span> Auth &amp; Security (RBAC)</a>
+    <a href="#s5"><span class="num">05</span> Database &amp; ER Diagram</a>
+    <a href="#s6"><span class="num">06</span> API Integration</a>
+    <a href="#s7"><span class="num">07</span> ₹25,000 Payment Flow</a>
+    <div class="nav-group">Operations &amp; Audit</div>
+    <a href="#s8"><span class="num">08</span> Deployment &amp; DevOps</a>
+    <a href="#s9"><span class="num">09</span> Security Review &amp; Risks</a>
+    <a href="#s10"><span class="num">10</span> Complete Data Flows</a>
+    <a href="#s11"><span class="num">11</span> Who Controls What?</a>
+    <a href="#s12"><span class="num">12</span> File-by-File Map</a>
+    <a href="#s13"><span class="num">13</span> Core Business Logic</a>
+  </nav>
+
+  <!-- MAIN CONTENT -->
+  <main class="main">
+    <header class="hero">
+      <span class="hero-tag">Verified Against Actual Repository · Zero Guesswork</span>
+      <h2>ColossusIQ — Complete Application Architecture, Configuration &amp; Workflow Guide</h2>
+      <p>
+        Written for you as the <strong>technical owner</strong> of an AI-built Higher-Education OS. Every role, file path, API endpoint, database model, payment flow, and security control below was verified directly inside <code>d:\ColossusIQ-New\frontend</code> — and every missing production piece is clearly flagged.
+      </p>
+      <div class="kpi-row">
+        <div class="kpi"><strong>Next.js 16.3</strong><span>React 19 · Tailwind v4 · TS 6</span></div>
+        <div class="kpi"><strong>8 Real Roles</strong><span>26 fine-grained permissions</span></div>
+        <div class="kpi"><strong>105+ Models</strong><span>Prisma 6 + PostgreSQL / Memory</span></div>
+        <div class="kpi"><strong>4 Gateways</strong><span>Razorpay · PayU · CCAvenue · PayPal</span></div>
+      </div>
+    </header>
+
+    <!-- SECTION 1 -->
+    <section id="s1">
+      <div class="sec-head">
+        <div class="sec-num">01</div>
+        <div>
+          <h3>Complete Application Architecture</h3>
+          <p class="subtitle">How the browser, Next.js server, API routes, database, and external services talk to each other</p>
+        </div>
+      </div>
+      <p><strong>What it is in simple words:</strong> ColossusIQ is a <strong>full-stack monolith</strong> built with <code>Next.js 16.3.6</code> (App Router). Instead of having two separate servers (one for frontend React and another for backend Node/Express), Next.js handles <em>both</em> the UI pages and the backend API endpoints inside <code>frontend/</code>.</p>
+
+      <div class="diagram">
+        <svg viewBox="0 0 920 310" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#1e2a5a"/>
+            </marker>
+          </defs>
+          <!-- Layer 1: Browser -->
+          <rect x="20" y="95" width="150" height="120" rx="12" fill="#e8ebf6" stroke="#1e2a5a" stroke-width="2"/>
+          <text x="95" y="130" text-anchor="middle" font-size="13" font-weight="700" fill="#1e2a5a">User Browser</text>
+          <text x="95" y="152" text-anchor="middle" font-size="11" fill="#4a5268">React 19 + TanStack</text>
+          <text x="95" y="169" text-anchor="middle" font-size="11" fill="#4a5268">Query + Tailwind v4</text>
+          <text x="95" y="192" text-anchor="middle" font-size="10" fill="#0f766e">HttpOnly Cookie + CSRF</text>
+
+          <!-- Layer 2: Proxy -->
+          <rect x="220" y="95" width="150" height="120" rx="12" fill="#fdf0dc" stroke="#b45309" stroke-width="2"/>
+          <text x="295" y="128" text-anchor="middle" font-size="13" font-weight="700" fill="#78350f">Security Gate</text>
+          <text x="295" y="148" text-anchor="middle" font-size="11" fill="#78350f">src/proxy.ts</text>
+          <text x="295" y="168" text-anchor="middle" font-size="10.5" fill="#4a5268">CSP Nonce · Auth Check</text>
+          <text x="295" y="185" text-anchor="middle" font-size="10.5" fill="#4a5268">Role → Portal Isolation</text>
+
+          <!-- Layer 3: Next.js App -->
+          <rect x="420" y="30" width="210" height="110" rx="12" fill="#dcf1ee" stroke="#0f766e" stroke-width="2"/>
+          <text x="525" y="60" text-anchor="middle" font-size="13" font-weight="700" fill="#0f766e">App Router Pages (UI)</text>
+          <text x="525" y="80" text-anchor="middle" font-size="11" fill="#1b2233">src/app/[role]/[module]/page.tsx</text>
+          <text x="525" y="98" text-anchor="middle" font-size="10.5" fill="#4a5268">Server guard: requireRole()</text>
+          <text x="525" y="116" text-anchor="middle" font-size="10.5" fill="#4a5268">Fee lock + Tenant branding</text>
+
+          <rect x="420" y="170" width="210" height="110" rx="12" fill="#e0ecf8" stroke="#1d5fa8" stroke-width="2"/>
+          <text x="525" y="200" text-anchor="middle" font-size="13" font-weight="700" fill="#1d5fa8">Backend API Routes</text>
+          <text x="525" y="220" text-anchor="middle" font-size="10.5" fill="#1b2233">/api/v1/[...path]/route.ts</text>
+          <text x="525" y="238" text-anchor="middle" font-size="10.5" fill="#1b2233">/api/payments/[gw]/return|webhook</text>
+          <text x="525" y="256" text-anchor="middle" font-size="10.5" fill="#4a5268">Delegates to lib/api/mock/router.ts</text>
+
+          <!-- Layer 4: Data & External -->
+          <rect x="690" y="30" width="210" height="110" rx="12" fill="#141d42" stroke="#141d42" stroke-width="2"/>
+          <text x="795" y="60" text-anchor="middle" font-size="13" font-weight="700" fill="#efb64d">Data Layer (DATA_BACKEND)</text>
+          <text x="795" y="82" text-anchor="middle" font-size="11" fill="#fff">postgres → Prisma 6 → PostgreSQL</text>
+          <text x="795" y="100" text-anchor="middle" font-size="11" fill="#b9c3ea">memory → In-RAM demo store</text>
+          <text x="795" y="119" text-anchor="middle" font-size="10" fill="#9fb0f0">Scoped via withRequestContext()</text>
+
+          <rect x="690" y="170" width="210" height="110" rx="12" fill="#fbe6e4" stroke="#b42318" stroke-width="2"/>
+          <text x="795" y="198" text-anchor="middle" font-size="13" font-weight="700" fill="#7f1d1d">External Integrations</text>
+          <text x="795" y="218" text-anchor="middle" font-size="10.5" fill="#4a5268">AI: Gemini · Anthropic · OpenAI</text>
+          <text x="795" y="236" text-anchor="middle" font-size="10.5" fill="#4a5268">Payments: Razorpay · PayU · CC · PP</text>
+          <text x="795" y="254" text-anchor="middle" font-size="10.5" fill="#4a5268">Storage: S3/GCS/Azure · Mail · SMS</text>
+
+          <!-- Arrows -->
+          <line x1="170" y1="155" x2="218" y2="155" stroke="#1e2a5a" stroke-width="2" marker-end="url(#arr)"/>
+          <line x1="370" y1="130" x2="418" y2="90" stroke="#1e2a5a" stroke-width="2" marker-end="url(#arr)"/>
+          <line x1="370" y1="180" x2="418" y2="220" stroke="#1e2a5a" stroke-width="2" marker-end="url(#arr)"/>
+          <line x1="630" y1="85" x2="688" y2="85" stroke="#1e2a5a" stroke-width="2" marker-end="url(#arr)"/>
+          <line x1="630" y1="205" x2="688" y2="115" stroke="#1e2a5a" stroke-width="2" marker-end="url(#arr)"/>
+          <line x1="630" y1="230" x2="688" y2="230" stroke="#1e2a5a" stroke-width="2" marker-end="url(#arr)"/>
+        </svg>
+        <div class="caption">Figure 1 — Actual ColossusIQ request flow verified from <code>src/proxy.ts</code>, <code>src/app/api/</code>, and <code>src/lib/</code>.</div>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <h5><code>src/app/</code> — Routes &amp; Pages</h5>
+          <p>Holds marketing pages <code>(marketing)</code>, college microsites <code>(college-site)</code>, login/MFA, public certificate verify <code>/verify</code>, dynamic role portals <code>/[role]/[module]</code>, and API routes.</p>
+        </div>
+        <div class="card">
+          <h5><code>src/components/</code> — UI Layer</h5>
+          <p>Shared shell (<code>shell/app-shell.tsx</code>, <code>topbar.tsx</code>), primitives (<code>ui/primitives.tsx</code>), module templates, and bespoke portal modules (<code>portal/bespoke/</code>).</p>
+        </div>
+        <div class="card">
+          <h5><code>src/lib/</code> — Brain &amp; Data</h5>
+          <p>Authentication (<code>auth/</code>), payment gateways (<code>billing/</code>), AI clients (<code>ai/</code>), integrations (<code>integrations/</code>), Zod schemas, mock router, and Prisma Postgres stores.</p>
+        </div>
+      </div>
+      <div class="callout info">
+        <strong>Common Mistake:</strong> Beginners often think "mock" means fake data only. In ColossusIQ, <code>src/lib/api/mock/router.ts</code> is actually the <em>real internal server router</em> — when <code>DATA_BACKEND=postgres</code>, it reads and writes real PostgreSQL data via Prisma!
+      </div>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section id="s2">
+      <div class="sec-head">
+        <div class="sec-num">02</div>
+        <div>
+          <h3>College Hierarchy &amp; User Management (ABC Engineering College)</h3>
+          <p class="subtitle">Comparing the ideal real-world hierarchy with the 8 roles actually implemented in <code>src/lib/auth/roles.ts</code></p>
+        </div>
+      </div>
+      <p>Let's map <strong>ABC Engineering College</strong> (under a University tenant) onto your <em>actual</em> codebase. Notice how ColossusIQ currently implements <strong>8 distinct roles</strong> — some real-world roles (Chairman, College Admin, IT Admin, Accountant, Parent) do <strong>not</strong> exist as separate role codes yet.</p>
+
+      <div class="diagram">
+        <svg viewBox="0 0 920 265" xmlns="http://www.w3.org/2000/svg">
+          <!-- Level 1: University Super Admin -->
+          <rect x="335" y="15" width="250" height="52" rx="10" fill="#141d42"/>
+          <text x="460" y="38" text-anchor="middle" font-size="12.5" font-weight="700" fill="#efb64d">University Super Admin (admin)</text>
+          <text x="460" y="55" text-anchor="middle" font-size="10" fill="#dbe2ff">All colleges · Billing · AI Gov · Module Control</text>
+
+          <!-- Connector lines -->
+          <line x1="460" y1="67" x2="460" y2="95" stroke="#1e2a5a" stroke-width="2"/>
+          <line x1="170" y1="95" x2="770" y2="95" stroke="#1e2a5a" stroke-width="2"/>
+          <line x1="170" y1="95" x2="170" y2="112" stroke="#1e2a5a" stroke-width="2"/>
+          <line x1="460" y1="95" x2="460" y2="112" stroke="#1e2a5a" stroke-width="2"/>
+          <line x1="770" y1="95" x2="770" y2="112" stroke="#1e2a5a" stroke-width="2"/>
+
+          <!-- Level 2 -->
+          <rect x="50" y="112" width="240" height="50" rx="10" fill="#e8ebf6" stroke="#1e2a5a" stroke-width="1.8"/>
+          <text x="170" y="134" text-anchor="middle" font-size="12" font-weight="700" fill="#1e2a5a">College Principal (institution)</text>
+          <text x="170" y="150" text-anchor="middle" font-size="10" fill="#4a5268">ABC Engineering College head</text>
+
+          <rect x="340" y="112" width="240" height="50" rx="10" fill="#fdf0dc" stroke="#b45309" stroke-width="1.8" stroke-dasharray="5,4"/>
+          <text x="460" y="134" text-anchor="middle" font-size="11.5" font-weight="700" fill="#78350f">Chairman / IT Admin / Accountant</text>
+          <text x="460" y="150" text-anchor="middle" font-size="10" fill="#78350f">Recommended (not separate roles yet)</text>
+
+          <rect x="650" y="112" width="240" height="50" rx="10" fill="#e0ecf8" stroke="#1d5fa8" stroke-width="1.8"/>
+          <text x="770" y="134" text-anchor="middle" font-size="12" font-weight="700" fill="#1d5fa8">External Recruiter (recruiter)</text>
+          <text x="770" y="150" text-anchor="middle" font-size="10" fill="#4a5268">Cross-college verified talent search</text>
+
+          <!-- Level 3 under Principal -->
+          <line x1="170" y1="162" x2="170" y2="188" stroke="#1e2a5a" stroke-width="2"/>
+          <line x1="75" y1="188" x2="495" y2="188" stroke="#1e2a5a" stroke-width="2"/>
+          <line x1="75" y1="188" x2="75" y2="202" stroke="#1e2a5a" stroke-width="2"/>
+          <line x1="215" y1="188" x2="215" y2="202" stroke="#1e2a5a" stroke-width="2"/>
+          <line x1="355" y1="188" x2="355" y2="202" stroke="#1e2a5a" stroke-width="2"/>
+          <line x1="495" y1="188" x2="495" y2="202" stroke="#1e2a5a" stroke-width="2"/>
+
+          <rect x="10" y="202" width="130" height="48" rx="9" fill="#dcf1ee" stroke="#0f766e" stroke-width="1.5"/>
+          <text x="75" y="223" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f766e">HOD (hod)</text>
+          <text x="75" y="238" text-anchor="middle" font-size="9.5" fill="#4a5268">Dept. Courses &amp; Staff</text>
+
+          <rect x="150" y="202" width="130" height="48" rx="9" fill="#dcf1ee" stroke="#0f766e" stroke-width="1.5"/>
+          <text x="215" y="223" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f766e">Faculty (faculty)</text>
+          <text x="215" y="238" text-anchor="middle" font-size="9.5" fill="#4a5268">Classes &amp; Grading</text>
+
+          <rect x="290" y="202" width="130" height="48" rx="9" fill="#dcf1ee" stroke="#0f766e" stroke-width="1.5"/>
+          <text x="355" y="223" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f766e">Placement (placement)</text>
+          <text x="355" y="238" text-anchor="middle" font-size="9.5" fill="#4a5268">Drives &amp; Readiness</text>
+
+          <rect x="430" y="202" width="130" height="48" rx="9" fill="#dcf1ee" stroke="#0f766e" stroke-width="1.5"/>
+          <text x="495" y="223" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f766e">Incubation (incubation)</text>
+          <text x="495" y="238" text-anchor="middle" font-size="9.5" fill="#4a5268">Startups &amp; Mentors</text>
+
+          <!-- Students & Parents -->
+          <rect x="595" y="202" width="145" height="48" rx="9" fill="#e8ebf6" stroke="#1e2a5a" stroke-width="1.5"/>
+          <text x="667" y="223" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e2a5a">Student (student)</text>
+          <text x="667" y="238" text-anchor="middle" font-size="9.5" fill="#4a5268">Own courses, exams, fees</text>
+
+          <rect x="755" y="202" width="145" height="48" rx="9" fill="#fdf0dc" stroke="#b45309" stroke-width="1.5" stroke-dasharray="5,4"/>
+          <text x="827" y="223" text-anchor="middle" font-size="11.5" font-weight="700" fill="#78350f">Parent</text>
+          <text x="827" y="238" text-anchor="middle" font-size="9.5" fill="#78350f">Not implemented yet</text>
+        </svg>
+        <div class="caption">Figure 2 — Solid boxes = real implemented roles in <code>src/lib/auth/roles.ts</code>. Dashed boxes = future recommended roles.</div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h5>Key Governance Answers (Actual Code)</h5>
+          <ul>
+            <li><strong>Actual head of ABC Engineering College:</strong> <code>institution</code> (College Principal).</li>
+            <li><strong>Controls the whole platform:</strong> <code>admin</code> (University Super Admin, scope <code>"all"</code>).</li>
+            <li><strong>Who creates Super Admin?</strong> Bootstrapped via database seed / script (<code>npm run db:dev-accounts</code> in dev; controlled SQL/CLI in prod — never via public signup!).</li>
+            <li><strong>Who creates College Admin / Principal &amp; users?</strong> <code>admin</code> (<code>users:manage</code>, <code>colleges:manage</code>) and <code>institution</code> (<code>users:manage</code>, <code>staff:manage</code>).</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h5>Operational Authority (Actual Code)</h5>
+          <ul>
+            <li><strong>Student admissions:</strong> Managed by <code>institution</code> &amp; <code>admin</code> (<code>admissions:manage</code>).</li>
+            <li><strong>Departments:</strong> Managed by <code>institution</code>, <code>hod</code>, and <code>admin</code> (<code>department:manage</code>).</li>
+            <li><strong>Fees &amp; Billing:</strong> Currently <strong>only</strong> <code>admin</code> has <code>billing:manage</code>. There is no separate college <code>accountant</code> role yet.</li>
+            <li><strong>Certificate Authorization:</strong> Only <code>institution</code> (Principal) holds <code>certificates:authorize</code>!</li>
+          </ul>
+        </div>
+      </div>
+
+      <h4>Interactive Role-Permission Matrix (Exact Data from <code>ROLE_PERMISSIONS</code>)</h4>
+      <div class="filter-bar">
+        <input id="permSearch" type="text" placeholder="Filter permission (e.g. billing, audit, courses)..." oninput="filterPermTable()" />
+      </div>
+      <div class="table-wrap">
+        <table id="permTable">
+          <thead>
+            <tr>
+              <th>Permission</th>
+              <th>student</th><th>faculty</th><th>hod</th><th>placement</th><th>incubation</th><th>institution</th><th>recruiter</th><th>admin</th>
+            </tr>
+          </thead>
+          <tbody id="permBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 3 -->
+    <section id="s3">
+      <div class="sec-head">
+        <div class="sec-num">03</div>
+        <div>
+          <h3>Demo vs Development vs Staging vs Production</h3>
+          <p class="subtitle">How environments are separated using <code>DATA_BACKEND</code>, <code>NEXT_PUBLIC_API_MODE</code>, and secrets</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Aspect</th>
+              <th>Demo / Memory</th>
+              <th>Development</th>
+              <th>Staging (Recommended)</th>
+              <th>Production (Live)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong><code>DATA_BACKEND</code></strong></td>
+              <td><code>memory</code> (RAM, resets on restart)</td>
+              <td><code>postgres</code> (local/dev DB)</td>
+              <td><code>postgres</code> (staging DB copy)</td>
+              <td><code>postgres</code> (managed HA DB)</td>
+            </tr>
+            <tr>
+              <td><strong>Who accesses?</strong></td>
+              <td>Prospects, evaluators</td>
+              <td>Developers</td>
+              <td>QA, Principal, internal reviewers</td>
+              <td>Real students, faculty, recruiters</td>
+            </tr>
+            <tr>
+              <td><strong>Users &amp; data</strong></td>
+              <td>Built-in sample data (<code>demo@ait.edu.in</code>)</td>
+              <td>Seeded via <code>npm run db:dev-accounts</code></td>
+              <td>Anonymized realistic test data</td>
+              <td>Real student/college records</td>
+            </tr>
+            <tr>
+              <td><strong>Payment Gateway</strong></td>
+              <td>Disabled or sandbox keys</td>
+              <td>Razorpay / PayU <strong>Test</strong> keys</td>
+              <td>Gateway <strong>Test</strong> mode + staging webhook</td>
+              <td>Gateway <strong>Live</strong> keys + HTTPS webhook</td>
+            </tr>
+            <tr>
+              <td><strong>Domain &amp; URL</strong></td>
+              <td><code>demo.yourapp.com</code></td>
+              <td><code>http://localhost:3000</code></td>
+              <td><code>staging.yourapp.com</code></td>
+              <td><code>https://campus.yourapp.com</code></td>
+            </tr>
+            <tr>
+              <td><strong>Secrets</strong></td>
+              <td>Disposable demo keys</td>
+              <td><code>.env.local</code> (never committed)</td>
+              <td>Hosting secret manager (staging)</td>
+              <td>Hosting secret manager (prod, rotated)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout warn">
+        <strong>Crucial Rule:</strong> Never point Development or Demo at the Production <code>DATABASE_URL</code>, and never put Live Razorpay keys or real student phone numbers inside a Demo environment.
+      </div>
+    </section>
+
+    <!-- SECTION 4 -->
+    <section id="s4">
+      <div class="sec-head">
+        <div class="sec-num">04</div>
+        <div>
+          <h3>Authentication, Authorization &amp; MFA</h3>
+          <p class="subtitle">How every login and page request is verified in 3 independent layers</p>
+        </div>
+      </div>
+
+      <div class="diagram">
+        <svg viewBox="0 0 920 155" xmlns="http://www.w3.org/2000/svg">
+          <defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 1L10 5L0 9z" fill="#1e2a5a"/></marker></defs>
+          <rect x="10" y="35" width="135" height="80" rx="10" fill="#e8ebf6" stroke="#1e2a5a" stroke-width="1.8"/>
+          <text x="77" y="65" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e2a5a">1. Login Form</text>
+          <text x="77" y="83" text-anchor="middle" font-size="10" fill="#4a5268">Argon2id verify</text>
+          <text x="77" y="98" text-anchor="middle" font-size="10" fill="#4a5268">+ CSRF token</text>
+
+          <rect x="170" y="35" width="135" height="80" rx="10" fill="#fdf0dc" stroke="#b45309" stroke-width="1.8"/>
+          <text x="237" y="65" text-anchor="middle" font-size="11.5" font-weight="700" fill="#78350f">2. TOTP MFA</text>
+          <text x="237" y="83" text-anchor="middle" font-size="10" fill="#78350f">AES-256-GCM</text>
+          <text x="237" y="98" text-anchor="middle" font-size="10" fill="#4a5268">6-digit code</text>
+
+          <rect x="330" y="35" width="145" height="80" rx="10" fill="#e0ecf8" stroke="#1d5fa8" stroke-width="1.8"/>
+          <text x="402" y="65" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d5fa8">3. Signed Cookie</text>
+          <text x="402" y="83" text-anchor="middle" font-size="10" fill="#4a5268">ciq_session (HMAC)</text>
+          <text x="402" y="98" text-anchor="middle" font-size="10" fill="#4a5268">HttpOnly · 8h TTL</text>
+
+          <rect x="500" y="35" width="135" height="80" rx="10" fill="#dcf1ee" stroke="#0f766e" stroke-width="1.8"/>
+          <text x="567" y="65" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f766e">4. src/proxy.ts</text>
+          <text x="567" y="83" text-anchor="middle" font-size="10" fill="#4a5268">Verify + Role Check</text>
+          <text x="567" y="98" text-anchor="middle" font-size="10" fill="#4a5268">+ CSP Nonce</text>
+
+          <rect x="660" y="35" width="245" height="80" rx="10" fill="#141d42"/>
+          <text x="782" y="65" text-anchor="middle" font-size="11.5" font-weight="700" fill="#efb64d">5. requireRole() (Server Guard)</text>
+          <text x="782" y="83" text-anchor="middle" font-size="10" fill="#fff">Checks College Active + Fee Lock</text>
+          <text x="782" y="98" text-anchor="middle" font-size="10" fill="#b9c3ea">+ Blocked Modules + API perms</text>
+
+          <line x1="145" y1="75" x2="168" y2="75" stroke="#1e2a5a" stroke-width="2" marker-end="url(#arr2)"/>
+          <line x1="305" y1="75" x2="328" y2="75" stroke="#1e2a5a" stroke-width="2" marker-end="url(#arr2)"/>
+          <line x1="475" y1="75" x2="498" y2="75" stroke="#1e2a5a" stroke-width="2" marker-end="url(#arr2)"/>
+          <line x1="635" y1="75" x2="658" y2="75" stroke="#1e2a5a" stroke-width="2" marker-end="url(#arr2)"/>
+        </svg>
+        <div class="caption">Figure 3 — Multi-layer authentication &amp; authorization chain verified in <code>src/lib/auth/</code> and <code>src/proxy.ts</code>.</div>
+      </div>
+
+      <ul>
+        <li><strong>Session Format (not standard JWT):</strong> <code>base64url(JSON) + "." + base64url(HMAC-SHA256)</code> stored in <code>ciq_session</code> (HttpOnly, Secure, SameSite=Strict, max 8 hours). JavaScript cannot read it — blocking XSS token theft.</li>
+        <li><strong>CSRF Protection:</strong> Mutating requests require matching <code>ciq_csrf</code> cookie and <code>x-csrf-token</code> header checked using constant-time <code>safeEqual()</code>.</li>
+        <li><strong>Password Security (Postgres mode):</strong> Hashed using <strong>Argon2id</strong> (<code>@node-rs/argon2</code>, OWASP parameters: 19 MiB, t=2, p=1) in <code>src/lib/data/postgres/auth.ts</code>.</li>
+        <li><strong>MFA at Rest:</strong> TOTP authenticator secrets are encrypted with <strong>AES-256-GCM</strong> derived from <code>MFA_ENCRYPTION_KEY</code> (32+ chars required).</li>
+        <li><strong>Automatic Locks:</strong> Suspended colleges are blocked immediately inside <code>requireRole()</code>, and students with unpaid overdue fees are restricted to <code>/student/fee-payment</code> and <code>/student/notice-board</code>.</li>
+      </ul>
+    </section>
+
+    <!-- SECTION 5 -->
+    <section id="s5">
+      <div class="sec-head">
+        <div class="sec-num">05</div>
+        <div>
+          <h3>Database Architecture &amp; ER Diagram</h3>
+          <p class="subtitle">PostgreSQL via Prisma 6 (<code>frontend/prisma/schema.prisma</code>) — 105+ models isolated per college tenant</p>
+        </div>
+      </div>
+      <div class="diagram">
+        <svg viewBox="0 0 920 260" xmlns="http://www.w3.org/2000/svg">
+          <!-- University -->
+          <rect x="20" y="20" width="160" height="72" rx="8" fill="#141d42"/>
+          <text x="100" y="42" text-anchor="middle" font-size="12" font-weight="700" fill="#efb64d">University</text>
+          <text x="100" y="60" text-anchor="middle" font-size="10" fill="#fff">PK id (uni-tntu)</text>
+          <text x="100" y="76" text-anchor="middle" font-size="10" fill="#b9c3ea">1 → Many Colleges</text>
+
+          <!-- College -->
+          <rect x="235" y="20" width="180" height="82" rx="8" fill="#e8ebf6" stroke="#1e2a5a" stroke-width="1.8"/>
+          <text x="325" y="42" text-anchor="middle" font-size="12" font-weight="700" fill="#1e2a5a">College</text>
+          <text x="325" y="60" text-anchor="middle" font-size="10" fill="#4a5268">PK id · FK universityId</text>
+          <text x="325" y="75" text-anchor="middle" font-size="10" fill="#4a5268">status · stream · branding</text>
+          <text x="325" y="90" text-anchor="middle" font-size="10" fill="#0f766e">Tenant Isolation Scope</text>
+
+          <!-- Department -->
+          <rect x="470" y="20" width="180" height="72" rx="8" fill="#dcf1ee" stroke="#0f766e" stroke-width="1.8"/>
+          <text x="560" y="42" text-anchor="middle" font-size="12" font-weight="700" fill="#0f766e">Department</text>
+          <text x="560" y="60" text-anchor="middle" font-size="10" fill="#4a5268">via CollegeDepartment</text>
+          <text x="560" y="76" text-anchor="middle" font-size="10" fill="#4a5268">Links Courses &amp; Faculty</text>
+
+          <!-- Course -->
+          <rect x="705" y="20" width="190" height="72" rx="8" fill="#e0ecf8" stroke="#1d5fa8" stroke-width="1.8"/>
+          <text x="800" y="42" text-anchor="middle" font-size="12" font-weight="700" fill="#1d5fa8">Course / LearningCourse</text>
+          <text x="800" y="60" text-anchor="middle" font-size="10" fill="#4a5268">PK id · Units · Lessons</text>
+          <text x="800" y="76" text-anchor="middle" font-size="10" fill="#4a5268">Quizzes · Assignments</text>
+
+          <!-- User -->
+          <rect x="20" y="150" width="190" height="86" rx="8" fill="#fdf0dc" stroke="#b45309" stroke-width="1.8"/>
+          <text x="115" y="172" text-anchor="middle" font-size="12" font-weight="700" fill="#78350f">User + Auth Tables</text>
+          <text x="115" y="190" text-anchor="middle" font-size="10" fill="#4a5268">UserCredential (Argon2id)</text>
+          <text x="115" y="205" text-anchor="middle" font-size="10" fill="#4a5268">UserMfa (AES-256-GCM)</text>
+          <text x="115" y="220" text-anchor="middle" font-size="10" fill="#4a5268">RoleAssignment · UserSession</text>
+
+          <!-- Student & Staff -->
+          <rect x="260" y="150" width="180" height="86" rx="8" fill="#e8ebf6" stroke="#1e2a5a" stroke-width="1.8"/>
+          <text x="350" y="172" text-anchor="middle" font-size="12" font-weight="700" fill="#1e2a5a">Student &amp; Staff</text>
+          <text x="350" y="190" text-anchor="middle" font-size="10" fill="#4a5268">FK collegeId · departmentId</text>
+          <text x="350" y="205" text-anchor="middle" font-size="10" fill="#4a5268">AttendanceSession / Record</text>
+          <text x="350" y="220" text-anchor="middle" font-size="10" fill="#4a5268">Certificate · QuizAttempt</text>
+
+          <!-- Billing -->
+          <rect x="490" y="150" width="200" height="86" rx="8" fill="#fbe6e4" stroke="#b42318" stroke-width="1.8"/>
+          <text x="590" y="172" text-anchor="middle" font-size="12" font-weight="700" fill="#7f1d1d">Billing &amp; Fees</text>
+          <text x="590" y="190" text-anchor="middle" font-size="10" fill="#4a5268">BillingSettings · CollegeBilling</text>
+          <text x="590" y="205" text-anchor="middle" font-size="10" fill="#4a5268">StudentDue (year, status)</text>
+          <text x="590" y="220" text-anchor="middle" font-size="10" fill="#4a5268">FeePayment · FeeReminder</text>
+
+          <!-- Audit & Config -->
+          <rect x="735" y="150" width="160" height="86" rx="8" fill="#f1efe7" stroke="#6b7285" stroke-width="1.8"/>
+          <text x="815" y="172" text-anchor="middle" font-size="12" font-weight="700" fill="#1b2233">Governance</text>
+          <text x="815" y="190" text-anchor="middle" font-size="10" fill="#4a5268">AuditLog (every action)</text>
+          <text x="815" y="205" text-anchor="middle" font-size="10" fill="#4a5268">PlatformIntegration</text>
+          <text x="815" y="220" text-anchor="middle" font-size="10" fill="#4a5268">AiProviderSetting · Module</text>
+
+          <!-- Connectors -->
+          <line x1="180" y1="56" x2="235" y2="56" stroke="#1e2a5a" stroke-width="2"/>
+          <line x1="415" y1="56" x2="470" y2="56" stroke="#1e2a5a" stroke-width="2"/>
+          <line x1="650" y1="56" x2="705" y2="56" stroke="#1e2a5a" stroke-width="2"/>
+          <line x1="325" y1="102" x2="325" y2="150" stroke="#1e2a5a" stroke-width="1.8"/>
+          <line x1="210" y1="193" x2="260" y2="193" stroke="#1e2a5a" stroke-width="1.8"/>
+          <line x1="440" y1="193" x2="490" y2="193" stroke="#1e2a5a" stroke-width="1.8"/>
+          <line x1="690" y1="193" x2="735" y2="193" stroke="#6b7285" stroke-width="1.5" stroke-dasharray="4,3"/>
+        </svg>
+        <div class="caption">Figure 4 — Simplified ER relationship map of the real models in <code>frontend/prisma/schema.prisma</code>.</div>
+      </div>
+      <ul>
+        <li><strong>Migrations &amp; Seeds:</strong> <code>npm run db:migrate</code> runs <code>prisma migrate deploy</code>; <code>npm run db:seed</code> executes SQL seed files; <code>npm run db:test</code> tests DB constraints.</li>
+        <li><strong>Request Context Isolation:</strong> Every server DB call wraps inside <code>withRequestContext({ scope: session.college, sub: session.sub, readOnly })</code> so one college can never leak data into another.</li>
+        <li><strong>Backups (Production Recommendation):</strong> Schedule automated daily PostgreSQL snapshots (<code>pg_dump</code> or managed RDS/Supabase PITR) stored in encrypted off-site S3 storage, and test restores quarterly.</li>
+      </ul>
+    </section>
+
+    <!-- SECTION 6 -->
+    <section id="s6">
+      <div class="sec-head">
+        <div class="sec-num">06</div>
+        <div>
+          <h3>API Integration Architecture</h3>
+          <p class="subtitle">How frontend calls internal APIs and how the server calls AI, Email, SMS, WhatsApp, and Storage</p>
+        </div>
+      </div>
+      <p><strong>What is an API?</strong> Think of an API as a <em>waiter in a restaurant</em>: the browser (customer) asks for data via <code>apiFetch()</code>, the backend route (kitchen) verifies your cookie &amp; role, fetches from PostgreSQL or an external provider, validates with Zod, and returns clean JSON.</p>
+      <pre>// Real endpoint examples verified from src/lib/api/mock/router.ts:
+GET    /api/v1/university/overview         → Super Admin dashboard summary
+GET    /api/v1/colleges/options            → College selector list
+GET    /api/v1/staff/faculty-options       → Faculty dropdown options
+GET    /api/v1/department-skills           → Department skill gaps &amp; mastery
+POST   /api/v1/early-warning/interventions → Schedule remedial support plan
+GET    /api/v1/aicte-compliance            → AICTE compliance dashboard
+POST   /api/payments/razorpay/webhook      → Server-to-server payment confirmation</pre>
+      <div class="grid-2">
+        <div class="card">
+          <h5>Where URLs &amp; Keys Live</h5>
+          <ul>
+            <li><strong>Primary (Runtime):</strong> Super Admin saves keys in <em>Platform → Integrations &amp; Setup</em> &amp; <em>AI Providers</em>. Stored encrypted in PostgreSQL (<code>PlatformIntegration</code>, <code>AiProviderSetting</code>).</li>
+            <li><strong>Fallback (Env Vars):</strong> <code>.env.local</code> (dev) or hosting secrets (prod). Defined in <code>frontend/.env.example</code>.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h5>External Providers Built-In</h5>
+          <ul>
+            <li><strong>AI:</strong> Gemini, Anthropic (<code>@anthropic-ai/sdk</code>), OpenAI (or <code>COURSE_AI=off</code> for templates).</li>
+            <li><strong>Storage:</strong> Database, S3, S3-compatible, GCS, Azure Blob.</li>
+            <li><strong>Comms:</strong> Email (SMTP/SendGrid/Resend/SES), WhatsApp (Meta/Twilio), SMS (MSG91/Twilio).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 7 -->
+    <section id="s7">
+      <div class="sec-head">
+        <div class="sec-num">07</div>
+        <div>
+          <h3>Payment Gateway Integration (₹25,000 College Fee Example)</h3>
+          <p class="subtitle">Real hosted-checkout flow from <code>src/lib/billing/payments.ts</code> &amp; <code>src/lib/billing/gateways.ts</code></p>
+        </div>
+      </div>
+      <div class="diagram">
+        <svg viewBox="0 0 920 185" xmlns="http://www.w3.org/2000/svg">
+          <defs><marker id="arr3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 1L10 5L0 9z" fill="#0f766e"/></marker></defs>
+          <rect x="10" y="30" width="135" height="90" rx="10" fill="#e8ebf6" stroke="#1e2a5a" stroke-width="1.8"/>
+          <text x="77" y="58" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e2a5a">1. Student</text>
+          <text x="77" y="76" text-anchor="middle" font-size="10" fill="#4a5268">Clicks Pay ₹25,000</text>
+          <text x="77" y="92" text-anchor="middle" font-size="10" fill="#4a5268">/student/fee-payment</text>
+
+          <rect x="170" y="30" width="160" height="90" rx="10" fill="#e0ecf8" stroke="#1d5fa8" stroke-width="1.8"/>
+          <text x="250" y="56" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d5fa8">2. startOnline()</text>
+          <text x="250" y="74" text-anchor="middle" font-size="10" fill="#4a5268">Creates PAY-... row</text>
+          <text x="250" y="90" text-anchor="middle" font-size="10" fill="#4a5268">Amount from DB (₹25k)</text>
+          <text x="250" y="106" text-anchor="middle" font-size="9.5" fill="#0f766e">Never trusts browser!</text>
+
+          <rect x="355" y="30" width="160" height="90" rx="10" fill="#fdf0dc" stroke="#b45309" stroke-width="1.8"/>
+          <text x="435" y="56" text-anchor="middle" font-size="11.5" font-weight="700" fill="#78350f">3. Razorpay Hosted</text>
+          <text x="435" y="74" text-anchor="middle" font-size="10" fill="#4a5268">Payment Links API</text>
+          <text x="435" y="90" text-anchor="middle" font-size="10" fill="#4a5268">UPI / Card / NetBank</text>
+          <text x="435" y="106" text-anchor="middle" font-size="9.5" fill="#78350f">Card never hits server</text>
+
+          <rect x="540" y="30" width="175" height="90" rx="10" fill="#dcf1ee" stroke="#0f766e" stroke-width="1.8"/>
+          <text x="627" y="56" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f766e">4. Verify Signature</text>
+          <text x="627" y="74" text-anchor="middle" font-size="10" fill="#4a5268">Return + Webhook</text>
+          <text x="627" y="90" text-anchor="middle" font-size="10" fill="#4a5268">HMAC-SHA256 + timingSafe</text>
+          <text x="627" y="106" text-anchor="middle" font-size="9.5" fill="#0f766e">Checks amount === ₹25k</text>
+
+          <rect x="740" y="30" width="170" height="90" rx="10" fill="#141d42"/>
+          <text x="825" y="56" text-anchor="middle" font-size="11.5" font-weight="700" fill="#efb64d">5. markPaid()</text>
+          <text x="825" y="74" text-anchor="middle" font-size="10" fill="#fff">Idempotent update</text>
+          <text x="825" y="90" text-anchor="middle" font-size="10" fill="#b9c3ea">Receipt: CIQ/2026-27/...</text>
+          <text x="825" y="106" text-anchor="middle" font-size="9.5" fill="#7dd3c8">Clears lock + AuditLog</text>
+
+          <line x1="145" y1="75" x2="168" y2="75" stroke="#0f766e" stroke-width="2" marker-end="url(#arr3)"/>
+          <line x1="330" y1="75" x2="353" y2="75" stroke="#0f766e" stroke-width="2" marker-end="url(#arr3)"/>
+          <line x1="515" y1="75" x2="538" y2="75" stroke="#0f766e" stroke-width="2" marker-end="url(#arr3)"/>
+          <line x1="715" y1="75" x2="738" y2="75" stroke="#0f766e" stroke-width="2" marker-end="url(#arr3)"/>
+
+          <rect x="170" y="138" width="570" height="32" rx="8" fill="#fbe6e4" stroke="#b42318" stroke-width="1"/>
+          <text x="455" y="159" text-anchor="middle" font-size="11" fill="#7f1d1d"><strong>Offline Alternative:</strong> Student uploads DD/NEFT/Cash proof photo → Status "Pending verification" → Super Admin approves/rejects</text>
+        </svg>
+        <div class="caption">Figure 5 — End-to-end ₹25,000 fee payment lifecycle (Razorpay, PayU, CCAvenue, PayPal, and Offline modes).</div>
+      </div>
+      <ul>
+        <li><strong>Idempotency:</strong> If both the browser redirect (<code>/api/payments/razorpay/return</code>) and the server webhook (<code>/api/payments/razorpay/webhook</code>) arrive, <code>markPaid()</code> checks <code>if (p.status === "Paid") return p;</code> so a student is <em>never</em> double-receipted.</li>
+        <li><strong>Tamper Protection:</strong> Failed signatures or mismatched amounts are rejected and logged in <code>AuditLog</code> as <code>fees.rejected:razorpay:amount_mismatch</code> or <code>bad_signature</code>.</li>
+        <li><strong>Refunds (Recommended Enhancement):</strong> Currently refunds must be processed in the Razorpay/gateway dashboard and adjusted via admin status; automated refund webhooks are not yet coded.</li>
+      </ul>
+    </section>
+
+    <!-- SECTION 8 -->
+    <section id="s8">
+      <div class="sec-head">
+        <div class="sec-num">08</div>
+        <div>
+          <h3>Deployment &amp; DevOps Pipeline</h3>
+          <p class="subtitle">From developer laptop to live HTTPS production domain</p>
+        </div>
+      </div>
+      <div class="diagram">
+        <svg viewBox="0 0 920 110" xmlns="http://www.w3.org/2000/svg">
+          <defs><marker id="arr4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#1e2a5a"/></marker></defs>
+          <rect x="10" y="25" width="110" height="58" rx="9" fill="#e8ebf6" stroke="#1e2a5a"/><text x="65" y="51" text-anchor="middle" font-size="11" font-weight="700" fill="#1e2a5a">Developer</text><text x="65" y="67" text-anchor="middle" font-size="9.5" fill="#4a5268">feature branch</text>
+          <rect x="142" y="25" width="110" height="58" rx="9" fill="#e0ecf8" stroke="#1d5fa8"/><text x="197" y="51" text-anchor="middle" font-size="11" font-weight="700" fill="#1d5fa8">GitHub PR</text><text x="197" y="67" text-anchor="middle" font-size="9.5" fill="#4a5268">code review</text>
+          <rect x="274" y="25" width="120" height="58" rx="9" fill="#fdf0dc" stroke="#b45309"/><text x="334" y="51" text-anchor="middle" font-size="11" font-weight="700" fill="#78350f">CI Checks</text><text x="334" y="67" text-anchor="middle" font-size="9.5" fill="#4a5268">tsc · vitest · lint</text>
+          <rect x="416" y="25" width="125" height="58" rx="9" fill="#dcf1ee" stroke="#0f766e"/><text x="478" y="51" text-anchor="middle" font-size="11" font-weight="700" fill="#0f766e">Staging / Demo</text><text x="478" y="67" text-anchor="middle" font-size="9.5" fill="#4a5268">UAT + Test keys</text>
+          <rect x="563" y="25" width="115" height="58" rx="9" fill="#e8ebf6" stroke="#1e2a5a"/><text x="620" y="51" text-anchor="middle" font-size="11" font-weight="700" fill="#1e2a5a">Approval</text><text x="620" y="67" text-anchor="middle" font-size="9.5" fill="#4a5268">Tech Lead / Owner</text>
+          <rect x="700" y="25" width="205" height="58" rx="9" fill="#141d42"/><text x="802" y="51" text-anchor="middle" font-size="11" font-weight="700" fill="#efb64d">Production (HTTPS + SSL)</text><text x="802" y="67" text-anchor="middle" font-size="9.5" fill="#dbe2ff">db:migrate → build → start</text>
+          <line x1="120" y1="54" x2="140" y2="54" stroke="#1e2a5a" stroke-width="2" marker-end="url(#arr4)"/>
+          <line x1="252" y1="54" x2="272" y2="54" stroke="#1e2a5a" stroke-width="2" marker-end="url(#arr4)"/>
+          <line x1="394" y1="54" x2="414" y2="54" stroke="#1e2a5a" stroke-width="2" marker-end="url(#arr4)"/>
+          <line x1="541" y1="54" x2="561" y2="54" stroke="#1e2a5a" stroke-width="2" marker-end="url(#arr4)"/>
+          <line x1="678" y1="54" x2="698" y2="54" stroke="#1e2a5a" stroke-width="2" marker-end="url(#arr4)"/>
+        </svg>
+        <div class="caption">Figure 6 — Recommended production delivery pipeline. (Note: no <code>.github/workflows/</code> or <code>Dockerfile</code> is present in the repo yet.)</div>
+      </div>
+      <ul>
+        <li><strong>Build Commands (from <code>frontend/package.json</code>):</strong> <code>npm run typecheck</code> → <code>npm run lint</code> → <code>npm test</code> → <code>npm run db:migrate</code> → <code>npm run build</code> → <code>npm start</code>.</li>
+        <li><strong>Domain, DNS &amp; SSL:</strong> Point your domain A/CNAME record to your host (Vercel, AWS, Railway, or Nginx VPS). Enable automatic HTTPS/TLS (Let's Encrypt) and set <code>PUBLIC_APP_URL=https://your-domain.com</code> so certificate QR codes and payment return URLs match.</li>
+        <li><strong>Rollback:</strong> Keep previous immutable build artifact + never run destructive DB column drops in the same release as code changes.</li>
+        <li><strong>Monitoring &amp; Logs:</strong> Add Sentry / OpenTelemetry error tracking and PostgreSQL uptime alerts before real student traffic.</li>
+      </ul>
+    </section>
+
+    <!-- SECTION 9 -->
+    <section id="s9">
+      <div class="sec-head">
+        <div class="sec-num">09</div>
+        <div>
+          <h3>Security Review &amp; Real Findings</h3>
+          <p class="subtitle">What your project already does well — and exact items to tighten before going live</p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="callout ok">
+          <strong>Strong Security Already Built In:</strong>
+          <ul>
+            <li>Nonce-based Content-Security-Policy (<code>src/proxy.ts</code>).</li>
+            <li>Argon2id password hashing + AES-256-GCM MFA encryption.</li>
+            <li>HttpOnly/Secure/SameSite=Strict HMAC cookies + CSRF header check.</li>
+            <li>Constant-time signature verification on payment callbacks &amp; webhooks.</li>
+            <li>Server-side <code>requireRole()</code> guards + AuditLog tracking.</li>
+            <li>Fixed: interview notification leakage in <code>recruiter-store.ts</code>.</li>
+          </ul>
+        </div>
+        <div class="callout danger">
+          <strong>Action Items Before Live Production:</strong>
+          <ul>
+            <li><strong>Local JSON files:</strong> <code>.document-history-data.json</code> and <code>.question-papers-data.json</code> sit inside <code>frontend/</code> — migrate all persistence to PostgreSQL.</li>
+            <li><strong>Missing CI/CD &amp; Docker:</strong> Add GitHub Actions running <code>tsc</code>, <code>vitest</code>, and <code>eslint</code> on every PR.</li>
+            <li><strong>Rotate secrets:</strong> Never commit <code>.env</code>; keep strong 32+ char <code>SESSION_SECRET</code> &amp; <code>MFA_ENCRYPTION_KEY</code> in your host's secret manager.</li>
+            <li><strong>Large archives:</strong> <code>*.zip</code> is now gitignored so large archives won't block pushes again.</li>
+            <li><strong>Granular roles:</strong> Consider splitting <code>accountant</code>, <code>college_admin</code>, and <code>parent</code> out of <code>institution</code>/<code>admin</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 10 -->
+    <section id="s10">
+      <div class="sec-head">
+        <div class="sec-num">10</div>
+        <div>
+          <h3>Complete End-to-End Data Flows</h3>
+          <p class="subtitle">Practical step-by-step lifecycle of every major college action</p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card"><h5>1. Student Registration &amp; Dashboard</h5><p>Applicant submits form → stored in <code>Admission</code> → Principal/Admin approves (<code>admissions:manage</code>) → creates <code>User</code>, <code>Student</code>, <code>RoleAssignment</code> → student logs in with Argon2id + MFA → routed to <code>/student</code>.</p></div>
+        <div class="card"><h5>2. Faculty &amp; Department Creation</h5><p>Principal/Admin creates <code>Department</code> &amp; <code>CollegeDepartment</code> → adds <code>Staff</code> &amp; <code>User</code> with role <code>faculty</code> or <code>hod</code> → assigns courses &amp; timetable sections in <code>My Classes</code>.</p></div>
+        <div class="card"><h5>3. Fee Creation &amp; Payment</h5><p>Super Admin sets fee in <code>BillingSettings</code> / <code>CollegeBilling</code> → <code>StudentDue</code> generated → student pays ₹25,000 via Razorpay → webhook verifies HMAC → <code>FeePayment</code> marked Paid → receipt generated &amp; lock cleared.</p></div>
+        <div class="card"><h5>4. Result &amp; Certificate Publication</h5><p>Student completes lessons &amp; quiz → server grades answers (key never sent to browser) → faculty reviews AI evaluation if subjective → Principal authorizes certificate (<code>certificates:authorize</code>) → QR verifiable at <code>/verify/[id]</code>.</p></div>
+      </div>
+    </section>
+
+    <!-- SECTION 11 -->
+    <section id="s11">
+      <div class="sec-head">
+        <div class="sec-num">11</div>
+        <div>
+          <h3>Who Controls What? (Actual vs Recommended)</h3>
+          <p class="subtitle">Adapted strictly to the implemented permissions in ColossusIQ</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Role</th><th>Code Role</th><th>Status</th><th>Access Scope</th><th>Approval Authority</th></tr></thead>
+          <tbody>
+            <tr><td><strong>University Super Admin</strong></td><td><code>admin</code></td><td><span class="badge b-live">Implemented</span></td><td>All colleges (<code>"all"</code>)</td><td>Onboarding, suspension, billing, AI governance, module control</td></tr>
+            <tr><td><strong>College Principal</strong></td><td><code>institution</code></td><td><span class="badge b-live">Implemented</span></td><td>Own college</td><td>Admissions, staff, users, website, knowledge, certificate authorization</td></tr>
+            <tr><td><strong>Department Head</strong></td><td><code>hod</code></td><td><span class="badge b-live">Implemented</span></td><td>Own department</td><td>Courses, events, faculty load, score overrides, exam prep</td></tr>
+            <tr><td><strong>Faculty</strong></td><td><code>faculty</code></td><td><span class="badge b-live">Implemented</span></td><td>Assigned classes</td><td>Assessments, AI evaluation overrides, attendance, exam prep</td></tr>
+            <tr><td><strong>Placement Officer</strong></td><td><code>placement</code></td><td><span class="badge b-live">Implemented</span></td><td>College placements</td><td>Drives, readiness board, shortlists</td></tr>
+            <tr><td><strong>Incubation Head</strong></td><td><code>incubation</code></td><td><span class="badge b-live">Implemented</span></td><td>Incubation cell</td><td>Ventures, startups, mentors, funding readiness</td></tr>
+            <tr><td><strong>Recruiter</strong></td><td><code>recruiter</code></td><td><span class="badge b-live">Implemented</span></td><td>Verified talent</td><td>Talent search, shortlisting, interviews</td></tr>
+            <tr><td><strong>Student</strong></td><td><code>student</code></td><td><span class="badge b-live">Implemented</span></td><td>Own record only</td><td>No administrative authority</td></tr>
+            <tr><td><strong>Chairman / Accountant / IT Admin / Parent</strong></td><td>—</td><td><span class="badge b-gap">Planned</span></td><td>Not separate roles yet</td><td>Currently handled by <code>institution</code> or <code>admin</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 12 -->
+    <section id="s12">
+      <div class="sec-head">
+        <div class="sec-num">12</div>
+        <div>
+          <h3>Actual Project File-by-File Map</h3>
+          <p class="subtitle">Real files verified directly in <code>d:\ColossusIQ-New\frontend</code> — search to jump to any file</p>
+        </div>
+      </div>
+      <div class="filter-bar">
+        <input id="fileSearch" type="text" placeholder="Search file path, role, or table..." oninput="filterFileTable()" />
+      </div>
+      <div class="table-wrap">
+        <table id="fileTable">
+          <thead><tr><th>File Path</th><th>What It Does</th><th>Key Tables / APIs</th><th>Env</th></tr></thead>
+          <tbody>
+            <tr><td><code>src/proxy.ts</code></td><td>Request security gate: CSP nonce, session verify, role→portal isolation, sets <code>x-pathname</code></td><td><code>ciq_session</code> cookie</td><td><span class="badge b-both">Both</span></td></tr>
+            <tr><td><code>src/lib/auth/roles.ts</code></td><td>Defines the 8 roles, 26 permissions, <code>ROLE_PERMISSIONS</code>, and <code>can()</code> helper</td><td>Used by UI &amp; API</td><td><span class="badge b-both">Both</span></td></tr>
+            <tr><td><code>src/lib/auth/session.ts</code></td><td>HMAC-SHA256 session signing/verification &amp; constant-time CSRF check</td><td><code>SESSION_SECRET</code></td><td><span class="badge b-both">Both</span></td></tr>
+            <tr><td><code>src/lib/auth/server.ts</code></td><td>Server guard <code>requireRole()</code>, college status check, fee lock, branding loader</td><td><code>College</code>, <code>StudentDue</code></td><td><span class="badge b-both">Both</span></td></tr>
+            <tr><td><code>src/lib/auth/totp.ts</code></td><td>TOTP MFA generation/verification + AES-256-GCM secret encryption</td><td><code>UserMfa</code>, <code>MFA_ENCRYPTION_KEY</code></td><td><span class="badge b-both">Both</span></td></tr>
+            <tr><td><code>src/lib/data/postgres/auth.ts</code></td><td>Real Postgres login verification using Argon2id (<code>@node-rs/argon2</code>)</td><td><code>User</code>, <code>UserCredential</code></td><td><span class="badge b-live">Prod</span></td></tr>
+            <tr><td><code>src/app/api/v1/[...path]/route.ts</code></td><td>Catch-all API entry point delegating to internal router</td><td>All <code>/api/v1/*</code> routes</td><td><span class="badge b-both">Both</span></td></tr>
+            <tr><td><code>src/lib/api/mock/router.ts</code></td><td>Central server API dispatcher (works on both memory and Postgres backends)</td><td>All domain stores</td><td><span class="badge b-both">Both</span></td></tr>
+            <tr><td><code>src/lib/billing/payments.ts</code></td><td>Fee checkout creation, idempotent <code>markPaid()</code>, offline proof review</td><td><code>FeePayment</code>, <code>StudentDue</code></td><td><span class="badge b-both">Both</span></td></tr>
+            <tr><td><code>src/lib/billing/gateways.ts</code></td><td>Razorpay, PayU, CCAvenue, and PayPal adapters &amp; signature verification</td><td><code>/api/payments/[gw]/*</code></td><td><span class="badge b-both">Both</span></td></tr>
+            <tr><td><code>src/lib/integrations/config.ts</code></td><td>Loads encrypted Super Admin integration settings with <code>.env</code> fallback</td><td><code>PlatformIntegration</code></td><td><span class="badge b-both">Both</span></td></tr>
+            <tr><td><code>prisma/schema.prisma</code></td><td>Source of truth for all 105+ PostgreSQL tables &amp; relations</td><td>PostgreSQL schema</td><td><span class="badge b-live">Prod</span></td></tr>
+            <tr><td><code>src/components/shell/app-shell.tsx</code></td><td>Main portal layout, sidebar, Favorites filter, live <code>useModuleAccessSync</code></td><td><code>/api/v1/module-access</code></td><td><span class="badge b-both">Both</span></td></tr>
+            <tr><td><code>src/components/shell/module-access-sync.tsx</code></td><td>Polls every 30s to keep sidebar synced with Super Admin Module Control</td><td><code>GET /api/v1/module-access</code></td><td><span class="badge b-both">Both</span></td></tr>
+            <tr><td><code>src/app/globals.css</code></td><td>Scholar Indigo design tokens, dark mode, print stylesheets for certificates</td><td>CSS variables</td><td><span class="badge b-both">Both</span></td></tr>
+            <tr><td><code>src/components/portal/bespoke/courses.tsx</code></td><td>Student My Courses list, 4-step workflow strip, lesson reader &amp; final exam</td><td><code>GET /api/v1/learning-courses</code></td><td><span class="badge b-both">Both</span></td></tr>
+            <tr><td><code>src/components/portal/bespoke/assignments-student.tsx</code></td><td>Student assignments metric strip, search, card grid, submission modal</td><td><code>GET /api/v1/assignments</code></td><td><span class="badge b-both">Both</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 13 -->
+    <section id="s13">
+      <div class="sec-head">
+        <div class="sec-num">13</div>
+        <div>
+          <h3>Core Business Logic &amp; Rules (Under the Hood)</h3>
+          <p class="subtitle">Important internal decision rules every technical owner should understand</p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h5>1. Multi-Tenant Isolation Logic</h5>
+          <p>Every server query runs inside <code>withRequestContext({ scope: session.college, sub, readOnly })</code>. Only <code>admin</code> and <code>recruiter</code> can hold scope <code>"all"</code> — enforced inside <code>verifySession()</code> in <code>src/lib/auth/session.ts</code>. College A can never read College B's records.</p>
+        </div>
+        <div class="card">
+          <h5>2. Fee Lock &amp; Suspension Logic</h5>
+          <p>Inside <code>requireRole()</code> (<code>src/lib/auth/server.ts</code>), every portal load checks: (a) Is the college active? If suspended, redirect to <code>/login?reason=suspended</code>. (b) Is the fee overdue/unpaid? If locked, allow only <code>/student/fee-payment</code> and <code>/student/notice-board</code>.</p>
+        </div>
+        <div class="card">
+          <h5>3. Module Visibility &amp; Live Sync Logic</h5>
+          <p><code>isModuleEnabled()</code> hides a module if: it is blocked by Super Admin (<code>ModuleAccess</code>), it doesn't match the college's academic stream (e.g., medical-only OSCE hidden from engineering), or its group is disabled. <code>useModuleAccessSync()</code> polls every 30s so sidebar changes appear without manual reload.</p>
+        </div>
+        <div class="card">
+          <h5>4. AI Fallback &amp; Human-in-the-Loop</h5>
+          <p>AI calls resolve keys in order: <strong>DB-saved key</strong> (<code>AiProviderSetting</code>) → <strong>.env fallback</strong> → <strong>built-in templates</strong> (when <code>COURSE_AI=off</code> or quota fails). AI marks and exam-prep drafts never publish automatically; faculty must review and approve (audit-logged).</p>
+        </div>
+        <div class="card">
+          <h5>5. Server-Side Grading &amp; Certificates</h5>
+          <p>Quiz answer keys never reach the browser. Scores are calculated strictly on the server, graded by percentage (O, A+, A, B, C), authorized by the Principal (<code>certificates:authorize</code>), and verifiable publicly via QR code at <code>/verify/[id]</code> without logging in.</p>
+        </div>
+        <div class="card">
+          <h5>6. Student Privacy &amp; Notification Scoping</h5>
+          <p>Notifications and Notice Board items are filtered by role, college, department, year, and expiry date. In <code>recruiter-store.ts</code>, scheduled interview alerts match strictly on the logged-in student's name so one student never sees another candidate's interview.</p>
+        </div>
+        <div class="card">
+          <h5>7. Offline Proof &amp; Receipt Numbering</h5>
+          <p>Online and approved offline payments generate deterministic receipts in the format <code>CIQ/&lt;academicYear&gt;/&lt;idSlice&gt;</code>. <code>markPaid()</code> is idempotent so duplicate callbacks + webhooks never issue two receipts or double-clear dues.</p>
+        </div>
+        <div class="card">
+          <h5>8. Dual-Mode Switching Logic</h5>
+          <p><code>DATA_BACKEND=memory|postgres</code> switches where data is stored. <code>NEXT_PUBLIC_API_MODE=mock|live</code> switches whether the frontend calls this Next.js app's <code>/api/v1/*</code> or an external backend URL (<code>NEXT_PUBLIC_API_BASE_URL</code>).</p>
+        </div>
+      </div>
+    </section>
+
+    <footer style="text-align:center;color:#6b7285;font-size:12px;margin-top:24px;">
+      ColossusIQ Architecture Handbook · Generated directly from repository source code · Zero secrets exposed · Safe to share internally
+    </footer>
+  </main>
+</div>
+
+<script>
+// Exact ROLE_PERMISSIONS verified from src/lib/auth/roles.ts
+const ROLES = ["student","faculty","hod","placement","incubation","institution","recruiter","admin"];
+const PERMS = {
+  student: ["ai:chat","assessment:attempt","student:read-own"],
+  faculty: ["ai:chat","assessment:create","assessment:override-score","student:read-any","courses:manage","events:manage","clinical:manage","prep:publish"],
+  hod: ["ai:chat","assessment:create","assessment:override-score","student:read-any","department:manage","courses:manage","events:manage","clinical:manage","prep:publish"],
+  placement: ["ai:chat","student:read-any","placement:manage"],
+  incubation: ["ai:chat","student:read-any","incubation:manage"],
+  institution: ["ai:chat","assessment:create","student:read-any","institution:analytics","department:manage","audit:read","admissions:manage","staff:manage","users:manage","courses:manage","events:manage","clinical:manage","website:manage","knowledge:manage","prep:publish","certificates:authorize"],
+  recruiter: ["talent:search"],
+  admin: ["ai:chat","assessment:create","assessment:override-score","tenant:manage","ai:governance","audit:read","billing:manage","institution:analytics","admissions:manage","staff:manage","users:manage","courses:manage","events:manage","colleges:manage","clinical:manage","website:manage","student:read-any","department:manage","knowledge:manage","prep:publish"]
+};
+const ALL_PERMS = [...new Set(Object.values(PERMS).flat())].sort();
+
+function renderPerms(filter = "") {
+  const f = filter.toLowerCase();
+  const body = document.getElementById("permBody");
+  body.innerHTML = ALL_PERMS.filter(p => p.includes(f)).map(p => {
+    const cells = ROLES.map(r => PERMS[r].includes(p) ? '<td class="yes">✓</td>' : '<td class="no">—</td>').join("");
+    return `<tr><td><code>${p}</code></td>${cells}</tr>`;
+  }).join("");
+}
+function filterPermTable() { renderPerms(document.getElementById("permSearch").value); }
+function filterFileTable() {
+  const f = document.getElementById("fileSearch").value.toLowerCase();
+  document.querySelectorAll("#fileTable tbody tr").forEach(tr => {
+    tr.style.display = tr.innerText.toLowerCase().includes(f) ? "" : "none";
+  });
+}
+renderPerms();
+
+// Active sidebar link on scroll
+const links = [...document.querySelectorAll(".sidebar a")];
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      links.forEach(l => l.classList.toggle("active", l.getAttribute("href") === "#" + e.target.id));
+    }
+  });
+}, { rootMargin: "-20% 0px -65% 0px" });
+document.querySelectorAll("main section").forEach(s => observer.observe(s));
+</script>
+</body>
+</html>

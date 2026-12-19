@@ -211,10 +211,19 @@ export async function saveDocumentHistory(data: {
     try {
       const t = db() as any;
       if (typeof t?.documentHistory?.create === "function") {
+        let resolvedCollegeId: string | null = null;
+        if (collegeId && collegeId !== "all") {
+          if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(collegeId)) {
+            resolvedCollegeId = collegeId;
+          } else if (typeof t?.college?.findFirst === "function") {
+            const col = await t.college.findFirst({ where: { publicId: collegeId }, select: { id: true } });
+            resolvedCollegeId = col?.id ?? null;
+          }
+        }
         const created = await t.documentHistory.create({
           data: {
             publicId,
-            collegeId: collegeId && /^[0-9a-f-]{36}$/i.test(collegeId) ? collegeId : null,
+            collegeId: resolvedCollegeId,
             module: mod,
             task,
             title,
