@@ -156,17 +156,17 @@ export function LoginForm({ fixedCollege }: { fixedCollege?: { id: string; name:
       </p>
 
       {reason ? (
-        <Notice tone="sky" className="mt-6">
+        <Notice tone={params.get("reason") === "signed-out" ? "teal" : "sky"} className="mt-5">
           {reason}
         </Notice>
       ) : null}
 
-      <form className="mt-8 space-y-5" onSubmit={onSubmit} noValidate>
+      <form className="mt-6 space-y-4" onSubmit={onSubmit} noValidate>
         <fieldset>
           <legend className="mb-2 flex items-center gap-2 text-sm font-medium text-ink">
             Portal {demo ? <span className="rounded bg-gold-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber">Demo</span> : null}
           </legend>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className={cn("grid grid-cols-2 gap-2", fixedCollege ? "sm:grid-cols-3" : "sm:grid-cols-4")}>
             {(fixedCollege ? COLLEGE_ROLES : ROLES).map((r) => (
               <button
                 type="button"
