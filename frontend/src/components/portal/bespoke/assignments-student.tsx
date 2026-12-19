@@ -1,11 +1,12 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Send } from "@/components/ui/fi-icons";
+import { CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Search, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api/client";
 import { MAX_ANSWER, Submission, type AssignmentItem } from "@/lib/api/assignments-schemas";
 import { Badge, Button, Card, EmptyState, Field, Spinner, inputClass } from "@/components/ui/primitives";
+import { cn } from "@/lib/utils";
 import { LIST_KEY, Modal, dueText, problemOf, when } from "./assignments-shared";
 
 type Tab = "todo" | "done" | "all";
@@ -20,9 +21,10 @@ function standing(a: AssignmentItem) {
 
 export function StudentAssignments({ items }: { items: AssignmentItem[] }) {
   const [tab, setTab] = useState<Tab>("todo");
+  const [search, setSearch] = useState("");
   const [handing, setHanding] = useState<AssignmentItem | null>(null);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(5);
+  const [pageSize, setPageSize] = useState(6);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -49,7 +51,9 @@ export function StudentAssignments({ items }: { items: AssignmentItem[] }) {
   const done = items.filter((a) => ["handed", "marked"].includes(standing(a)));
   const marked = items.filter((a) => standing(a) === "marked");
   const byDue = (x: AssignmentItem, y: AssignmentItem) => (x.dueAt ?? "9").localeCompare(y.dueAt ?? "9");
-  const shown = (tab === "todo" ? [...todo].sort(byDue) : tab === "done" ? [...done].sort(byDue) : [...items].sort((x, y) => y.createdAt.localeCompare(x.createdAt)));
+  const q = search.trim().toLowerCase();
+  const baseShown = tab === "todo" ? [...todo].sort(byDue) : tab === "done" ? [...done].sort(byDue) : [...items].sort((x, y) => y.createdAt.localeCompare(x.createdAt));
+  const shown = q ? baseShown.filter((a) => `${a.title} ${a.course} ${a.authorName}`.toLowerCase().includes(q)) : baseShown;
   const totalPages = Math.max(1, Math.ceil(shown.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const start = (currentPage - 1) * pageSize;
@@ -64,43 +68,70 @@ export function StudentAssignments({ items }: { items: AssignmentItem[] }) {
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="To do" value={todo.length} note={pending ? `${pending} past the deadline` : todo.length ? "Hand in before the deadline" : "You are all caught up"} tone={pending ? "rose" : "brand"} />
-        <Stat label="Handed in" value={done.length} note={`${marked.length} marked`} tone="teal" />
-        <Stat label="Average so far" value={averageOf(marked)} note={marked.length ? `across ${marked.length} marked` : "Nothing marked yet"} tone="gold" />
-      </div>
+    <div className="space-y-5">
+      {/* Unified 3-Column Metric Strip */}
+      <Card className="overflow-hidden border-line/80 bg-surface shadow-sm">
+        <div className="grid grid-cols-1 divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <Stat label="To do" value={todo.length} note={pending ? `${pending} past the deadline` : todo.length ? "Hand in before the deadline" : "You are all caught up"} tone={pending ? "rose" : "brand"} />
+          <Stat label="Handed in" value={done.length} note={`${marked.length} marked`} tone="teal" />
+          <Stat label="Average so far" value={averageOf(marked)} note={marked.length ? `across ${marked.length} marked` : "Nothing marked yet"} tone="gold" />
+        </div>
+      </Card>
 
-      <div role="tablist" aria-label="Assignments" className="flex gap-1 border-b border-line">
-        {tabs.map(([id, label, n]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => {
-              setTab(id);
+      {/* Tabs + Search Bar */}
+      <div className="flex flex-col gap-3 border-b border-line pb-2 sm:flex-row sm:items-center sm:justify-between">
+        <div role="tablist" aria-label="Assignments" className="-mb-2 flex gap-1 overflow-x-auto">
+          {tabs.map(([id, label, n]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => {
+                setTab(id);
+                setPage(1);
+              }}
+              className={cn(
+                "flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors whitespace-nowrap",
+                tab === id ? "border-brand font-semibold text-ink" : "border-transparent text-ink-3 hover:text-ink",
+              )}
+            >
+              <span>{label}</span>
+              <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums", tab === id ? "bg-brand-soft text-brand" : "bg-surface-2 text-ink-3")}>
+                {n}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full sm:w-64">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
+          <input
+            type="search"
+            aria-label="Search assignments"
+            placeholder="Search title, course, faculty..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
               setPage(1);
             }}
-            className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${tab === id ? "border-brand text-ink" : "border-transparent text-ink-3 hover:text-ink"}`}
-          >
-            {label} <span className="ml-1 text-xs text-ink-3">{n}</span>
-          </button>
-        ))}
+            className="h-9 w-full rounded-lg border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+          />
+        </div>
       </div>
 
       {shown.length === 0 ? (
         <Card className="p-6">
           <EmptyState
-            title={items.length === 0 ? "No assignments yet" : tab === "todo" ? "Nothing to hand in" : "Nothing here yet"}
-            body={items.length === 0 ? "When your teachers publish an assignment, it appears here and in your notifications." : tab === "todo" ? "You have handed in everything that is open." : "Assignments you hand in will be listed here."}
+            title={items.length === 0 ? "No assignments yet" : q ? "No matching assignments" : tab === "todo" ? "Nothing to hand in" : "Nothing here yet"}
+            body={items.length === 0 ? "When your teachers publish an assignment, it appears here and in your notifications." : q ? "Try adjusting your search query." : tab === "todo" ? "You have handed in everything that is open." : "Assignments you hand in will be listed here."}
           />
         </Card>
       ) : (
         <div className="space-y-4">
-          <ul className="space-y-4">
+          <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {paginated.map((a) => (
-              <li key={a.id}>
+              <li key={a.id} className="flex">
                 <AssignmentCard a={a} onHandIn={() => setHanding(a)} />
               </li>
             ))}
@@ -122,9 +153,9 @@ export function StudentAssignments({ items }: { items: AssignmentItem[] }) {
                   }}
                   className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-brand"
                 >
-                  <option value={5}>5</option>
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
+                  <option value={6}>6</option>
+                  <option value={12}>12</option>
+                  <option value={24}>24</option>
                 </select>
               </div>
             </div>
@@ -170,11 +201,13 @@ function averageOf(marked: AssignmentItem[]): string {
 function Stat({ label, value, note, tone }: { label: string; value: number | string; note: string; tone: "brand" | "teal" | "gold" | "rose" }) {
   const color = { brand: "text-brand", teal: "text-teal", gold: "text-amber", rose: "text-rose" }[tone];
   return (
-    <Card className="p-5">
-      <p className="text-sm font-medium text-ink-2">{label}</p>
-      <p className={`mt-1 font-serif text-4xl font-semibold ${color}`}>{value}</p>
-      <p className="mt-1 text-xs text-ink-3">{note}</p>
-    </Card>
+    <div className="px-5 py-4">
+      <p className="text-xs font-medium uppercase tracking-wider text-ink-3">{label}</p>
+      <div className="mt-1 flex items-baseline gap-2.5">
+        <p className={cn("text-2xl font-bold tracking-tight tabular-nums", color)}>{value}</p>
+        <p className="truncate text-xs text-ink-3">{note}</p>
+      </div>
+    </div>
   );
 }
 
@@ -182,44 +215,63 @@ function AssignmentCard({ a, onHandIn }: { a: AssignmentItem; onHandIn: () => vo
   const st = standing(a);
   const due = dueText(a);
   const [open, setOpen] = useState(false);
-  const long = a.description.length > 220;
+  const long = a.description.length > 160;
   return (
-    <Card className="p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-semibold text-ink">{a.title}</h3>
-            <Badge tone="sky">{a.course}</Badge>
-            {st === "marked" ? <Badge tone="teal">Marked</Badge> : st === "handed" ? <Badge tone="brand">Handed in</Badge> : st === "missed" ? <Badge tone="rose">Closed · not handed in</Badge> : due.overdue ? <Badge tone="rose">Overdue</Badge> : due.soon ? <Badge tone="amber">Due soon</Badge> : null}
-          </div>
-          <p className="mt-1 text-xs text-ink-3">
-            {a.authorName} · {a.maxMarks} marks · due {a.due}
-            {st === "todo" ? <span className={due.overdue ? "text-rose" : ""}> · {due.text}</span> : null}
-          </p>
+    <Card
+      className={cn(
+        "card-hover flex w-full flex-col overflow-hidden p-5",
+        st === "marked" ? "border-t-2 border-t-teal" : st === "handed" ? "border-t-2 border-t-brand" : due.overdue ? "border-t-2 border-t-rose" : "border-t-2 border-t-brand",
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge tone="sky">{a.course}</Badge>
+          {st === "marked" ? (
+            <Badge tone="teal">Marked</Badge>
+          ) : st === "handed" ? (
+            <Badge tone="brand">Handed in</Badge>
+          ) : st === "missed" ? (
+            <Badge tone="rose">Closed</Badge>
+          ) : due.overdue ? (
+            <Badge tone="rose">Overdue</Badge>
+          ) : due.soon ? (
+            <Badge tone="amber">Due soon</Badge>
+          ) : null}
         </div>
-        {st === "todo" ? (
-          <Button size="sm" onClick={onHandIn}>
-            <Send className="size-3.5" /> {due.overdue ? "Hand in late" : "Hand in"}
-          </Button>
-        ) : st === "handed" ? (
-          <Button size="sm" variant="secondary" onClick={onHandIn}>
-            Edit my work
-          </Button>
-        ) : null}
+        <span className="text-xs font-medium tabular-nums text-ink-3">{a.maxMarks} marks</span>
       </div>
 
+      <h3 className="mt-3 line-clamp-2 text-base font-semibold leading-snug text-ink">{a.title}</h3>
+      <p className="mt-1 text-xs text-ink-3">
+        {a.authorName} · <span className={st === "todo" && due.overdue ? "font-medium text-rose" : ""}>{st === "todo" ? due.text : `Due ${a.due}`}</span>
+      </p>
+
       {a.description ? (
-        <p className={`mt-3 whitespace-pre-wrap text-sm text-ink-2 ${open || !long ? "" : "line-clamp-3"}`}>{a.description}</p>
+        <p className={cn("mt-3 whitespace-pre-wrap text-xs leading-relaxed text-ink-2", !open && long && "line-clamp-3")}>{a.description}</p>
       ) : (
-        <p className="mt-3 text-sm italic text-ink-3">No instructions were added.</p>
+        <p className="mt-3 text-xs italic text-ink-3">No instructions were added.</p>
       )}
       {long ? (
-        <button type="button" className="mt-1 text-xs font-medium text-brand hover:underline" onClick={() => setOpen(!open)}>
+        <button type="button" className="mt-1 self-start text-xs font-medium text-brand hover:underline" onClick={() => setOpen(!open)}>
           {open ? "Show less" : "Read more"}
         </button>
       ) : null}
 
       {a.mine ? <MyWork mine={a.mine} max={a.maxMarks} /> : null}
+
+      {(st === "todo" || st === "handed") && (
+        <div className="mt-auto pt-4">
+          {st === "todo" ? (
+            <Button size="sm" className="w-full" onClick={onHandIn}>
+              <Send className="size-3.5" /> {due.overdue ? "Hand in late" : "Hand in"}
+            </Button>
+          ) : (
+            <Button size="sm" variant="secondary" className="w-full" onClick={onHandIn}>
+              Edit my work
+            </Button>
+          )}
+        </div>
+      )}
     </Card>
   );
 }

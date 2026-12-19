@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 /** A row of tabs (pill style) with an optional count badge on each. */
 export function Tabs<T extends string>({ tabs, value, onChange, className, label }: { tabs: Array<{ id: T; label: ReactNode; count?: number; icon?: ReactNode }>; value: T; onChange: (id: T) => void; className?: string; label: string }) {
   return (
-    <div role="tablist" aria-label={label} className={cn("flex flex-wrap gap-1 rounded-2xl border border-line bg-surface p-1", className)}>
+    <div role="tablist" aria-label={label} className={cn("inline-flex flex-wrap gap-1 rounded-xl border border-line bg-surface-2/50 p-1", className)}>
       {tabs.map((t) => (
         <button
           key={t.id}
@@ -14,11 +14,18 @@ export function Tabs<T extends string>({ tabs, value, onChange, className, label
           role="tab"
           aria-selected={value === t.id}
           onClick={() => onChange(t.id)}
-          className={cn("inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition", value === t.id ? "bg-brand text-white shadow-sm" : "text-ink-2 hover:bg-surface-2 hover:text-ink")}
+          className={cn(
+            "inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-medium transition-all duration-150 cursor-pointer",
+            value === t.id ? "bg-surface text-ink shadow-xs ring-1 ring-line/80 font-semibold" : "text-ink-3 hover:text-ink",
+          )}
         >
           {t.icon}
           {t.label}
-          {t.count ? <span className={cn("rounded-full px-1.5 text-[11px] font-semibold", value === t.id ? "bg-white/25 text-white" : "bg-brand-soft text-brand")}>{t.count}</span> : null}
+          {t.count ? (
+            <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums", value === t.id ? "bg-brand-soft text-brand" : "bg-surface-2 text-ink-3")}>
+              {t.count}
+            </span>
+          ) : null}
         </button>
       ))}
     </div>

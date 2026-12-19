@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -11,7 +10,7 @@ import { LessonProgress, StudentCourseDetail, StudentCourseSummary, type CourseU
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { LoadError } from "@/components/ui/load-error";
 import { Fi } from "@/components/ui/icon";
-import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Progress, Spinner, inputClass, selectFilterClass } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Progress, Spinner } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { GradeScale, QuizPlayer } from "./my-quizzes";
 import { LessonContent } from "@/components/learning/lesson-content";
@@ -22,7 +21,7 @@ const LESSON_ID = /^L\d{1,3}$/;
 const STEPS = [
   { icon: "book-open-cover", title: "Read the lessons", body: "Published by your department, unit by unit." },
   { icon: "check-circle", title: "Complete each lesson", body: "Mark it complete to unlock the next one." },
-  { icon: "clipboard-list-check", title: "Final assessment", body: "30 questions from what you read." },
+  { icon: "clipboard-list-check", title: "Take the final assessment", body: "30 questions from what you read." },
   { icon: "diploma", title: "Get your certificate", body: "Graded by your marks, verifiable online." },
 ];
 
@@ -40,367 +39,125 @@ export function CoursesModule() {
   return <CourseList go={go} />;
 }
 
-type CourseStatusFilter = "all" | "in-progress" | "completed" | "not-started";
-
 /* ─────────────────────────────── course list ─────────────────────────────── */
 function CourseList({ go }: { go: (q: string) => void }) {
   const list = useQuery({ queryKey: ["my-courses"], queryFn: () => apiFetch("/api/v1/learning-courses", z.array(StudentCourseSummary)) });
   const [dept, setDept] = useState("All");
-  const [statusFilter, setStatusFilter] = useState<CourseStatusFilter>("all");
-  const [termFilter, setTermFilter] = useState<string>("all");
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(6);
-
-  const courses = useMemo(() => list.data ?? [], [list.data]);
-
-  const depts = useMemo(() => [...new Set(courses.map((c) => c.department))].sort(), [courses]);
-  const terms = useMemo(() => [...new Set(courses.map((c) => String(c.semester)))].sort((a, b) => Number(a) - Number(b)), [courses]);
-
-  const statusCounts = useMemo(() => {
-    let inProgress = 0;
-    let completed = 0;
-    let notStarted = 0;
-    for (const c of courses) {
-      const isDone = Boolean(c.final.certificateId) || (c.lessons > 0 && c.completedLessons >= c.lessons);
-      if (isDone) completed++;
-      else if (c.completedLessons > 0) inProgress++;
-      else notStarted++;
-    }
-    return { all: courses.length, inProgress, completed, notStarted };
-  }, [courses]);
-
-  const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return courses.filter((c) => {
-      if (dept !== "All" && c.department !== dept) return false;
-      if (termFilter !== "all" && String(c.semester) !== termFilter) return false;
-      const isDone = Boolean(c.final.certificateId) || (c.lessons > 0 && c.completedLessons >= c.lessons);
-      if (statusFilter === "completed" && !isDone) return false;
-      if (statusFilter === "in-progress" && (isDone || c.completedLessons === 0)) return false;
-      if (statusFilter === "not-started" && (isDone || c.completedLessons > 0)) return false;
-      if (
-        q &&
-        !c.title.toLowerCase().includes(q) &&
-        !c.code.toLowerCase().includes(q) &&
-        !c.faculty.toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [courses, dept, termFilter, statusFilter, search]);
-
   if (list.isError) return <LoadError error={list.error} onRetry={() => void list.refetch()} />;
   if (list.isLoading || !list.data) return <TemplateSkeleton />;
-
-  const totalPages = Math.max(1, Math.ceil(shown.length / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const startIdx = (safePage - 1) * pageSize;
-  const paginated = shown.slice(startIdx, startIdx + pageSize);
-  const hasFilters = dept !== "All" || statusFilter !== "all" || termFilter !== "all" || Boolean(search.trim());
-
-  const resetFilters = () => {
-    setDept("All");
-    setStatusFilter("all");
-    setTermFilter("all");
-    setSearch("");
-    setPage(1);
-  };
+  const depts = [...new Set(list.data.map((c) => c.department))].sort();
+  const shown = list.data.filter((c) => dept === "All" || c.department === dept);
 
   return (
-    <div className="space-y-5">
-      <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="space-y-6">
+      <ol className="grid grid-cols-1 divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
         {STEPS.map((s, i) => (
-          <li key={s.title} className="flex items-start gap-3 rounded-2xl border border-line bg-surface p-4">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
-              <Fi name={s.icon} />
+          <li key={s.title} className="flex items-start gap-3 px-4 py-3.5">
+            <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand tabular-nums">
+              {i + 1}
             </span>
-            <span>
-              <span className="block text-sm font-semibold text-ink">
-                {i + 1}. {s.title}
-              </span>
-              <span className="text-xs text-ink-3">{s.body}</span>
-            </span>
+            <div className="min-w-0">
+              <span className="block text-sm font-semibold text-ink">{s.title}</span>
+              <span className="mt-0.5 block text-xs leading-relaxed text-ink-3">{s.body}</span>
+            </div>
           </li>
         ))}
       </ol>
 
-      {/* ── Filter & Search Bar ── */}
-      {courses.length > 0 && (
-        <div className="space-y-3 rounded-2xl border border-line bg-surface p-3.5 shadow-card">
-          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-            {/* Status Filter Pills */}
-            <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filter by course progress">
-              {(
-                [
-                  { id: "all", label: "All", count: statusCounts.all },
-                  { id: "in-progress", label: "In Progress", count: statusCounts.inProgress },
-                  { id: "completed", label: "Completed", count: statusCounts.completed },
-                  { id: "not-started", label: "Not Started", count: statusCounts.notStarted },
-                ] as const
-              ).map((tab) => {
-                const active = statusFilter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => {
-                      setStatusFilter(tab.id);
-                      setPage(1);
-                    }}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors",
-                      active
-                        ? "bg-brand text-white shadow-xs"
-                        : "bg-surface-2/70 text-ink-2 hover:bg-surface-2 hover:text-ink"
-                    )}
-                  >
-                    <span>{tab.label}</span>
-                    <span
-                      className={cn(
-                        "rounded-full px-1.5 py-0.2 text-[10px] tabular-nums",
-                        active ? "bg-white/20 text-white" : "bg-surface text-ink-3"
-                      )}
-                    >
-                      {tab.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Search, Term & Department Controls */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 sm:w-56">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setPage(1);
-                  }}
-                  placeholder="Search course, code, faculty…"
-                  className={cn(inputClass, "py-1.5 pl-8 pr-7 text-xs leading-normal")}
-                />
-                {search && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearch("");
-                      setPage(1);
-                    }}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink"
-                    aria-label="Clear search"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                )}
-              </div>
-
-              {terms.length > 1 && (
-                <select
-                  aria-label="Filter by term"
-                  value={termFilter}
-                  onChange={(e) => {
-                    setTermFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  className={cn(selectFilterClass, "py-1.5 text-xs leading-normal")}
-                >
-                  <option value="all">All Terms</option>
-                  {terms.map((t) => (
-                    <option key={t} value={t}>
-                      Term {t}
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              {depts.length > 1 && (
-                <select
-                  aria-label="Filter by department"
-                  value={dept}
-                  onChange={(e) => {
-                    setDept(e.target.value);
-                    setPage(1);
-                  }}
-                  className={cn(selectFilterClass, "py-1.5 text-xs leading-normal")}
-                >
-                  <option value="All">All Departments</option>
-                  {depts.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              {hasFilters && (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="inline-flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-medium text-ink-3 hover:bg-surface-2 hover:text-ink"
-                >
-                  <X className="size-3.5" />
-                  Clear
-                </button>
-              )}
-            </div>
-          </div>
+      {depts.length > 1 ? (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by department">
+          {["All", ...depts].map((d) => (
+            <button
+              key={d}
+              type="button"
+              onClick={() => setDept(d)}
+              aria-pressed={dept === d}
+              className={cn("rounded-full border px-3 py-1.5 text-sm", dept === d ? "border-brand bg-brand text-white" : "border-line bg-surface text-ink-2 hover:border-brand/40")}
+            >
+              {d}
+            </button>
+          ))}
         </div>
-      )}
+      ) : null}
 
-      {!courses.length ? (
+      {!shown.length ? (
         <EmptyState title="No courses published yet" body="Your department faculty and HOD publish courses here. Check back soon." />
-      ) : !shown.length ? (
-        <EmptyState
-          title="No matching courses"
-          body="Try clearing your search or switching the status/term filter."
-          action={
-            <Button variant="secondary" size="sm" onClick={resetFilters}>
-              Reset Filters
-            </Button>
-          }
-        />
       ) : (
-        <>
-          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {paginated.map((c) => {
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          {shown.map((c) => {
             const pct = c.lessons ? Math.round((c.completedLessons / c.lessons) * 100) : 0;
             const passed = Boolean(c.final.certificateId);
             const action = passed ? "Review course" : c.final.unlocked ? "Take final assessment" : c.completedLessons ? "Continue" : "Start course";
             return (
-              <Card key={c.id} className="card-hover flex flex-col overflow-hidden">
-                <div className="bg-brand-gradient px-5 py-4 text-white">
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge tone="gold">{c.department}</Badge>
-                    <span className="font-sans tabular-nums text-xs text-white/80">{c.code}</span>
-                  </div>
-                  <h3 className="mt-2 text-lg font-semibold leading-snug">{c.title}</h3>
-                  <p className="text-xs text-white/80">
-                    {c.faculty} · Term {c.semester} · {c.credits} credits
-                  </p>
+              <Card
+                key={c.id}
+                className={cn(
+                  "card-hover flex flex-col overflow-hidden p-5",
+                  passed ? "border-t-2 border-t-teal" : c.completedLessons > 0 ? "border-t-2 border-t-brand" : "",
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <Badge tone="gold">{c.department}</Badge>
+                  <span className="font-mono text-xs tabular-nums text-ink-3">{c.code}</span>
                 </div>
-                <div className="flex flex-1 flex-col p-5">
-                  <p className="line-clamp-2 text-sm text-ink-2">{c.summary}</p>
-                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-3">
-                    <span className="inline-flex items-center gap-1">
-                      <Fi name="layers" /> {c.units} chapters
+                <h3 className="mt-3 line-clamp-2 text-lg font-semibold leading-snug text-ink">{c.title}</h3>
+                <p className="mt-0.5 text-xs text-ink-3">
+                  {c.faculty} · Term {c.semester} · {c.credits} credits
+                </p>
+
+                <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-ink-2">{c.summary}</p>
+
+                <div className="mt-3.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-3">
+                  <span className="inline-flex items-center gap-1">
+                    <Fi name="layers" /> {c.units} chapters
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Fi name="book-open-cover" /> {c.lessons} lessons
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Fi name="clock" /> ~{Math.round(c.minutes / 60)} h
+                  </span>
+                </div>
+
+                <div className="mt-4">
+                  <div className="flex justify-between text-xs">
+                    <span className="font-medium text-ink tabular-nums">
+                      {c.completedLessons} of {c.lessons} lessons
                     </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Fi name="book-open-cover" /> {c.lessons} lessons
+                    <span className="font-semibold text-ink tabular-nums">{pct}%</span>
+                  </div>
+                  <Progress value={pct} tone={pct === 100 ? "teal" : "brand"} className="mt-1.5" label={`${c.title} progress`} />
+                </div>
+
+                <p className="mt-3 flex items-center gap-1.5 text-xs">
+                  {passed ? (
+                    <span className="inline-flex items-center gap-1.5 font-medium text-teal">
+                      <Fi name="diploma" /> Certificate earned · best score {c.final.bestPercentage}%
                     </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Fi name="clock" /> ~{Math.round(c.minutes / 60)} h
+                  ) : c.final.unlocked ? (
+                    <span className="inline-flex items-center gap-1.5 font-medium text-brand">
+                      <Fi name="unlock" /> Final assessment unlocked
                     </span>
-                  </div>
-                  <div className="mt-4">
-                    <div className="flex justify-between text-xs">
-                      <span className="text-ink-3">
-                        {c.completedLessons} of {c.lessons} lessons
-                      </span>
-                      <span className="font-medium text-ink">{pct}%</span>
-                    </div>
-                    <Progress value={pct} tone={pct === 100 ? "teal" : "brand"} className="mt-1" label={`${c.title} progress`} />
-                  </div>
-                  <p className="mt-3 flex items-center gap-1.5 text-xs">
-                    {passed ? (
-                      <span className="inline-flex items-center gap-1.5 text-teal">
-                        <Fi name="diploma" /> Certificate earned · best {c.final.bestPercentage}%
-                      </span>
-                    ) : c.final.unlocked ? (
-                      <span className="inline-flex items-center gap-1.5 text-brand">
-                        <Fi name="unlock" /> Final assessment unlocked
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 text-ink-3">
-                        <Fi name="lock" /> Final assessment unlocks after all lessons
-                      </span>
-                    )}
-                  </p>
-                  <div className="mt-auto pt-4">
-                    <Button className="w-full" variant={c.final.unlocked && !passed ? "gold" : "primary"} onClick={() => go(`?course=${c.id}${c.final.unlocked && !passed ? "&view=final" : ""}`)}>
-                      {action} <Fi name="arrow-right" />
-                    </Button>
-                  </div>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-ink-3">
+                      <Fi name="lock" /> Final assessment unlocks after all lessons
+                    </span>
+                  )}
+                </p>
+
+                <div className="mt-auto pt-4">
+                  <Button
+                    className="w-full"
+                    variant={c.final.unlocked && !passed ? "gold" : c.completedLessons > 0 && !passed ? "primary" : "secondary"}
+                    onClick={() => go(`?course=${c.id}${c.final.unlocked && !passed ? "&view=final" : ""}`)}
+                  >
+                    {action}
+                  </Button>
                 </div>
               </Card>
             );
           })}
-          </div>
-
-          {/* ── Pagination Bar ── */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3 text-xs text-ink-3 tabular-nums">
-              <span>
-                Showing <span className="font-semibold text-ink">{startIdx + 1}</span>–
-                <span className="font-semibold text-ink">{Math.min(startIdx + pageSize, shown.length)}</span> of{" "}
-                <span className="font-semibold text-ink">{shown.length}</span> courses
-              </span>
-
-              <select
-                aria-label="Courses per page"
-                value={pageSize}
-                onChange={(e) => {
-                  setPageSize(Number(e.target.value));
-                  setPage(1);
-                }}
-                className={cn(selectFilterClass, "py-1.5 text-xs leading-normal")}
-              >
-                <option value={6}>6 / page</option>
-                <option value={9}>9 / page</option>
-                <option value={12}>12 / page</option>
-              </select>
-            </div>
-
-            {totalPages > 1 && (
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={safePage <= 1}
-                  className="h-8 gap-1 px-2.5 text-xs"
-                >
-                  <ChevronLeft className="size-3.5" />
-                  Prev
-                </Button>
-
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setPage(p)}
-                    aria-current={safePage === p ? "page" : undefined}
-                    className={cn(
-                      "inline-flex size-8 items-center justify-center rounded-xl text-xs font-medium tabular-nums transition-colors",
-                      safePage === p
-                        ? "bg-brand text-white shadow-xs"
-                        : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-                    )}
-                  >
-                    {p}
-                  </button>
-                ))}
-
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={safePage >= totalPages}
-                  className="h-8 gap-1 px-2.5 text-xs"
-                >
-                  Next
-                  <ChevronRight className="size-3.5" />
-                </Button>
-              </div>
-            )}
-          </div>
-        </>
+        </div>
       )}
     </div>
   );

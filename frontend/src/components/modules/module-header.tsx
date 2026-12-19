@@ -173,44 +173,47 @@ export function ModuleHeader({
 
   return (
     <>
-      <section className="bg-hero-glow relative mb-6 overflow-hidden rounded-3xl px-5 py-6 text-white shadow-lg shadow-brand/20 sm:px-8 sm:py-7">
-        <div className="pointer-events-none absolute inset-0 opacity-[0.08] [background-image:linear-gradient(to_right,#fff_1px,transparent_1px),linear-gradient(to_bottom,#fff_1px,transparent_1px)] [background-size:28px_28px]" aria-hidden />
-        <ModuleIcon name={mod.icon} className="pointer-events-none absolute -bottom-6 right-4 text-[140px] text-white/[0.06]" />
-        <nav aria-label="Breadcrumb" className="relative mb-4 flex flex-wrap items-center gap-1.5 text-xs text-white/65">
+      <header className="mb-6 border-b border-line pb-5 animate-fade-up">
+        <nav aria-label="Breadcrumb" className="mb-3 flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
           {trail.map((c, i) => (
             <span key={`${c.label}-${i}`} className="inline-flex items-center gap-1.5">
-              {i > 0 ? <Fi name="angle-small-right" className="text-[11px] text-white/40" /> : null}
+              {i > 0 ? <Fi name="angle-small-right" className="text-[11px] text-ink-3/60" /> : null}
               {c.href ? (
-                <Link href={c.href} className="hover:text-white hover:underline">
+                <Link href={c.href} className="transition-colors hover:text-ink">
                   {c.label}
                 </Link>
               ) : (
-                <span className={i === trail.length - 1 ? "font-medium text-white" : ""} aria-current={i === trail.length - 1 ? "page" : undefined}>
+                <span className={i === trail.length - 1 ? "font-medium text-ink" : ""} aria-current={i === trail.length - 1 ? "page" : undefined}>
                   {c.label}
                 </span>
               )}
             </span>
           ))}
         </nav>
-        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-start gap-4">
-            <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-2xl text-gold ring-1 ring-white/20 backdrop-blur">
+
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-start gap-3.5">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-lg text-brand shadow-xs">
               <ModuleIcon name={mod.icon} solid />
             </span>
             <div className="min-w-0">
-              <div className="mb-1 flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wider text-white/85">{localizedGroup}</span>
-                <span className={mod.phase === "MVP" ? "rounded-full bg-teal/90 px-2.5 py-0.5 text-[11px] font-semibold text-white" : "rounded-full bg-gold/90 px-2.5 py-0.5 text-[11px] font-semibold text-[#1b2233]"}>
-                  {mod.phase}
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">{localizedTitle}</h1>
+                <span className="rounded-md border border-line bg-surface-2/60 px-2 py-0.5 text-[10.5px] font-medium uppercase tracking-wider text-ink-2">
+                  {localizedGroup}
                 </span>
+                {mod.phase !== "MVP" && (
+                  <span className="rounded-md border border-amber/30 bg-amber-soft/70 px-2 py-0.5 text-[10.5px] font-semibold text-amber">
+                    {mod.phase}
+                  </span>
+                )}
               </div>
-              <h1 className="text-2xl font-semibold leading-tight sm:text-[28px]">{localizedTitle}</h1>
-              <p className="mt-1.5 max-w-3xl text-sm text-white/75 sm:text-[15px]">{description ?? mod.description}</p>
+              <p className="mt-1 max-w-3xl text-sm text-ink-2">{description ?? mod.description}</p>
             </div>
           </div>
-          {actions ? <div className="flex shrink-0 flex-wrap gap-2">{actions}</div> : null}
+          {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
         </div>
-      </section>
+      </header>
       {mod.notice ? (
         <Notice tone="amber" className="mb-6">
           {mod.notice}

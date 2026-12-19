@@ -14,7 +14,6 @@ import { cn } from "@/lib/utils";
 import { toneBar } from "@/components/ui/primitives";
 import { CommandPalette } from "./command-palette";
 import { Fi } from "@/components/ui/icon";
-import { usesProUi } from "@/lib/portal-theme";
 
 export function Topbar({
   role,
@@ -62,28 +61,28 @@ export function Topbar({
     .join("");
 
   return (
-    <header className="app-topbar sticky top-0 z-30 border-b border-line/70 bg-surface/80 backdrop-blur-xl supports-[backdrop-filter]:bg-surface/70 print:hidden">
-      <div className="flex min-h-16 flex-wrap items-center gap-x-2 gap-y-0 px-3 py-2 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-md supports-[backdrop-filter]:bg-surface/80 print:hidden">
+      <div className="flex min-h-14 flex-wrap items-center gap-x-2 gap-y-0 px-3 py-1.5 sm:px-6 lg:px-8">
         {menuButton}
         <div className="mr-2 min-w-0 max-w-44 flex-1 lg:flex-none">
           {!collegeSwitcher ? <p className="truncate text-sm font-semibold text-ink" title={collegeName}>{collegeName}</p> : null}
-          <p className="truncate text-xs text-ink-3">{tRole(role, lang, roleLabel)}</p>
+          <p className="truncate text-[11px] font-medium text-ink-3">{tRole(role, lang, roleLabel)}</p>
         </div>
         {collegeSwitcher ? <div className="order-3 mt-1 w-full sm:order-none sm:mt-0 sm:w-auto">{collegeSwitcher}</div> : null}
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
-          className="app-topbar-search flex size-10 shrink-0 items-center justify-center gap-2.5 rounded-lg border border-line bg-bg text-left text-sm text-ink-3 transition-colors hover:border-brand/40 xl:ml-3 xl:w-auto xl:min-w-0 xl:max-w-md xl:flex-1 xl:justify-start xl:px-3"
+          className="flex size-9 shrink-0 items-center justify-center gap-2.5 rounded-lg border border-line bg-surface-2/50 text-left text-xs text-ink-3 transition-all hover:border-ink-3/40 hover:bg-surface xl:ml-3 xl:h-9 xl:w-auto xl:min-w-0 xl:max-w-md xl:flex-1 xl:justify-start xl:px-3"
           aria-label={t("nav.search")}
         >
           <Fi name="search" className="shrink-0 text-sm" />
           <span className="hidden truncate xl:inline">{t("nav.search")}</span>
-          <kbd className="ml-auto hidden shrink-0 rounded border border-line px-1.5 text-[10px] font-medium xl:inline">Ctrl K</kbd>
+          <kbd className="ml-auto hidden shrink-0 rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-3 xl:inline">Ctrl K</kbd>
         </button>
 
         <div className="ml-auto flex items-center gap-1">
           {canChat ? (
-            <button onClick={onMentor} aria-label={t("nav.mentor")} className="app-icon-btn hidden h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm font-medium text-brand hover:bg-brand-soft md:inline-flex">
+            <button onClick={onMentor} aria-label={t("nav.mentor")} className="hidden h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm font-medium text-brand hover:bg-brand-soft md:inline-flex">
               <Fi name="sparkles" />
               <span className="hidden 2xl:inline">{t("nav.mentor")}</span>
             </button>
@@ -105,7 +104,7 @@ export function Topbar({
             ))}
           </select>
 
-          <button onClick={toggleTheme} className="app-icon-btn flex size-10 items-center justify-center rounded-xl text-ink-2 hover:bg-surface-2" aria-label={t("nav.theme")}>
+          <button onClick={toggleTheme} className="flex size-10 items-center justify-center rounded-xl text-ink-2 hover:bg-surface-2" aria-label={t("nav.theme")}>
             <Fi name={theme === "dark" ? "sun" : "moon"} className="text-lg" />
           </button>
 
@@ -240,7 +239,7 @@ function NotificationsMenu({ label, role }: { label: string; role: Role }) {
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen((o) => !o)}
-        className="app-icon-btn relative flex size-10 items-center justify-center rounded-xl text-ink-2 hover:bg-surface-2 transition-colors"
+        className="relative flex size-10 items-center justify-center rounded-xl text-ink-2 hover:bg-surface-2 transition-colors"
         aria-label={`${label} (${unread} unread)`}
         aria-expanded={open}
       >
@@ -252,7 +251,7 @@ function NotificationsMenu({ label, role }: { label: string; role: Role }) {
         ) : null}
       </button>
       {open ? (
-        <div className="app-popover absolute right-0 mt-2 w-84 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl z-50">
+        <div className="absolute right-0 mt-2 w-84 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl z-50">
           <div className="flex items-center justify-between border-b border-line px-4 py-3 bg-surface/90 backdrop-blur">
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold text-ink">{label}</span>
@@ -302,7 +301,7 @@ function NotificationsMenu({ label, role }: { label: string; role: Role }) {
                         <p className={cn("text-sm transition-colors", n.unread ? "font-semibold text-ink" : "font-medium text-ink-2")}>
                           {n.title}
                         </p>
-                        <Fi name="angle-small-right" className="shrink-0 text-xs text-ink-3 opacity-0 transition-opacity group-hover:opacity-100" />
+                        <Fi name="chevron-right" className="shrink-0 text-xs text-ink-3 opacity-0 transition-opacity group-hover:opacity-100" />
                       </div>
                       <p className="mt-0.5 text-xs text-ink-2 line-clamp-2 leading-relaxed">{n.body}</p>
                       <div className="mt-1 flex items-center justify-between text-[11px] text-ink-3">
@@ -341,18 +340,11 @@ function UserMenu({ name, roleLabel, departmentName, initials, signOutLabel, rol
   const ref = useClickOutside(open, () => setOpen(false));
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen((o) => !o)} className="app-user-btn flex items-center gap-2 rounded-lg p-1.5 hover:bg-surface-2" aria-expanded={open} aria-label="Account menu">
-        <span className="app-avatar bg-brand-gradient flex size-9 items-center justify-center rounded-full text-xs font-semibold text-white ring-2 ring-surface">{initials}</span>
-        {usesProUi(role) ? (
-          <span className="hidden min-w-0 text-left leading-tight xl:block">
-            <span className="block max-w-40 truncate text-sm font-semibold text-ink">{name}</span>
-            <span className="block text-[11px] text-ink-3">{roleLabel}</span>
-          </span>
-        ) : null}
-        {usesProUi(role) ? <Fi name="angle-small-down" className="hidden text-sm text-ink-3 xl:inline-flex" /> : null}
+      <button onClick={() => setOpen((o) => !o)} className="flex items-center gap-2 rounded-lg p-1.5 hover:bg-surface-2" aria-expanded={open} aria-label="Account menu">
+        <span className="bg-brand-gradient flex size-9 items-center justify-center rounded-full text-xs font-semibold text-white ring-2 ring-surface">{initials}</span>
       </button>
       {open ? (
-        <div className="app-popover absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+        <div className="absolute right-0 mt-2 w-64 overflow-hidden rounded-xl border border-line bg-surface shadow-card">
           <div className="border-b border-line px-4 py-3">
             <p className="truncate text-sm font-semibold text-ink">{name}</p>
             <p className="text-xs text-ink-3">
