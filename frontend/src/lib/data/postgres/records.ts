@@ -272,6 +272,9 @@ const ADAPTERS: Record<string, Adapter> = {
     search: ["code", "title", "facultyName"],
     statusEnum: "CourseStatus",
     async toRecord(r) {
+      const enrolled = await db().student.count({
+        where: { collegeId: r.collegeId, departmentId: r.departmentId, status: "Active" },
+      });
       return {
         code: r.code,
         title: r.title,
@@ -281,6 +284,7 @@ const ADAPTERS: Record<string, Adapter> = {
         courseType: label("CourseType", r.courseType),
         faculty: r.facultyName,
         createdBy: r.learningCourse?.createdByName || r.facultyName || "Staff",
+        enrolled,
         status: label("CourseStatus", r.status),
         description: r.description ?? "",
       };
