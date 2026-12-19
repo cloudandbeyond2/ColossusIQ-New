@@ -3,7 +3,8 @@ import { z } from "zod";
 import type { ChatReply, EvaluationResult, GenerateReply, InterviewTurn, ResumeAnalysis } from "@/lib/api/schemas";
 import { geminiEnabled, geminiJson } from "@/lib/ai/gemini";
 import { generateDocumentAi } from "./document-ai";
-import { generateCopilotContent, generateQuestionPaperContent } from "./copilot-ai";
+import { generateCopilotWithAi, generateQuestionPaperContent } from "./copilot-ai";
+import type { SessionPayload } from "@/lib/auth/session";
 import { generateJobPrepPlan } from "./job-prep-ai";
 
 /*
@@ -103,7 +104,11 @@ function gen(agent: string, message: string, confidence: number): ChatReply {
 }
 
 /* ── generators ─────────────────────────────────── */
-export async function generate(module: string, inputs: Record<string, string>): Promise<GenerateReply> {
+export async function generate(
+  module: string,
+  inputs: Record<string, string>,
+  session?: SessionPayload,
+): Promise<GenerateReply> {
   const v = (key: string, d = "") => (inputs[key] ?? d).slice(0, 200);
   switch (module) {
     case "study-planner": {
@@ -135,15 +140,7 @@ export async function generate(module: string, inputs: Record<string, string>): 
       };
     }
     case "copilot": {
-      const tool = v("tool", "Lesson plan");
-      const topic = v("topic", "Database normalization");
-      const duration = v("duration", "45");
-      const level = v("level", "UG Year 3");
-      const markdown = await generateCopilotContent(tool, topic, duration, level);
-      return {
-        agent: "faculty-copilot",
-        markdown,
-      };
+      return generateCopilotWithAi(inputs, session);
     }
     case "question-generator": {
       const course = v("course", "CS3492 Database Management Systems");

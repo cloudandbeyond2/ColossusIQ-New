@@ -115,7 +115,7 @@ const RawCourseItemSchema = z.object({
     semester: r.semester ?? 1,
     status: r.status,
     facultyAssigned: r.faculty || r.facultyAssigned || r.facultyName || "",
-    enrolled: r.enrolled ?? (r.status === "Active" ? 54 : 0),
+    enrolled: r.enrolled ?? 0,
     description: r.description || "",
     department: r.department,
     version: r.version ?? 1,

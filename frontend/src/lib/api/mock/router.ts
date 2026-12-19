@@ -11,6 +11,7 @@ import { collegeStream, enabledGroups, getCollege, listColleges } from "./record
 import { cleanText } from "@/lib/security/sanitize";
 import { formatNumber } from "@/lib/utils";
 import { analyzeResume, chatReply, evaluateDescriptive, generate, interviewTurn } from "./ai";
+import { addCopilotCustomTopic, getCopilotTopicSuggestions } from "./copilot-ai";
 import { geminiImageOcr } from "@/lib/ai/gemini";
 import { MCQ_KEY, MOCK_TESTS, MOCK_TEST_SUMMARIES, PROJECTS, addLiveNotification } from "./fixtures";
 import { getDeliveryLogs, recordDeliveryLog } from "./notifications-engine";
@@ -535,6 +536,8 @@ export const PATTERNS = [
   "GET agents/store",
   "PUT agents/store",
   "POST ai/generate",
+  "GET copilot/topics",
+  "POST copilot/topics",
   "POST ai/interview/start",
   "POST ai/interview/respond",
   "POST ai/resume/analyze",
@@ -1159,6 +1162,7 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
           return ok(await dynamicFacultyHome(session));
         } catch (e) {
           console.error("[GET home/faculty] Error:", e);
+          return err(500, "home_failed", "The faculty dashboard could not be loaded.");
         }
       }
       if (role === "hod") {
@@ -2290,7 +2294,25 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
       if (!mod || !mod.roles.includes(session.role) || !(await moduleEnabled(mod, session))) return forbidden();
       if (!(await agentAllowed(session, mod.agent))) return err(403, "agent_disabled", "This assistant is switched off for your college.");
       const inputs = Object.fromEntries(Object.entries(parsed.data.inputs).map(([key, v]) => [key, cleanText(v, 4000)]));
-      return ok(await generate(parsed.data.module, inputs));
+      return ok(await generate(parsed.data.module, inputs, session));
+    }
+    case "GET copilot/topics": {
+      if (!can(session.role, "ai:chat")) return forbidden();
+      const mod = findModule("copilot");
+      if (!mod || !mod.roles.includes(session.role) || !(await moduleEnabled(mod, session))) return forbidden();
+      if (!(await agentAllowed(session, mod.agent))) return err(403, "agent_disabled", "This assistant is switched off for your college.");
+      const course = cleanText(query.get("course") ?? "", 200);
+      const refresh = query.get("refresh") === "1";
+      return ok(await getCopilotTopicSuggestions(course, session, refresh));
+    }
+    case "POST copilot/topics": {
+      if (!can(session.role, "ai:chat")) return forbidden();
+      const mod = findModule("copilot");
+      if (!mod || !mod.roles.includes(session.role) || !(await moduleEnabled(mod, session))) return forbidden();
+      if (!(await agentAllowed(session, mod.agent))) return err(403, "agent_disabled", "This assistant is switched off for your college.");
+      const parsed = z.object({ course: z.string().max(200).optional().default("General / Any Course"), topic: z.string().trim().min(2).max(120) }).safeParse(rawBody);
+      if (!parsed.success) return err(400, "invalid_body", "Provide a topic of 2–120 characters.");
+      return ok(await addCopilotCustomTopic(parsed.data.course, parsed.data.topic, session));
     }
     case "POST ai/interview/start": {
       if (session.role !== "student") return forbidden();
