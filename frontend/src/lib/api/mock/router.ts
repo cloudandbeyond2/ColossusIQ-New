@@ -1162,6 +1162,7 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
           return ok(await dynamicFacultyHome(session));
         } catch (e) {
           console.error("[GET home/faculty] Error:", e);
+          return err(500, "home_failed", "The faculty dashboard could not be loaded.");
         }
       }
       if (role === "hod") {

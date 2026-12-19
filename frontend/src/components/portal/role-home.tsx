@@ -80,6 +80,51 @@ export function RoleHomeView({ role }: { role: Exclude<Role, "student"> }) {
           </div>
         }
       />
+      {role === "faculty" ? (
+        <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand">
+              <Fi name="school" className="text-base" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wider text-ink-3">Quick Actions</p>
+              <p className="truncate text-sm font-medium text-ink">
+                {data.department ? `${data.department} · Teaching Workspace` : "Teaching Workspace"}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/faculty/my-classes"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-medium text-white shadow-sm shadow-brand/20 transition-all hover:brightness-105"
+            >
+              <Fi name="check" className="text-sm" />
+              Take Attendance
+            </Link>
+            <Link
+              href="/faculty/evaluation"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-medium text-ink shadow-sm transition-colors hover:bg-surface-2"
+            >
+              <Fi name="review" className="text-sm text-ink-3" />
+              AI Evaluation
+            </Link>
+            <Link
+              href="/faculty/question-generator"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-medium text-ink shadow-sm transition-colors hover:bg-surface-2"
+            >
+              <Fi name="file" className="text-sm text-ink-3" />
+              Question Generator
+            </Link>
+            <Link
+              href="/faculty/teaching-studio"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-medium text-ink shadow-sm transition-colors hover:bg-surface-2"
+            >
+              <Fi name="book" className="text-sm text-ink-3" />
+              Teaching Studio
+            </Link>
+          </div>
+        </div>
+      ) : null}
       {role === "placement" ? (
         <div className="relative overflow-hidden rounded-2xl border border-brand/20 bg-gradient-to-r from-brand/10 via-brand-soft/20 to-surface p-4 shadow-sm sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -163,12 +208,14 @@ export function RoleHomeView({ role }: { role: Exclude<Role, "student"> }) {
       ) : null}
       <NoticeStrip role={role} />
       <KpiGrid kpis={data.kpis} />
-      <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
-        <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
-          {data.charts.map((c) => (
-            <ChartCard key={c.title} spec={c} />
-          ))}
-        </div>
+      <div className={cn("grid gap-6", data.charts.length > 0 && "xl:grid-cols-[1fr_380px]")}>
+        {data.charts.length > 0 ? (
+          <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
+            {data.charts.map((c) => (
+              <ChartCard key={c.title} spec={c} />
+            ))}
+          </div>
+        ) : null}
         <Card className="h-fit">
           <CardHeader title="Needs your attention" />
           <ul className="p-3">
