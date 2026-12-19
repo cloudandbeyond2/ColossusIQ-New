@@ -35,6 +35,7 @@ import { buildGdModuleData } from "./gd";
 import { getStudentsList } from "./students-store";
 import { kbStore } from "./knowledge-store";
 import { aiGovernancePage, aiObservabilityPage, developerApiPage } from "./platform-pages";
+import { getCopilotCourseOptions } from "./copilot-ai";
 import type { SessionPayload } from "@/lib/auth/session";
 import {
   generateDynamicAcademicTracker,
@@ -1471,6 +1472,21 @@ export async function moduleData(slug: string, collegeScope = "all", session?: S
     if (cfg) return { template: "chat", ...cfg };
   }
   if (mod.template === "generator") {
+    if (slug === "copilot") {
+      const courseOpts = await getCopilotCourseOptions(collegeScope, session);
+      const base = GEN.copilot!;
+      return {
+        template: "generator",
+        fields: [
+          base.fields[0]!,
+          ...(courseOpts.length > 0
+            ? [{ name: "course", label: "Course (from curriculum)", type: "select" as const, options: ["General / Any Course", ...courseOpts] }]
+            : []),
+          ...base.fields.slice(1),
+        ],
+        cta: base.cta,
+      };
+    }
     const cfg = GEN[slug];
     if (cfg) return { template: "generator", ...cfg };
   }
