@@ -1,4 +1,22 @@
 import "server-only";
+import { z } from "zod";
+import { findModule } from "@/config/modules";
+import { ALL_COLLEGES } from "@/config/tenancy";
+import { activeAiModel, geminiEnabled, geminiJson, geminiModel } from "@/lib/ai/gemini";
+import type { GenerateReply } from "@/lib/api/schemas";
+import { can } from "@/lib/auth/roles";
+import type { SessionPayload } from "@/lib/auth/session";
+import { dataBackend, withRequestContext } from "@/lib/data";
+import { db } from "@/lib/data/postgres/db";
+import { cleanText } from "@/lib/security/sanitize";
+import { agentAllowed } from "./agent-store";
+import { stillActive } from "./ai-guard";
+import { sharedState } from "./global-state";
+import { rateLimit } from "./rate-limit";
+import { collegeStream } from "./records";
+import { moduleEnabled } from "./router";
+import type { MockResult } from "./router";
+import { studentStateStore } from "./student-state-store";
 
 /**
  * Intelligent topic analysis to extract domain, keywords, and domain-specific terminology.
@@ -13,10 +31,22 @@ interface TopicDomainInfo {
   vivaAnswer: string;
 }
 
-function analyzeTopic(rawTopic: string): TopicDomainInfo {
-  const t = rawTopic.toLowerCase();
+function analyzeTopic(rawTopic: string, courseContext = ""): TopicDomainInfo {
+  const t = `${rawTopic} ${courseContext}`.toLowerCase();
 
-  if (/tree|graph|heap|stack|queue|array|hash|sort|search|linked list|algorithm|dsa|recursion|dynamic programming|greedy|complexity|big o/i.test(t)) {
+  if (/\b(machine learning|deep learning|neural\s*networks?|unsupervised|supervised|clustering|k-means|pca|principal component|classification|regression|nlp|transformer|llm|federated learning|reinforcement learning|ai|ml)\b/i.test(t)) {
+    return {
+      domain: "ai",
+      keywords: ["Overfitting & Regularization", "Gradient Descent Optimization", "Loss Function Selection", "Cross-Validation"],
+      sampleProblem: `Given a high-dimensional dataset, design and evaluate an end-to-end solution for ${rawTopic} while preventing data leakage and overfitting.`,
+      sampleExample: `Training and evaluating a model on 10,000 samples: splitting 80/20 train/test, applying regularization/dimensionality reduction, and comparing validation metrics.`,
+      keyTerminology: ["Bias-Variance Trade-off", "Feature Scaling", "Loss Convergence", "Generalization Error"],
+      vivaQuestion: `How do you diagnose and mitigate bias versus variance trade-offs in ${rawTopic}?`,
+      vivaAnswer: `High bias (underfitting) requires increased model capacity and richer features; high variance (overfitting) requires regularization, dimensionality reduction, or more training data.`,
+    };
+  }
+
+  if (/\b(trees?|graphs?|heaps?|stacks?|queues?|arrays?|hash(?:ing|map|table)?|sort(?:ing)?|search(?:ing)?|linked lists?|algorithms?|dsa|recursion|dynamic programming|greedy|complexity|big o)\b/i.test(t)) {
     return {
       domain: "dsa",
       keywords: ["Time & Space Complexity", "Edge Cases (empty/null)", "Pointer manipulation / Traversal", "Invariants & State"],
@@ -28,7 +58,7 @@ function analyzeTopic(rawTopic: string): TopicDomainInfo {
     };
   }
 
-  if (/os|process|thread|deadlock|semaphore|mutex|memory management|paging|virtual memory|scheduling|kernel|concurrency|race condition/i.test(t)) {
+  if (/\b(os|operating systems?|process(?:es)?|threads?|deadlocks?|semaphores?|mutex(?:es)?|memory management|paging|virtual memory|scheduling|kernel|concurrency|race conditions?)\b/i.test(t)) {
     return {
       domain: "os",
       keywords: ["Context Switching", "Synchronization Primitives", "Resource Allocation Graph", "Thrashing & Page Replacement"],
@@ -40,7 +70,7 @@ function analyzeTopic(rawTopic: string): TopicDomainInfo {
     };
   }
 
-  if (/database|dbms|sql|normalization|acid|transaction|relational|nosql|query|b\+ tree|indexing|functional dependency/i.test(t)) {
+  if (/\b(databases?|dbms|sql|normalization|acid|transactions?|relational|nosql|queries|query|b\+?\s*tree|indexing|functional dependenc(?:y|ies))\b/i.test(t)) {
     return {
       domain: "dbms",
       keywords: ["Functional Dependencies", "Lossless Join Decomposition", "ACID Compliance", "B+ Tree Indexing"],
@@ -52,7 +82,7 @@ function analyzeTopic(rawTopic: string): TopicDomainInfo {
     };
   }
 
-  if (/network|tcp|ip|osi|routing|protocol|packet|dns|http|udp|socket|congestion|subnet/i.test(t)) {
+  if (/\b(computer networks?|networking|tcp|ip|ipv4|ipv6|osi|routing|protocols?|packets?|dns|http|https|udp|sockets?|congestion|subnets?)\b/i.test(t)) {
     return {
       domain: "networks",
       keywords: ["Three-way Handshake", "Flow & Congestion Control", "Packet Encapsulation", "Routing Convergence"],
@@ -64,7 +94,7 @@ function analyzeTopic(rawTopic: string): TopicDomainInfo {
     };
   }
 
-  if (/software|agile|scrum|design pattern|mvc|rest|api|testing|git|ci\/cd|microservice|clean architecture|refactor/i.test(t)) {
+  if (/\b(software|agile|scrum|design patterns?|mvc|rest|apis?|testing|git|ci\/cd|microservices?|clean architecture|refactor(?:ing)?)\b/i.test(t)) {
     return {
       domain: "software",
       keywords: ["Separation of Concerns", "Design Patterns", "Unit Testing & Mocking", "CI/CD Pipeline"],
@@ -73,18 +103,6 @@ function analyzeTopic(rawTopic: string): TopicDomainInfo {
       keyTerminology: ["Loose Coupling", "High Cohesion", "Idempotency", "Test Coverage"],
       vivaQuestion: `What architectural trade-offs are introduced when applying ${rawTopic} in production systems?`,
       vivaAnswer: `It provides modularity and maintainability but introduces network latency, distributed state management challenges, and deployment complexity.`,
-    };
-  }
-
-  if (/machine learning|ai|deep learning|neural|classification|regression|clustering|nlp|transformer|llm|feature/i.test(t)) {
-    return {
-      domain: "ai",
-      keywords: ["Overfitting & Regularization", "Gradient Descent Optimization", "Loss Function Selection", "Cross-Validation"],
-      sampleProblem: `Given a tabular dataset with high dimensionality, train an optimized model for ${rawTopic} while preventing data leakage and overfitting.`,
-      sampleExample: `Training a classifier on 10,000 samples: splitting 80/20 train/test, applying L2 regularization, and evaluating Confusion Matrix and AUC-ROC.`,
-      keyTerminology: ["Precision & Recall", "Learning Rate", "Vanishing Gradient", "Feature Scaling"],
-      vivaQuestion: `How do you diagnose and mitigate bias versus variance trade-offs in ${rawTopic}?`,
-      vivaAnswer: `High bias (underfitting) requires increased model capacity and better features; high variance (overfitting) requires regularization, dropout, or more training data.`,
     };
   }
 
@@ -108,6 +126,7 @@ export async function generateCopilotContent(
   topicRaw: string,
   durationRaw: string,
   levelRaw: string,
+  courseContext = "",
 ): Promise<string> {
   const tool = (toolRaw || "Lesson plan").trim();
   const topic = (topicRaw || "Database normalization").trim();
@@ -115,7 +134,7 @@ export async function generateCopilotContent(
   const level = (levelRaw || "UG Year 3").trim();
 
   // Deterministic, high-fidelity academic generators tailored per tool & topic
-  const info = analyzeTopic(topic);
+  const info = analyzeTopic(topic, courseContext);
   const normalizedTool = tool.toLowerCase();
 
   if (normalizedTool.includes("quiz")) {
@@ -150,6 +169,617 @@ export async function generateCopilotContent(
   return generateLessonPlan(topic, level, duration, info);
 }
 
+/* ───────────────────────────── DYNAMIC DB CONTEXT & GEMINI AI ───────────────────────────── */
+
+export interface CopilotDbContext {
+  collegeName: string;
+  department: string;
+  stream: string;
+  matchedCourse?: {
+    code: string;
+    title: string;
+    credits: number;
+    semester: number;
+    units: string[];
+    outcomes: string[];
+  };
+}
+
+export async function getCopilotCourseOptions(
+  collegeScope: string,
+  session?: SessionPayload,
+): Promise<string[]> {
+  if (dataBackend() !== "postgres") return [];
+  try {
+    const t = db();
+    const collegePublicId = collegeScope && collegeScope !== ALL_COLLEGES ? collegeScope : undefined;
+    const deptName = session?.department?.trim();
+
+    const learningCourses = await t.learningCourse.findMany({
+      where: {
+        ...(collegePublicId ? { college: { publicId: collegePublicId } } : {}),
+        ...(deptName ? { department: { name: { contains: deptName, mode: "insensitive" } } } : {}),
+      },
+      select: { code: true, title: true },
+      orderBy: { title: "asc" },
+      take: 30,
+    });
+
+    const courses = await t.course.findMany({
+      where: {
+        ...(collegePublicId ? { college: { publicId: collegePublicId } } : {}),
+        ...(deptName ? { department: { name: { contains: deptName, mode: "insensitive" } } } : {}),
+        status: "Active",
+      },
+      select: { code: true, title: true },
+      orderBy: { title: "asc" },
+      take: 30,
+    });
+
+    const seen = new Set<string>();
+    const options: string[] = [];
+    for (const c of [...learningCourses, ...courses]) {
+      const label = `${c.code} — ${c.title}`;
+      const key = c.code.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        options.push(label);
+      }
+    }
+    return options;
+  } catch {
+    return [];
+  }
+}
+
+async function loadCopilotDbContext(
+  session: SessionPayload | undefined,
+  courseInput: string,
+  topicInput: string,
+): Promise<CopilotDbContext> {
+  const fallbackCtx: CopilotDbContext = {
+    collegeName: "ColossusIQ Institution",
+    department: session?.department || "Academic Department",
+    stream: "engineering",
+  };
+  if (dataBackend() !== "postgres" || !session) return fallbackCtx;
+
+  try {
+    const t = db();
+    const collegePublicId = session.college && session.college !== ALL_COLLEGES ? session.college : undefined;
+    const [college, stream] = await Promise.all([
+      collegePublicId
+        ? t.college.findFirst({ where: { publicId: collegePublicId }, select: { id: true, name: true } })
+        : Promise.resolve(null),
+      collegePublicId ? collegeStream(collegePublicId).catch(() => null) : Promise.resolve(null),
+    ]);
+
+    const dept = session.department?.trim() || "Computer Science & Engineering";
+    const courseQuery = (courseInput && courseInput !== "General / Any Course" ? courseInput : topicInput).trim();
+    const codePart = courseQuery.split("—")[0]?.trim() || "";
+
+    const lc = await t.learningCourse.findFirst({
+      where: {
+        ...(college ? { collegeId: college.id } : {}),
+        ...(courseInput && courseInput !== "General / Any Course"
+          ? {
+              OR: [
+                { code: { equals: codePart, mode: "insensitive" } },
+                { title: { contains: courseQuery.split("—")[1]?.trim() || courseQuery, mode: "insensitive" } },
+              ],
+            }
+          : {
+              OR: [
+                { title: { contains: topicInput, mode: "insensitive" } },
+                { code: { contains: topicInput, mode: "insensitive" } },
+              ],
+            }),
+      },
+      include: {
+        department: { select: { name: true } },
+        term: { select: { position: true } },
+        courseUnits: { orderBy: { position: "asc" }, select: { title: true }, take: 8 },
+        courseOutcomes: { orderBy: { code: "asc" }, select: { code: true, text: true }, take: 6 },
+      },
+    });
+
+    if (lc) {
+      return {
+        collegeName: college?.name || fallbackCtx.collegeName,
+        department: lc.department?.name || dept,
+        stream: stream || "engineering",
+        matchedCourse: {
+          code: lc.code,
+          title: lc.title,
+          credits: lc.credits,
+          semester: lc.term?.position ?? 0,
+          units: lc.courseUnits.map((u) => u.title),
+          outcomes: lc.courseOutcomes.map((o) => `${o.code}: ${o.text}`),
+        },
+      };
+    }
+
+    const regularCourse = await t.course.findFirst({
+      where: {
+        ...(college ? { collegeId: college.id } : {}),
+        ...(courseInput && courseInput !== "General / Any Course"
+          ? {
+              OR: [
+                { code: { equals: codePart, mode: "insensitive" } },
+                { title: { contains: courseQuery.split("—")[1]?.trim() || courseQuery, mode: "insensitive" } },
+              ],
+            }
+          : { title: { contains: topicInput, mode: "insensitive" } }),
+      },
+      include: { department: { select: { name: true } } },
+    });
+
+    return {
+      collegeName: college?.name || fallbackCtx.collegeName,
+      department: regularCourse?.department?.name || dept,
+      stream: stream || "engineering",
+      ...(regularCourse
+        ? {
+            matchedCourse: {
+              code: regularCourse.code,
+              title: regularCourse.title,
+              credits: regularCourse.credits,
+              semester: 0,
+              units: [],
+              outcomes: [],
+            },
+          }
+        : {}),
+    };
+  } catch {
+    return fallbackCtx;
+  }
+}
+
+const CopilotOutputSchema = z.object({
+  markdown: z.string().min(40),
+});
+
+const COPILOT_SYSTEM = [
+  "You are the Faculty AI Copilot for an Indian higher-education university platform (AICTE / UGC / NBA / NMC aligned).",
+  "Generate accurate, domain-authentic, classroom-ready academic material in clean Markdown.",
+  "Do NOT include an institution name, department name, course header, assessment label, duration, or target-level metadata block at the top of the output — start directly with the academic content sections (e.g., Instructions, Lesson Objectives, Questions, Rubric).",
+  "Never invent unrelated dummy examples (for example, do not output sorting arrays for non-algorithm topics like Oracle SQL, anatomy, or management).",
+  "If syllabus units or course outcomes are provided in <course_context>, use them silently to align the content without echoing a header card.",
+  "Reply with a single JSON object {\"markdown\": \"...\"} and nothing else.",
+].join(" ");
+
+function buildCopilotPrompt(
+  tool: string,
+  topic: string,
+  duration: string,
+  level: string,
+  ctx: CopilotDbContext,
+): string {
+  const courseCtx = ctx.matchedCourse
+    ? [
+        `Course: ${ctx.matchedCourse.code} — ${ctx.matchedCourse.title} (${ctx.matchedCourse.credits} credits${ctx.matchedCourse.semester ? `, Sem ${ctx.matchedCourse.semester}` : ""})`,
+        ctx.matchedCourse.units.length > 0 ? `Syllabus Units: ${ctx.matchedCourse.units.join(" | ")}` : "",
+        ctx.matchedCourse.outcomes.length > 0 ? `Course Outcomes: ${ctx.matchedCourse.outcomes.join(" | ")}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : "No specific course record selected; tailor to the department and level.";
+
+  return [
+    `Tool Requested: ${tool}`,
+    `Topic: ${topic}`,
+    `Duration: ${duration} minutes`,
+    `Target Level: ${level}`,
+    `Institution: ${ctx.collegeName} | Department: ${ctx.department} | Stream: ${ctx.stream}`,
+    "",
+    "<course_context>",
+    courseCtx,
+    "</course_context>",
+    "",
+    `Create a complete, structured, high-utility "${tool}" for "${topic}" formatted in Markdown with headings, tables/bullet lists, real subject-specific examples, and outcome alignment.`,
+    'Return JSON: {"markdown": "..."}',
+  ].join("\n");
+}
+
+const copilotParked = sharedState("copilot.prefetch", () => new Map<string, { at: number; reply: GenerateReply }>());
+
+function parkKey(sub: string, inputs: Record<string, string>): string {
+  return [
+    sub,
+    inputs.tool ?? "",
+    inputs.course ?? "",
+    inputs.topic ?? "",
+    inputs.duration ?? "",
+    inputs.level ?? "",
+  ].join("::");
+}
+
+function takeParked(sub: string, inputs: Record<string, string>): GenerateReply | undefined {
+  const key = parkKey(sub, inputs);
+  const hit = copilotParked.get(key);
+  if (!hit) return undefined;
+  copilotParked.delete(key);
+  if (Date.now() - hit.at > 5 * 60_000) return undefined;
+  return hit.reply;
+}
+
+async function runCopilotGeneration(
+  inputs: Record<string, string>,
+  ctx: CopilotDbContext,
+): Promise<GenerateReply> {
+  const tool = (inputs.tool || "Lesson plan").trim();
+  const topic = (inputs.topic || ctx.matchedCourse?.title || "Database normalization").trim();
+  const duration = (inputs.duration || "45").trim();
+  const level = (inputs.level || "UG Year 3").trim();
+
+  if (geminiEnabled()) {
+    const res = await geminiJson(CopilotOutputSchema, {
+      system: COPILOT_SYSTEM,
+      prompt: buildCopilotPrompt(tool, topic, duration, level, ctx),
+      temperature: 0.4,
+      maxOutputTokens: 4096,
+      timeoutMs: 45_000,
+    });
+    if (res.ok && res.data.markdown.trim()) {
+      return {
+        agent: "faculty-copilot",
+        markdown: res.data.markdown.trim(),
+        source: "gemini",
+        model: activeAiModel() || geminiModel(),
+      };
+    }
+    const fallbackMd = await generateCopilotContent(tool, topic, duration, level, ctx.matchedCourse?.title ?? "");
+    const reason = !res.ok ? res.reason : "empty_response";
+    return {
+      agent: "faculty-copilot",
+      markdown: fallbackMd,
+      source: "fallback",
+      fallbackReason: reason,
+    };
+  }
+
+  const fallbackMd = await generateCopilotContent(tool, topic, duration, level, ctx.matchedCourse?.title ?? "");
+  return {
+    agent: "faculty-copilot",
+    markdown: fallbackMd,
+    source: "fallback",
+    fallbackReason: "ai_disabled_or_no_key",
+  };
+}
+
+/**
+ * Runs DB context lookup + Gemini API call BEFORE the 30 s Postgres transaction opens in route.ts.
+ */
+export interface CopilotTopicsReply {
+  course: string;
+  source: "gemini" | "curriculum" | "fallback";
+  topics: string[];
+  customTopics?: string[];
+  fallbackReason?: string;
+}
+
+const CUSTOM_TOPICS_KEY = "copilot-custom-topics";
+
+function courseTopicKey(courseLabel: string): string {
+  const clean = cleanText(courseLabel, 200).trim();
+  return !clean || clean === "General / Any Course" ? "__general__" : clean.toLowerCase();
+}
+
+async function readCustomTopicsMap(session: SessionPayload): Promise<Record<string, string[]>> {
+  try {
+    const raw = await studentStateStore().get(session.sub, CUSTOM_TOPICS_KEY);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const out: Record<string, string[]> = {};
+    for (const [k, val] of Object.entries(raw as Record<string, unknown>)) {
+      if (Array.isArray(val)) {
+        out[k] = val.filter((item): item is string => typeof item === "string" && item.trim().length >= 2).slice(0, 30);
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function mergeCustomAndSuggested(custom: string[], suggested: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const t of [...custom, ...suggested]) {
+    const trimmed = t.trim();
+    const low = trimmed.toLowerCase();
+    if (trimmed && !seen.has(low)) {
+      seen.add(low);
+      out.push(trimmed);
+    }
+  }
+  return out;
+}
+
+const copilotTopicsCache = sharedState(
+  "copilot.topics-cache",
+  () => new Map<string, { at: number; reply: CopilotTopicsReply }>(),
+);
+
+const TopicSuggestionsSchema = z.object({
+  topics: z.array(z.string().trim().min(3).max(120)).min(3).max(12),
+});
+
+function buildCourseFallbackTopics(courseTitle: string, syllabusOrDesc?: string | null): string[] {
+  const fromSyllabus = (syllabusOrDesc ?? "")
+    .split(/\r?\n|;|•/)
+    .map((l) => l.replace(/^[-*\d.)\s]+/, "").trim())
+    .filter((l) => l.length >= 4 && l.length <= 100);
+  if (fromSyllabus.length >= 3) {
+    return [...new Set(fromSyllabus)].slice(0, 10);
+  }
+  const cleanTitle = courseTitle.replace(/^[A-Z]{2,5}\d{2,4}\s*[—-]\s*/i, "").trim() || courseTitle;
+  return [
+    `Foundations & Core Concepts of ${cleanTitle}`,
+    `Architecture & Execution Model in ${cleanTitle}`,
+    `Practical Patterns & Implementation in ${cleanTitle}`,
+    `Error Handling, Debugging & Edge Cases in ${cleanTitle}`,
+    `Performance Optimization & Best Practices in ${cleanTitle}`,
+    `Real-World Case Studies & Mini-Project in ${cleanTitle}`,
+  ];
+}
+
+async function loadCourseSyllabusTopics(
+  session: SessionPayload,
+  courseLabel: string,
+): Promise<{
+  courseTitle: string;
+  department: string;
+  dbTopics: string[];
+  syllabusText: string;
+}> {
+  const cleanLabel = courseLabel.trim();
+  const codePart = cleanLabel.split("—")[0]?.trim() || "";
+  const titlePart = cleanLabel.split("—")[1]?.trim() || cleanLabel;
+  const fallbackDept = session.department?.trim() || "Computer Science & Engineering";
+
+  if (dataBackend() !== "postgres") {
+    return { courseTitle: titlePart, department: fallbackDept, dbTopics: [], syllabusText: "" };
+  }
+
+  try {
+    const t = db();
+    const collegePublicId = session.college && session.college !== ALL_COLLEGES ? session.college : undefined;
+    const college = collegePublicId
+      ? await t.college.findFirst({ where: { publicId: collegePublicId }, select: { id: true } })
+      : null;
+
+    const lc = await t.learningCourse.findFirst({
+      where: {
+        ...(college ? { collegeId: college.id } : {}),
+        OR: [
+          ...(codePart ? [{ code: { equals: codePart, mode: "insensitive" as const } }] : []),
+          { title: { contains: titlePart, mode: "insensitive" as const } },
+        ],
+      },
+      include: {
+        department: { select: { name: true } },
+        courseUnits: {
+          orderBy: { position: "asc" },
+          include: {
+            lessons: { orderBy: { position: "asc" }, select: { title: true }, take: 5 },
+          },
+          take: 10,
+        },
+      },
+    });
+
+    if (lc) {
+      const unitTopics = lc.courseUnits.map((u) => u.title.trim()).filter(Boolean);
+      const lessonTopics = lc.courseUnits.flatMap((u) => u.lessons.map((l) => l.title.trim())).filter(Boolean);
+      const combined = [...new Set([...unitTopics, ...lessonTopics])].slice(0, 12);
+      return {
+        courseTitle: `${lc.code} — ${lc.title}`,
+        department: lc.department?.name || fallbackDept,
+        dbTopics: combined,
+        syllabusText: lc.syllabus || lc.summary || "",
+      };
+    }
+
+    const regularCourse = await t.course.findFirst({
+      where: {
+        ...(college ? { collegeId: college.id } : {}),
+        OR: [
+          ...(codePart ? [{ code: { equals: codePart, mode: "insensitive" as const } }] : []),
+          { title: { contains: titlePart, mode: "insensitive" as const } },
+        ],
+      },
+      include: { department: { select: { name: true } } },
+    });
+
+    return {
+      courseTitle: regularCourse ? `${regularCourse.code} — ${regularCourse.title}` : cleanLabel,
+      department: regularCourse?.department?.name || fallbackDept,
+      dbTopics: [],
+      syllabusText: regularCourse?.description || "",
+    };
+  } catch {
+    return { courseTitle: titlePart, department: fallbackDept, dbTopics: [], syllabusText: "" };
+  }
+}
+
+async function computeCopilotTopics(
+  courseLabel: string,
+  session: SessionPayload,
+  forceRefresh = false,
+): Promise<CopilotTopicsReply> {
+  const cleanCourse = cleanText(courseLabel, 200).trim();
+  const customMap = await readCustomTopicsMap(session);
+  const customTopics = customMap[courseTopicKey(cleanCourse)] ?? [];
+
+  if (!cleanCourse || cleanCourse === "General / Any Course") {
+    return { course: cleanCourse || "General / Any Course", source: "fallback", topics: customTopics, customTopics };
+  }
+
+  const cacheKey = `${session.college}::${cleanCourse.toLowerCase()}`;
+  if (!forceRefresh) {
+    const cached = copilotTopicsCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < 5 * 60_000) {
+      return {
+        ...cached.reply,
+        customTopics,
+        topics: mergeCustomAndSuggested(customTopics, cached.reply.topics),
+      };
+    }
+  }
+
+  const info = await loadCourseSyllabusTopics(session, cleanCourse);
+
+  let reply: CopilotTopicsReply;
+  if (geminiEnabled()) {
+    const res = await geminiJson(TopicSuggestionsSchema, {
+      system:
+        "You are a higher-education curriculum assistant. Given a university course and any existing syllabus units, return 8 focused, concrete, teachable lecture or lab topics for faculty to choose from. Return strictly JSON: {\"topics\":[\"...\"]}.",
+      prompt: [
+        `Course: ${info.courseTitle}`,
+        `Department: ${info.department}`,
+        info.dbTopics.length > 0 ? `Existing Syllabus Units/Lessons: ${info.dbTopics.join(" | ")}` : "",
+        info.syllabusText ? `Syllabus Summary: ${info.syllabusText.slice(0, 800)}` : "",
+        "",
+        "Generate 8 distinct, specific, classroom-ready topics ordered from foundational to advanced.",
+        'Return JSON: {"topics":["..."]}',
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      temperature: 0.4,
+      maxOutputTokens: 1024,
+      timeoutMs: 25_000,
+    });
+
+    if (res.ok && res.data.topics.length > 0) {
+      const merged = [...new Set(res.data.topics.map((t) => t.trim()).filter(Boolean))].slice(0, 10);
+      reply = { course: cleanCourse, source: "gemini", topics: merged };
+      copilotTopicsCache.set(cacheKey, { at: Date.now(), reply });
+      return { ...reply, customTopics, topics: mergeCustomAndSuggested(customTopics, reply.topics) };
+    }
+
+    const reason = !res.ok ? res.reason : "empty_response";
+    if (info.dbTopics.length > 0) {
+      reply = { course: cleanCourse, source: "curriculum", topics: info.dbTopics, fallbackReason: reason };
+    } else {
+      reply = {
+        course: cleanCourse,
+        source: "fallback",
+        topics: buildCourseFallbackTopics(info.courseTitle, info.syllabusText),
+        fallbackReason: reason,
+      };
+    }
+    copilotTopicsCache.set(cacheKey, { at: Date.now(), reply });
+    return { ...reply, customTopics, topics: mergeCustomAndSuggested(customTopics, reply.topics) };
+  }
+
+  if (info.dbTopics.length > 0) {
+    reply = { course: cleanCourse, source: "curriculum", topics: info.dbTopics };
+  } else {
+    reply = {
+      course: cleanCourse,
+      source: "fallback",
+      topics: buildCourseFallbackTopics(info.courseTitle, info.syllabusText),
+      fallbackReason: "ai_disabled_or_no_key",
+    };
+  }
+  copilotTopicsCache.set(cacheKey, { at: Date.now(), reply });
+  return { ...reply, customTopics, topics: mergeCustomAndSuggested(customTopics, reply.topics) };
+}
+
+export async function getCopilotTopicSuggestions(
+  courseLabel: string,
+  session: SessionPayload,
+  forceRefresh = false,
+): Promise<CopilotTopicsReply> {
+  return computeCopilotTopics(courseLabel, session, forceRefresh);
+}
+
+export async function addCopilotCustomTopic(
+  courseLabel: string,
+  topicRaw: string,
+  session: SessionPayload,
+): Promise<CopilotTopicsReply> {
+  const cleanTopic = cleanText(topicRaw, 120).trim();
+  const cleanCourse = cleanText(courseLabel, 200).trim() || "General / Any Course";
+  const key = courseTopicKey(cleanCourse);
+
+  const map = await readCustomTopicsMap(session);
+  const existing = map[key] ?? [];
+  const nextList = [cleanTopic, ...existing.filter((t) => t.toLowerCase() !== cleanTopic.toLowerCase())].slice(0, 30);
+  map[key] = nextList;
+
+  await studentStateStore().save(session.college, session.sub, CUSTOM_TOPICS_KEY, map);
+  return computeCopilotTopics(cleanCourse, session, false);
+}
+
+export async function prefetchCopilotAi(
+  method: string,
+  segs: string[],
+  rawBody: unknown,
+  session: SessionPayload,
+  query?: URLSearchParams,
+): Promise<MockResult | null> {
+  if (method === "GET" && segs.length === 2 && segs[0] === "copilot" && segs[1] === "topics") {
+    if (!can(session.role, "ai:chat")) return null;
+    const mod = findModule("copilot");
+    if (!mod || !mod.roles.includes(session.role)) return null;
+    if (!(await stillActive(session))) return null;
+    const allowed = await withRequestContext({ scope: session.college, sub: session.sub, readOnly: true }, async () =>
+      (await moduleEnabled(mod, session)) && (await agentAllowed(session, mod.agent)),
+    );
+    if (!allowed) return null;
+
+    const course = query?.get("course") ?? "";
+    const forceRefresh = query?.get("refresh") === "1";
+    await withRequestContext({ scope: session.college, sub: session.sub, readOnly: true }, () =>
+      computeCopilotTopics(course, session, forceRefresh),
+    );
+    return null;
+  }
+
+  if (method !== "POST" || segs.length !== 2 || segs[0] !== "ai" || segs[1] !== "generate") return null;
+  if (!rawBody || typeof rawBody !== "object") return null;
+  const body = rawBody as { module?: unknown; inputs?: Record<string, unknown> };
+  if (body.module !== "copilot" || !body.inputs || typeof body.inputs !== "object") return null;
+  if (!can(session.role, "ai:chat")) return null;
+
+  const mod = findModule("copilot");
+  if (!mod || !mod.roles.includes(session.role)) return null;
+  if (!(await stillActive(session))) return null;
+
+  const allowed = await withRequestContext({ scope: session.college, sub: session.sub, readOnly: true }, async () =>
+    (await moduleEnabled(mod, session)) && (await agentAllowed(session, mod.agent)),
+  );
+  if (!allowed) return null;
+
+  const rl = rateLimit(`ai:${session.sub}`, 30, 60_000);
+  if (!rl.ok) return null;
+
+  const inputs = Object.fromEntries(
+    Object.entries(body.inputs).map(([k, val]) => [k, cleanText(String(val ?? ""), 4000)]),
+  );
+  const ctx = await withRequestContext({ scope: session.college, sub: session.sub, readOnly: true }, () =>
+    loadCopilotDbContext(session, inputs.course ?? "", inputs.topic ?? ""),
+  );
+
+  const reply = await runCopilotGeneration(inputs, ctx);
+  copilotParked.set(parkKey(session.sub, inputs), { at: Date.now(), reply });
+  return null;
+}
+
+export async function generateCopilotWithAi(
+  inputs: Record<string, string>,
+  session?: SessionPayload,
+): Promise<GenerateReply> {
+  if (session) {
+    const hit = takeParked(session.sub, inputs);
+    if (hit) return hit;
+  }
+  const ctx = await loadCopilotDbContext(session, inputs.course ?? "", inputs.topic ?? "");
+  return runCopilotGeneration(inputs, ctx);
+}
+
 /* ───────────────────────────── INDIVIDUAL GENERATORS ───────────────────────────── */
 
 function generateQuiz(topic: string, level: string, duration: number, info: TopicDomainInfo): string {
@@ -157,8 +787,7 @@ function generateQuiz(topic: string, level: string, duration: number, info: Topi
   return `### 📝 Diagnostic & Mastery Quiz: ${topic}
 **Class Level:** ${level} | **Time Allowed:** ${quizMinutes} Minutes | **Total Marks:** 20 Marks | **Negative Marking:** None
 
-> [!NOTE]
-> Designed for rapid formative assessment and comprehension diagnosis. Answer keys and Bloom's Taxonomy mapping are provided at the end.
+> **Note:** Designed for rapid formative assessment and comprehension diagnosis. Answer keys and Bloom's Taxonomy mapping are provided at the end.
 
 ---
 
@@ -454,8 +1083,7 @@ function generateAssignment(topic: string, level: string, info: TopicDomainInfo)
   return `### 📑 Graded Assignment: ${topic}
 **Course Level:** ${level} | **Maximum Marks:** 25 Marks | **Submission Window:** 7 Calendar Days
 
-> [!IMPORTANT]
-> All submissions must adhere to the institutional Academic Integrity Policy. Show all intermediate derivations, state transition tables, and complexity justifications.
+> **Important:** All submissions must adhere to the institutional Academic Integrity Policy. Show all intermediate derivations, state transition tables, and complexity justifications.
 
 ---
 

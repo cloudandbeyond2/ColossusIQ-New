@@ -30,6 +30,7 @@ import { prefetchMissionAi } from "@/lib/api/mock/mission-planner";
 import { prefetchResearchAi } from "@/lib/api/mock/research";
 import { prefetchExamPrepAi } from "@/lib/api/mock/exam-prep-ai";
 import { prefetchContentAi } from "@/lib/api/mock/content-desk-ai";
+import { prefetchCopilotAi } from "@/lib/api/mock/copilot-ai";
 import { prefetchCurriculumAi } from "@/lib/api/mock/curriculum";
 import { prefetchIntegrationTest } from "@/lib/api/mock/integrations";
 import { prefetchFeeCheckout } from "@/lib/api/mock/billing";
@@ -49,7 +50,7 @@ import { ALL_COLLEGES, COLLEGE_ID_RE, UNIVERSITY, isCollegeScope } from "@/confi
 import { WEBSITE, recordSchema as siteSchema, type RecordValue } from "@/config/resources";
 import { can } from "@/lib/auth/roles";
 import { cleanText } from "@/lib/security/sanitize";
-import { getMedia, saveMedia } from "@/lib/api/mock/media";
+import { getMedia, isPrivateProofMedia, saveMedia } from "@/lib/api/mock/media";
 import { getSite, publicCollegeDirectory, publicCollegePage, saveSite } from "@/lib/api/mock/website";
 import { audit } from "@/lib/api/mock/audit";
 import { publicCertificate } from "@/lib/api/mock/learning";
@@ -193,9 +194,13 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
     return res;
   }
 
-  // ── Public: uploaded images (served inert: exact type, nosniff, sandboxed) ──
+  // ── Public: uploaded images (served inert: exact type, nosniff, sandboxed; private proofs blocked) ──
   if (method === "GET" && segs[0] === "public" && segs[1] === "media" && segs.length === 3) {
-    const m = await withRequestContext({ scope: "all", readOnly: true }, () => getMedia(segs[2] ?? ""));
+    const mediaId = segs[2] ?? "";
+    const m = await withRequestContext({ scope: "all", readOnly: true }, async () => {
+      if (await isPrivateProofMedia(mediaId)) return undefined;
+      return getMedia(mediaId);
+    });
     if (!m) return error(404, "not_found", "Not found.");
     return new NextResponse(Buffer.from(m.bytes), {
       status: 200,
@@ -387,6 +392,9 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
   // Policy Assistant answers (embedding + model call) are written before the transaction too.
   const paEarly = await prefetchPolicyAi(method, segs, body, session);
   if (paEarly) return json(paEarly.body, paEarly.status);
+  // Faculty AI Copilot loads course context + calls Gemini before the transaction opens.
+  const copEarly = await prefetchCopilotAi(method, segs, body, session, req.nextUrl.searchParams);
+  if (copEarly) return json(copEarly.body, copEarly.status);
   try {
     return await withRequestContext({ scope: session.college, sub: session.sub }, () => handleSession(req, method, segs, route, body, session));
   } catch (e) {

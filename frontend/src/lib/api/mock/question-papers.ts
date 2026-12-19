@@ -463,7 +463,8 @@ export async function listQuestionPapers(
         totalPages,
       };
     } catch (e) {
-      console.warn("[question-papers] Postgres query error, falling back to disk store:", e);
+      console.error("[question-papers] Postgres query error:", e);
+      throw e;
     }
   }
 

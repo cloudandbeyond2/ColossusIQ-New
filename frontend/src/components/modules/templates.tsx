@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, ChevronLeft, ChevronRight, Circle, Clock, Copy, Download, Eye, Filter, History, Layers, Printer, RotateCw, Search, Sparkles, Trash2, X } from "@/components/ui/fi-icons";
+import { Check, CheckCircle2, ChevronLeft, ChevronRight, Circle, Clock, Copy, Download, Eye, Filter, History, Layers, Plus, Printer, RotateCw, Search, Sparkles, Trash2, X } from "@/components/ui/fi-icons";
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { ConfirmDelete } from "@/components/crud/confirm-delete";
@@ -882,35 +882,157 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#039;");
 }
 
-function formatMarkdownForPrint(md: string): string {
-  return md
-    .split(/\n\n+/)
-    .map((block) => {
-      const b = block.trim();
-      if (!b) return "";
-      if (b.startsWith("#### ")) return `<h4>${escapeHtml(b.slice(5))}</h4>`;
-      if (b.startsWith("### ")) return `<h3>${escapeHtml(b.slice(4))}</h3>`;
-      if (b.startsWith("## ")) return `<h2>${escapeHtml(b.slice(3))}</h2>`;
-      if (b.startsWith("# ")) return `<h1>${escapeHtml(b.slice(2))}</h1>`;
-      if (/^[-*]\s+/m.test(b)) {
-        const items = b
-          .split("\n")
-          .filter((line) => line.trim().length > 0)
-          .map((line) => `<li>${formatInline(line.replace(/^[-*]\s+/, ""))}</li>`)
-          .join("");
-        return `<ul>${items}</ul>`;
-      }
-      return `<p>${formatInline(b)}</p>`;
-    })
-    .join("");
+function formatInline(str: string): string {
+  const codeSpans: string[] = [];
+  const withPlaceholders = str.replace(/`([^`]+)`/g, (_m, code: string) => {
+    const idx = codeSpans.length;
+    codeSpans.push(`<code>${escapeHtml(code)}</code>`);
+    return `\u0000CODE${idx}\u0000`;
+  });
+  let out = escapeHtml(withPlaceholders)
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+  out = out.replace(/\u0000CODE(\d+)\u0000/g, (_m, idx: string) => codeSpans[Number(idx)] ?? "");
+  return out;
 }
 
-function formatInline(str: string): string {
-  return escapeHtml(str)
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\*(.+?)\*/g, "<em>$1</em>")
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\n/g, "<br/>");
+function splitTableCells(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+  return trimmed.split("|").map((c) => c.trim());
+}
+
+function isTableSeparator(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.includes("|")) return false;
+  const cells = splitTableCells(trimmed);
+  return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+}
+
+function formatMarkdownForPrint(md: string): string {
+  const lines = md.split(/\r?\n/);
+  const html: string[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const raw = lines[i]!;
+    const trimmed = raw.trim();
+
+    if (!trimmed) {
+      i++;
+      continue;
+    }
+
+    // Fenced code block
+    if (trimmed.startsWith("```")) {
+      const lang = trimmed.slice(3).trim();
+      const codeLines: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i]!.trim().startsWith("```")) {
+        codeLines.push(lines[i]!);
+        i++;
+      }
+      if (i < lines.length) i++;
+      html.push(
+        `<pre>${lang ? `<div class="code-lang">${escapeHtml(lang)}</div>` : ""}<code>${escapeHtml(codeLines.join("\n"))}</code></pre>`,
+      );
+      continue;
+    }
+
+    // Horizontal rule
+    if (/^-{3,}$/.test(trimmed) || /^\*{3,}$/.test(trimmed)) {
+      html.push("<hr/>");
+      i++;
+      continue;
+    }
+
+    // Headings (# .. ####) on a single line
+    const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (hMatch) {
+      const level = hMatch[1]!.length;
+      html.push(`<h${level}>${formatInline(hMatch[2]!)}</h${level}>`);
+      i++;
+      continue;
+    }
+
+    // GFM Table
+    if (trimmed.includes("|") && i + 1 < lines.length && isTableSeparator(lines[i + 1]!)) {
+      const headers = splitTableCells(trimmed);
+      i += 2;
+      const bodyRows: string[][] = [];
+      while (i < lines.length) {
+        const rowLine = lines[i]!.trim();
+        if (!rowLine || !rowLine.includes("|")) break;
+        bodyRows.push(splitTableCells(rowLine));
+        i++;
+      }
+      const thead = `<thead><tr>${headers.map((h) => `<th>${formatInline(h)}</th>`).join("")}</tr></thead>`;
+      const tbody = `<tbody>${bodyRows
+        .map((cells) => `<tr>${headers.map((_h, ci) => `<td>${formatInline(cells[ci] ?? "")}</td>`).join("")}</tr>`)
+        .join("")}</tbody>`;
+      html.push(`<table>${thead}${tbody}</table>`);
+      continue;
+    }
+
+    // Blockquote
+    if (trimmed.startsWith(">")) {
+      const qLines: string[] = [];
+      while (i < lines.length && lines[i]!.trim().startsWith(">")) {
+        qLines.push(lines[i]!.trim().replace(/^>\s?/, ""));
+        i++;
+      }
+      html.push(`<blockquote>${qLines.map((l) => formatInline(l)).join("<br/>")}</blockquote>`);
+      continue;
+    }
+
+    // Unordered or ordered list (with optional indented sub-items)
+    const isUl = /^[-*•]\s+/.test(trimmed);
+    const isOl = /^\d+[.)]\s+/.test(trimmed);
+    if (isUl || isOl) {
+      const tag = isOl ? "ol" : "ul";
+      const items: string[] = [];
+      while (i < lines.length) {
+        const cur = lines[i]!;
+        const curTrim = cur.trim();
+        if (!curTrim) break;
+        const subBullet = /^\s{2,}[-*•]\s+(.+)$/.exec(cur);
+        if (subBullet && items.length > 0) {
+          items[items.length - 1] += `<div class="sub-item">• ${formatInline(subBullet[1]!)}</div>`;
+          i++;
+          continue;
+        }
+        const topMatch = isOl ? curTrim.match(/^\d+[.)]\s+(.+)$/) : curTrim.match(/^[-*•]\s+(.+)$/);
+        if (!topMatch) break;
+        items.push(formatInline(topMatch[1]!));
+        i++;
+      }
+      html.push(`<${tag}>${items.map((item) => `<li>${item}</li>`).join("")}</${tag}>`);
+      continue;
+    }
+
+    // Paragraph (consecutive plain lines)
+    const pLines: string[] = [];
+    while (i < lines.length) {
+      const cur = lines[i]!;
+      const curTrim = cur.trim();
+      if (
+        !curTrim ||
+        curTrim.startsWith("```") ||
+        /^#{1,4}\s+/.test(curTrim) ||
+        /^-{3,}$/.test(curTrim) ||
+        curTrim.startsWith(">") ||
+        /^[-*•]\s+/.test(curTrim) ||
+        /^\d+[.)]\s+/.test(curTrim) ||
+        (curTrim.includes("|") && i + 1 < lines.length && isTableSeparator(lines[i + 1]!))
+      ) {
+        break;
+      }
+      pLines.push(formatInline(curTrim));
+      i++;
+    }
+    html.push(`<p>${pLines.join("<br/>")}</p>`);
+  }
+
+  return html.join("\n");
 }
 
 function printDocumentDirect({
@@ -1072,38 +1194,126 @@ function printDocumentDirect({
             color: #92400e;
           }
           .notes-content {
-            font-size: 14px;
-            line-height: 1.7;
+            font-size: 13.5px;
+            line-height: 1.65;
+            color: #1e293b;
           }
           .notes-content h1, .notes-content h2, .notes-content h3, .notes-content h4 {
             color: #0f172a;
-            margin-top: 18px;
-            margin-bottom: 6px;
+            font-weight: 700;
+            margin-top: 20px;
+            margin-bottom: 8px;
+            page-break-after: avoid;
+            break-after: avoid;
           }
-          .notes-content ul {
-            padding-left: 20px;
+          .notes-content h1 { font-size: 18px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
+          .notes-content h2 { font-size: 16px; }
+          .notes-content h3 { font-size: 15px; }
+          .notes-content h4 { font-size: 14px; }
+          .notes-content p {
             margin: 8px 0;
           }
+          .notes-content hr {
+            border: none;
+            border-top: 1px solid #e2e8f0;
+            margin: 16px 0;
+          }
+          .notes-content ul, .notes-content ol {
+            padding-left: 22px;
+            margin: 8px 0 12px;
+          }
           .notes-content li {
-            margin-bottom: 4px;
+            margin-bottom: 5px;
+          }
+          .notes-content .sub-item {
+            margin-top: 3px;
+            padding-left: 10px;
+            color: #334155;
+            font-size: 13px;
+          }
+          .notes-content blockquote {
+            margin: 12px 0;
+            padding: 10px 14px;
+            background: #f8fafc;
+            border-left: 3px solid #2563eb;
+            border-radius: 0 8px 8px 0;
+            color: #334155;
+            font-size: 13px;
+          }
+          .notes-content table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 14px 0;
+            font-size: 12.5px;
+            page-break-inside: avoid;
+            break-inside: avoid;
+          }
+          .notes-content th, .notes-content td {
+            border: 1px solid #cbd5e1;
+            padding: 7px 10px;
+            text-align: left;
+            vertical-align: top;
+          }
+          .notes-content th {
+            background: #f1f5f9;
+            font-weight: 700;
+            color: #0f172a;
+          }
+          .notes-content tr:nth-child(even) td {
+            background: #f8fafc;
+          }
+          .notes-content pre {
+            background: #0f172a;
+            color: #f8fafc;
+            padding: 12px 14px;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-size: 12px;
+            line-height: 1.5;
+            margin: 12px 0;
+            white-space: pre-wrap;
+            word-break: break-word;
+            page-break-inside: avoid;
+            break-inside: avoid;
+          }
+          .notes-content pre code {
+            background: transparent;
+            color: inherit;
+            padding: 0;
+            font-size: inherit;
+          }
+          .notes-content .code-lang {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: #94a3b8;
+            margin-bottom: 6px;
+            font-family: sans-serif;
           }
           code {
             background: #f1f5f9;
-            padding: 2px 5px;
+            color: #0f172a;
+            padding: 1.5px 5px;
             border-radius: 4px;
             font-size: 12px;
-            font-family: monospace;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           }
           @media print {
             body { padding: 0; }
+            .notes-content pre {
+              background: #f8fafc;
+              color: #0f172a;
+              border: 1px solid #cbd5e1;
+            }
+            .notes-content .code-lang { color: #64748b; }
           }
         </style>
       </head>
       <body>
         <div class="header">
-          <div class="brand">ColossusIQ · ${escapeHtml(modTitle)}</div>
-          <h1 class="title">${escapeHtml(taskName)}</h1>
-          <div class="meta">Topic: <strong>${escapeHtml(topic)}</strong> · Generated on ${new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</div>
+          <div class="brand">ColossusIQ · ${escapeHtml(modTitle)} · ${escapeHtml(taskName)}</div>
+          <h1 class="title">${escapeHtml(topic)}</h1>
+          <div class="meta">Generated on ${new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</div>
         </div>
         ${contentHtml}
         <script>
@@ -1135,8 +1345,71 @@ const DocumentHistoryResponseSchema = z.object({
   history: z.array(DocumentHistoryItemSchema),
 });
 
+const PREAMBLE_PREFIXES = [
+  "institution:",
+  "department:",
+  "department of ",
+  "course:",
+  "assessment:",
+  "duration:",
+  "target level:",
+  "class level:",
+  "target outcome:",
+  "stream:",
+  "subject:",
+  "date:",
+  "max marks:",
+  "maximum marks:",
+  "time allowed:",
+  "anna institute of technology",
+];
+
+/** Strips redundant top-of-document institution/course/duration preamble lines for Copilot and preserves key-value line breaks. */
+function formatDisplayMarkdown(md: string, stripPreamble = false): string {
+  let lines = md.split(/\r?\n/);
+  if (stripPreamble) {
+    let idx = 0;
+    const isPreambleLine = (raw: string) => {
+      const s = raw.replace(/^[#>*\s]+|\*+/g, "").trim();
+      if (!s || /^---+$/.test(s)) return true;
+      const low = s.toLowerCase();
+      return PREAMBLE_PREFIXES.some((p) => low.startsWith(p));
+    };
+    while (idx < lines.length && idx < 14 && isPreambleLine(lines[idx]!)) {
+      idx++;
+    }
+    if (idx > 0 && idx < lines.length) {
+      lines = lines.slice(idx);
+    }
+  }
+  let inFence = false;
+  return lines
+    .map((line, i) => {
+      if (line.trim().startsWith("```")) inFence = !inFence;
+      if (inFence) return line;
+      const next = lines[i + 1];
+      if (!next) return line;
+      const isKv = /^(?:\*\*)?[A-Z][A-Za-z0-9 /&()-]{1,28}:(?:\*\*)?\s+\S/.test(line.trim());
+      const nextIsKv = /^(?:\*\*)?[A-Z][A-Za-z0-9 /&()-]{1,28}:(?:\*\*)?\s+\S/.test(next.trim());
+      if (isKv && nextIsKv && !line.endsWith("  ")) {
+        return `${line}  `;
+      }
+      return line;
+    })
+    .join("\n");
+}
+
+const CopilotTopicsResponseSchema = z.object({
+  course: z.string(),
+  source: z.enum(["gemini", "curriculum", "fallback"]),
+  topics: z.array(z.string()),
+  customTopics: z.array(z.string()).optional(),
+  fallbackReason: z.string().optional(),
+});
+
 export function GeneratorTemplate({ data, mod }: { data: GeneratorData; mod: ModuleDef }) {
-  const isDocumentAi = mod.slug === "document-ai";
+  const isCopilot = mod.slug === "copilot";
+  const hasHistory = mod.slug === "document-ai" || isCopilot;
   const qc = useQueryClient();
   const [activeTab, setActiveTab] = useState<"generate" | "history">("generate");
   const [historySearch, setHistorySearch] = useState("");
@@ -1145,13 +1418,46 @@ export function GeneratorTemplate({ data, mod }: { data: GeneratorData; mod: Mod
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(data.fields.map((f) => [f.name, f.defaultValue ?? f.options?.[0] ?? ""])),
   );
+  const [topicRefreshTick, setTopicRefreshTick] = useState<number>(0);
+  const [manualTopicMode, setManualTopicMode] = useState<boolean>(false);
   const [copied, setCopied] = useState(false);
   const [activeCardIndex, setActiveCardIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
   const [viewMode, setViewMode] = useState<"interactive" | "all">("interactive");
-  const [currentOutput, setCurrentOutput] = useState<{ markdown: string; title: string; task: string } | null>(null);
+  const [currentOutput, setCurrentOutput] = useState<{
+    markdown: string;
+    title: string;
+    task: string;
+    source?: "gemini" | "fallback";
+    model?: string;
+    fallbackReason?: string;
+  } | null>(null);
 
-  // Fetch document history (only active for Document AI)
+  const selectedCourse = (values.course || "").trim();
+  const effectiveCourse = selectedCourse || "General / Any Course";
+  const hasSelectedCourse = isCopilot && Boolean(selectedCourse) && selectedCourse !== "General / Any Course";
+
+  const topicsQuery = useQuery({
+    queryKey: ["copilot-topics", effectiveCourse, topicRefreshTick],
+    queryFn: () =>
+      apiFetch(
+        `/api/v1/copilot/topics?course=${encodeURIComponent(effectiveCourse)}${topicRefreshTick > 0 ? "&refresh=1" : ""}`,
+        CopilotTopicsResponseSchema,
+      ),
+    enabled: isCopilot,
+  });
+
+  const saveCustomTopic = useMutation({
+    mutationFn: (body: { course: string; topic: string }) =>
+      apiFetch("/api/v1/copilot/topics", CopilotTopicsResponseSchema, { method: "POST", body }),
+    onSuccess: (res) => {
+      qc.setQueryData(["copilot-topics", effectiveCourse, topicRefreshTick], res);
+      void qc.invalidateQueries({ queryKey: ["copilot-topics", effectiveCourse] });
+      setManualTopicMode(false);
+    },
+  });
+
+  // Fetch saved history (Document AI and Faculty AI Copilot)
   const historyQuery = useQuery({
     queryKey: ["document-ai-history", mod.slug],
     queryFn: () =>
@@ -1159,7 +1465,7 @@ export function GeneratorTemplate({ data, mod }: { data: GeneratorData; mod: Mod
         `/api/v1/document-ai/history?module=${encodeURIComponent(mod.slug)}`,
         DocumentHistoryResponseSchema,
       ),
-    enabled: isDocumentAi,
+    enabled: hasHistory,
   });
 
   const saveToHistory = useMutation({
@@ -1183,15 +1489,30 @@ export function GeneratorTemplate({ data, mod }: { data: GeneratorData; mod: Mod
     mutationFn: (inputs: Record<string, string>) =>
       apiFetch("/api/v1/ai/generate", GenerateReply, { method: "POST", body: { module: mod.slug, inputs } }),
     onSuccess: (res, inputs) => {
-      const title = inputs.text?.slice(0, 50) || inputs.prompt?.slice(0, 50) || inputs.topic?.slice(0, 50) || "Study Document";
-      const task = inputs.task || "Create flashcards";
-      setCurrentOutput({ markdown: res.markdown, title, task });
-      if (isDocumentAi) {
+      const task = inputs.tool || inputs.task || "Create flashcards";
+      const topicPart = inputs.topic?.trim() || inputs.text?.trim() || inputs.prompt?.trim() || "";
+      const title =
+        mod.slug === "copilot"
+          ? (topicPart || `${task} Draft`).slice(0, 80)
+          : topicPart.slice(0, 50) || "Study Document";
+      const inputSummary =
+        mod.slug === "copilot"
+          ? [inputs.course, topicPart, inputs.duration ? `${inputs.duration} min` : "", inputs.level].filter(Boolean).join(" · ")
+          : inputs.text || inputs.prompt || "";
+      setCurrentOutput({
+        markdown: res.markdown,
+        title,
+        task,
+        source: res.source,
+        model: res.model,
+        fallbackReason: res.fallbackReason,
+      });
+      if (hasHistory) {
         saveToHistory.mutate({
           module: mod.slug,
           task,
           title,
-          inputText: inputs.text || inputs.prompt || "",
+          inputText: inputSummary,
           markdown: res.markdown,
         });
       }
@@ -1231,20 +1552,27 @@ export function GeneratorTemplate({ data, mod }: { data: GeneratorData; mod: Mod
     URL.revokeObjectURL(url);
   };
 
+  const cleanPrintTitle = (title: string, task: string) =>
+    task && title.toLowerCase().startsWith(`${task.toLowerCase()}:`)
+      ? title.slice(task.length + 1).trim()
+      : title;
+
   const exportPdf = () => {
     if (!activeMarkdown) return;
     printDocumentDirect({
-      markdown: activeMarkdown,
+      markdown: formatDisplayMarkdown(activeMarkdown, isCopilot),
       flashcards,
       taskName: activeTask,
-      topic: activeTitle,
+      topic: cleanPrintTitle(activeTitle, activeTask),
       modTitle: mod.title,
     });
   };
 
   const viewHistoryItem = (item: DocumentHistoryItem) => {
     setCurrentOutput({ markdown: item.markdown, title: item.title, task: item.task });
-    if (item.inputText) {
+    if (mod.slug === "copilot") {
+      setValues((v) => ({ ...v, tool: item.task || v.tool || "Lesson plan" }));
+    } else if (item.inputText) {
       setValues((v) => ({ ...v, text: item.inputText, prompt: item.inputText, task: item.task }));
     }
     setActiveTab("generate");
@@ -1275,8 +1603,8 @@ export function GeneratorTemplate({ data, mod }: { data: GeneratorData; mod: Mod
 
   return (
     <div className="space-y-6">
-      {/* ── Top Tabs: Generate vs History (Document AI only) ── */}
-      {isDocumentAi ? (
+      {/* ── Top Tabs: Generate vs History ── */}
+      {hasHistory ? (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-line pb-3">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -1325,11 +1653,11 @@ export function GeneratorTemplate({ data, mod }: { data: GeneratorData; mod: Mod
         </div>
       ) : null}
 
-      {isDocumentAi && activeTab === "history" ? (
+      {hasHistory && activeTab === "history" ? (
         <Card>
           <CardHeader
-            title="Saved Document History"
-            subtitle="View, study, export, or delete previous AI-generated documents"
+            title={mod.slug === "copilot" ? "Saved Copilot History" : "Saved Document History"}
+            subtitle="View, study, export, or delete previous AI-generated materials"
             action={
               <div className="relative w-48 sm:w-64">
                 <Search className="absolute left-3 top-2.5 size-3.5 text-ink-3" />
@@ -1401,10 +1729,10 @@ export function GeneratorTemplate({ data, mod }: { data: GeneratorData; mod: Mod
                             onClick={() => {
                               const fc = extractFlashcards(item.markdown);
                               printDocumentDirect({
-                                markdown: item.markdown,
+                                markdown: formatDisplayMarkdown(item.markdown, isCopilot),
                                 flashcards: fc,
                                 taskName: item.task,
-                                topic: item.title,
+                                topic: cleanPrintTitle(item.title, item.task),
                                 modTitle: mod.title,
                               });
                             }}
@@ -1504,15 +1832,168 @@ export function GeneratorTemplate({ data, mod }: { data: GeneratorData; mod: Mod
                 onSubmit={(e) => {
                   e.preventDefault();
                   const cleaned = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, cleanText(v, 4000)]));
+                  if (isCopilot && !manualTopicMode) {
+                    const list = topicsQuery.data?.topics ?? [];
+                    const cur = (cleaned.topic ?? "").trim().toLowerCase();
+                    if (list.length > 0 && !list.some((t) => t.toLowerCase() === cur)) {
+                      cleaned.topic = list[0]!;
+                    }
+                  }
                   mutation.mutate(cleaned);
                 }}
               >
                 {data.fields.map((f) => {
                   const id = `gen-${f.name}`;
+                  if (isCopilot && f.name === "topic") {
+                    const suggestedTopics = topicsQuery.data?.topics ?? [];
+                    const showTopicSuggestions = hasSelectedCourse || suggestedTopics.length > 0;
+                    const topicValue = (values.topic ?? "").trim();
+                    const isSuggestedMatch = suggestedTopics.some((t) => t.toLowerCase() === topicValue.toLowerCase());
+                    const canSaveManualTopic = topicValue.length >= 2 && !isSuggestedMatch;
+                    const topicSource = topicsQuery.data?.source;
+
+                    return (
+                      <div key={f.name} className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label htmlFor={showTopicSuggestions ? "gen-suggested-topic" : id} className="block text-sm font-medium text-ink">
+                            Topic
+                          </label>
+                          {showTopicSuggestions ? (
+                            <div className="flex items-center gap-1.5">
+                              {topicsQuery.data && hasSelectedCourse ? (
+                                <span
+                                  title={
+                                    topicSource === "gemini"
+                                      ? "AI-suggested topics for this course"
+                                      : topicSource === "curriculum"
+                                      ? "Topics loaded from course syllabus"
+                                      : "Suggested course topics"
+                                  }
+                                  className={cn(
+                                    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
+                                    topicSource === "gemini"
+                                      ? "bg-teal-500/10 text-teal-600 dark:text-teal-400"
+                                      : topicSource === "curriculum"
+                                      ? "bg-brand/10 text-brand"
+                                      : "bg-surface-2 text-ink-3",
+                                  )}
+                                >
+                                  {topicSource === "gemini" ? <Sparkles className="size-3" /> : null}
+                                  {topicSource === "gemini" ? "AI" : topicSource === "curriculum" ? "Syllabus" : "Auto"}
+                                </span>
+                              ) : null}
+                              {hasSelectedCourse ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setManualTopicMode(false);
+                                    setValues((p) => ({ ...p, topic: "" }));
+                                    setTopicRefreshTick((n) => n + 1);
+                                  }}
+                                  disabled={topicsQuery.isFetching}
+                                  aria-label="Refresh suggested topics"
+                                  title="Refresh suggested topics"
+                                  className="inline-flex size-7 items-center justify-center rounded-lg border border-line bg-surface text-ink-2 transition-colors hover:border-brand/40 hover:bg-surface-2 hover:text-brand disabled:opacity-50"
+                                >
+                                  <RotateCw className={cn("size-3.5", topicsQuery.isFetching && "animate-spin")} />
+                                </button>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </div>
+
+                        <div className="space-y-2">
+                          {showTopicSuggestions && !manualTopicMode && (topicsQuery.isLoading || suggestedTopics.length > 0) ? (
+                            topicsQuery.isLoading ? (
+                              <div className="flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2 text-xs text-ink-3">
+                                <Spinner /> Loading course topics…
+                              </div>
+                            ) : (
+                              <select
+                                id="gen-suggested-topic"
+                                className={inputClass}
+                                value={suggestedTopics.find((t) => t.toLowerCase() === topicValue.toLowerCase()) ?? suggestedTopics[0] ?? ""}
+                                onChange={(e) => {
+                                  const picked = e.target.value;
+                                  if (picked === "__manual__") {
+                                    setManualTopicMode(true);
+                                    setValues((p) => ({ ...p, topic: "" }));
+                                    setTimeout(() => document.getElementById("gen-topic")?.focus(), 0);
+                                  } else {
+                                    setValues((p) => ({ ...p, topic: picked }));
+                                  }
+                                }}
+                              >
+                                {suggestedTopics.map((t) => (
+                                  <option key={t} value={t}>
+                                    {t}
+                                  </option>
+                                ))}
+                                <option value="__manual__">Enter topic manually…</option>
+                              </select>
+                            )
+                          ) : (
+                            <>
+                              <input
+                                id={id}
+                                type="text"
+                                maxLength={200}
+                                className={inputClass}
+                                placeholder={showTopicSuggestions ? "Type a custom topic…" : f.placeholder}
+                                value={values[f.name]}
+                                onChange={(e) => setValues((p) => ({ ...p, [f.name]: e.target.value }))}
+                              />
+                              <div className="flex items-center justify-between gap-2">
+                                {canSaveManualTopic ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => saveCustomTopic.mutate({ course: effectiveCourse, topic: topicValue })}
+                                    disabled={saveCustomTopic.isPending}
+                                    className="inline-flex items-center gap-1 text-[11px] font-medium text-brand hover:underline disabled:opacity-50"
+                                  >
+                                    {saveCustomTopic.isPending ? <Spinner /> : <Plus className="size-3" />}
+                                    Save to topic list
+                                  </button>
+                                ) : <span />}
+                                {showTopicSuggestions && suggestedTopics.length > 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setManualTopicMode(false);
+                                      if (!isSuggestedMatch && suggestedTopics[0]) {
+                                        setValues((p) => ({ ...p, topic: suggestedTopics[0]! }));
+                                      }
+                                    }}
+                                    className="text-[11px] font-medium text-ink-3 hover:text-brand hover:underline"
+                                  >
+                                    Pick from list
+                                  </button>
+                                ) : null}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+
                   return (
                     <Field key={f.name} label={f.label} htmlFor={id}>
                       {f.type === "select" ? (
-                        <select id={id} className={inputClass} value={values[f.name]} onChange={(e) => setValues((p) => ({ ...p, [f.name]: e.target.value }))}>
+                        <select
+                          id={id}
+                          className={inputClass}
+                          value={values[f.name]}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            if (isCopilot && f.name === "course") {
+                              setManualTopicMode(false);
+                              setValues((p) => ({ ...p, course: nextVal, topic: "" }));
+                            } else {
+                              setValues((p) => ({ ...p, [f.name]: nextVal }));
+                            }
+                          }}
+                        >
                           {f.options?.map((o) => (
                             <option key={o}>{o}</option>
                           ))}
@@ -1551,33 +2032,48 @@ export function GeneratorTemplate({ data, mod }: { data: GeneratorData; mod: Mod
             </CardBody>
           </Card>
 
-          <Card className="min-h-80">
+          <Card className="min-h-80 overflow-hidden">
             <CardHeader
-              title={currentOutput?.title ? `Output: ${currentOutput.title}` : "Output"}
+              className={activeMarkdown ? "border-b border-line/70 pb-4" : undefined}
+              title={
+                currentOutput?.title ? (
+                  <span className="flex flex-wrap items-center gap-2">
+                    {currentOutput.task ? <Badge tone="brand">{currentOutput.task}</Badge> : null}
+                    <span className="truncate">{currentOutput.title}</span>
+                  </span>
+                ) : (
+                  "Output"
+                )
+              }
+              subtitle={
+                currentOutput?.source === "fallback" ? (
+                  <span className="text-xs text-amber">
+                    Fallback template ({currentOutput.fallbackReason || "AI unavailable"})
+                  </span>
+                ) : undefined
+              }
               action={
                 activeMarkdown ? (
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                     <Button
                       variant="secondary"
                       size="sm"
                       onClick={exportPdf}
                       title="Export as PDF"
-                      className="font-semibold gap-1.5"
+                      className="gap-1.5 text-xs font-medium"
                     >
-                      <Printer className="size-4 stroke-[2.2]" />
-                      <span className="hidden sm:inline">Export PDF</span>
-                      <span className="sm:hidden">PDF</span>
+                      <Printer className="size-3.5" />
+                      <span className="hidden sm:inline">PDF</span>
                     </Button>
                     <Button
                       variant="secondary"
                       size="sm"
                       onClick={downloadMarkdown}
                       title="Download Markdown (.md)"
-                      className="font-semibold gap-1.5"
+                      className="gap-1.5 text-xs font-medium"
                     >
-                      <Download className="size-4 stroke-[2.2]" />
-                      <span className="hidden sm:inline">Download .md</span>
-                      <span className="sm:hidden">.md</span>
+                      <Download className="size-3.5" />
+                      <span className="hidden sm:inline">.md</span>
                     </Button>
                     <Button
                       variant="secondary"
@@ -1589,9 +2085,9 @@ export function GeneratorTemplate({ data, mod }: { data: GeneratorData; mod: Mod
                         });
                       }}
                       title="Copy to clipboard"
-                      className="font-semibold gap-1.5"
+                      className="gap-1.5 text-xs font-medium"
                     >
-                      {copied ? <Check className="size-4 stroke-[2.2]" /> : <Copy className="size-4 stroke-[2.2]" />}
+                      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                       {copied ? "Copied" : "Copy"}
                     </Button>
                   </div>
@@ -1753,7 +2249,9 @@ export function GeneratorTemplate({ data, mod }: { data: GeneratorData; mod: Mod
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    <SafeMarkdown>{activeMarkdown}</SafeMarkdown>
+                    <div className="rounded-xl border border-line/60 bg-surface-2/30 p-4 sm:p-5">
+                      <SafeMarkdown>{formatDisplayMarkdown(activeMarkdown, isCopilot)}</SafeMarkdown>
+                    </div>
                     <AiLabel />
                   </div>
                 )
@@ -1765,8 +2263,8 @@ export function GeneratorTemplate({ data, mod }: { data: GeneratorData; mod: Mod
         </div>
       )}
 
-      {/* ── Center Delete Confirmation Modal (Document AI only) ── */}
-      {isDocumentAi ? (
+      {/* ── Center Delete Confirmation Modal ── */}
+      {hasHistory ? (
         <ConfirmDelete
           open={Boolean(toDelete)}
           recordName={toDelete?.title || "Document"}

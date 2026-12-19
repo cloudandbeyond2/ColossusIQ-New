@@ -334,37 +334,188 @@ function NotificationsMenu({ label, role }: { label: string; role: Role }) {
   );
 }
 
+const AVATAR_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+
 function UserMenu({ name, roleLabel, departmentName, initials, signOutLabel, role, loginPath }: { name: string; roleLabel: string; departmentName?: string | null; initials: string; signOutLabel: string; role: Role; loginPath: string }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const ref = useClickOutside(open, () => setOpen(false));
+  const storageKey = `ciq_avatar:${role}:${name.trim().toLowerCase()}`;
+  const dept = departmentName ? (departmentName.startsWith("Department of") ? departmentName : `Dept of ${departmentName}`) : null;
+
+  useEffect(() => {
+    try {
+      setAvatarUrl(localStorage.getItem(storageKey));
+    } catch {
+      setAvatarUrl(null);
+    }
+  }, [storageKey]);
+
+  function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    setPhotoError(null);
+    if (!file) return;
+    if (!AVATAR_TYPES.has(file.type)) {
+      setPhotoError("Please choose a PNG, JPEG, or WebP image.");
+      return;
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      setPhotoError("Image must be 2 MB or smaller.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : null;
+      if (!result) return;
+      try {
+        localStorage.setItem(storageKey, result);
+        setAvatarUrl(result);
+      } catch {
+        setPhotoError("Could not save photo in browser storage.");
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function removePhoto() {
+    setPhotoError(null);
+    try {
+      localStorage.removeItem(storageKey);
+    } catch {
+      // ignore storage errors
+    }
+    setAvatarUrl(null);
+  }
+
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen((o) => !o)} className="flex items-center gap-2 rounded-lg p-1.5 hover:bg-surface-2" aria-expanded={open} aria-label="Account menu">
-        <span className="bg-brand-gradient flex size-9 items-center justify-center rounded-full text-xs font-semibold text-white ring-2 ring-surface">{initials}</span>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        className="sr-only"
+        onChange={onFileChange}
+        aria-label="Upload profile photo"
+      />
+
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className={cn(
+          "flex items-center gap-2 rounded-full border p-1 pr-2 transition-all duration-150",
+          open ? "border-brand/40 bg-surface-2" : "border-transparent hover:border-line hover:bg-surface-2",
+        )}
+        aria-expanded={open}
+        aria-label="Account menu"
+      >
+        <span className="relative flex size-8 items-center justify-center overflow-hidden rounded-full bg-brand-gradient text-xs font-semibold text-white shadow-xs ring-2 ring-surface">
+          {avatarUrl ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={avatarUrl} alt={name} className="size-full object-cover" />
+          ) : (
+            initials
+          )}
+          <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-teal ring-2 ring-surface" aria-hidden />
+        </span>
+        <Fi name="angle-small-down" className={cn("text-xs text-ink-3 transition-transform duration-150", open && "rotate-180 text-ink")} />
       </button>
+
       {open ? (
-        <div className="absolute right-0 mt-2 w-64 overflow-hidden rounded-xl border border-line bg-surface shadow-card">
-          <div className="border-b border-line px-4 py-3">
-            <p className="truncate text-sm font-semibold text-ink">{name}</p>
-            <p className="text-xs text-ink-3">
-              {roleLabel}
-              {departmentName ? ` · ${departmentName.startsWith("Department of") ? departmentName : `Dept of ${departmentName}`}` : ""}
-            </p>
-            <p className="mt-1 inline-flex rounded bg-teal-soft px-1.5 py-0.5 text-[11px] font-medium text-teal">MFA verified</p>
+        <div className="animate-fade-up absolute right-0 mt-2 w-80 overflow-hidden rounded-2xl border border-line bg-surface shadow-xl">
+          {/* Identity Header */}
+          <div className="border-b border-line bg-surface-2/45 p-4">
+            <div className="flex items-start gap-3">
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                title="Change profile photo"
+                className="group relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-brand-gradient text-sm font-bold text-white shadow-xs ring-1 ring-line"
+              >
+                {avatarUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img src={avatarUrl} alt={name} className="size-full object-cover" />
+                ) : (
+                  initials
+                )}
+                <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                  <Fi name="camera" className="text-sm" />
+                </span>
+              </button>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-ink">{name}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center rounded-md bg-brand-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-brand">
+                    {roleLabel}
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-md bg-teal-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-teal">
+                    <Fi name="shield-check" className="text-[10px]" /> MFA verified
+                  </span>
+                </div>
+                {dept ? <p className="mt-1.5 text-[11.5px] leading-snug text-ink-3">{dept}</p> : null}
+              </div>
+            </div>
+            {photoError ? (
+              <p className="mt-2.5 rounded-lg bg-rose-soft/80 px-2.5 py-1.5 text-[11px] font-medium text-rose" role="alert">
+                {photoError}
+              </p>
+            ) : null}
           </div>
-          <button
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              void signOut("user", loginPath);
-            }}
-            className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-rose hover:bg-surface-2"
-            data-role={role}
-          >
-            <Fi name="sign-out-alt" />
-            {signOutLabel}
-          </button>
+
+          {/* Quick Actions */}
+          <div className="space-y-0.5 p-1.5">
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
+            >
+              <Fi name="camera" className="text-sm text-ink-3" />
+              <span>{avatarUrl ? "Change profile photo" : "Update profile photo"}</span>
+            </button>
+            {avatarUrl ? (
+              <button
+                type="button"
+                onClick={removePhoto}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-ink-3 transition-colors hover:bg-surface-2 hover:text-rose"
+              >
+                <Fi name="trash" className="text-sm" />
+                <span>Remove photo</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                router.push(`/${role}`);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
+            >
+              <Fi name="house-chimney" className="text-sm text-ink-3" />
+              <span>Dashboard</span>
+            </button>
+          </div>
+
+          {/* Sign Out */}
+          <div className="border-t border-line p-1.5">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                void signOut("user", loginPath);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-rose transition-colors hover:bg-rose-soft/70 disabled:opacity-60"
+              data-role={role}
+            >
+              <Fi name="sign-out-alt" className="text-sm" />
+              <span>{signOutLabel}</span>
+            </button>
+          </div>
         </div>
       ) : null}
     </div>

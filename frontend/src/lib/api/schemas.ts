@@ -185,7 +185,13 @@ export const ChatReply = z.object({
 });
 export type ChatReply = z.infer<typeof ChatReply>;
 
-export const GenerateReply = z.object({ markdown: z.string(), agent: z.string() });
+export const GenerateReply = z.object({
+  markdown: z.string(),
+  agent: z.string(),
+  source: z.enum(["gemini", "fallback"]).optional(),
+  model: z.string().optional(),
+  fallbackReason: z.string().optional(),
+});
 export type GenerateReply = z.infer<typeof GenerateReply>;
 
 export const EvaluationResult = z.object({
