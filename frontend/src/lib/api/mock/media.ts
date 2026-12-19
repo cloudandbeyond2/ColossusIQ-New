@@ -1,6 +1,7 @@
 import "server-only";
 import { validateUpload } from "@/lib/security/upload";
-import { getStore } from "@/lib/data";
+import { getStore, dataBackend } from "@/lib/data";
+import { billingStore } from "@/lib/billing/store";
 import type { MediaItem } from "@/lib/data/store";
 
 /*
@@ -32,4 +33,16 @@ export async function saveMedia(
 
 export async function getMedia(id: string): Promise<MediaItem | undefined> {
   return /^MED-[a-f0-9]{24}$/.test(id) ? getStore().media.get(id) : undefined;
+}
+
+/** True when a media id belongs to a private offline fee-payment proof and must never be served publicly. */
+export async function isPrivateProofMedia(id: string): Promise<boolean> {
+  if (!/^MED-[a-f0-9]{24}$/.test(id)) return false;
+  if (dataBackend() === "postgres") {
+    const { db } = await import("@/lib/data/postgres/db");
+    const count = await db().feePayment.count({ where: { proofMediaId: id } });
+    return count > 0;
+  }
+  const payments = await (await billingStore()).listPayments({});
+  return payments.some((p) => p.proofMediaId === id);
 }

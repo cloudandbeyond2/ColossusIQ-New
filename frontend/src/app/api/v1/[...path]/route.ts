@@ -49,7 +49,7 @@ import { ALL_COLLEGES, COLLEGE_ID_RE, UNIVERSITY, isCollegeScope } from "@/confi
 import { WEBSITE, recordSchema as siteSchema, type RecordValue } from "@/config/resources";
 import { can } from "@/lib/auth/roles";
 import { cleanText } from "@/lib/security/sanitize";
-import { getMedia, saveMedia } from "@/lib/api/mock/media";
+import { getMedia, isPrivateProofMedia, saveMedia } from "@/lib/api/mock/media";
 import { getSite, publicCollegeDirectory, publicCollegePage, saveSite } from "@/lib/api/mock/website";
 import { audit } from "@/lib/api/mock/audit";
 import { publicCertificate } from "@/lib/api/mock/learning";
@@ -184,9 +184,13 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
     return res;
   }
 
-  // ── Public: uploaded images (served inert: exact type, nosniff, sandboxed) ──
+  // ── Public: uploaded images (served inert: exact type, nosniff, sandboxed; private proofs blocked) ──
   if (method === "GET" && segs[0] === "public" && segs[1] === "media" && segs.length === 3) {
-    const m = await withRequestContext({ scope: "all", readOnly: true }, () => getMedia(segs[2] ?? ""));
+    const mediaId = segs[2] ?? "";
+    const m = await withRequestContext({ scope: "all", readOnly: true }, async () => {
+      if (await isPrivateProofMedia(mediaId)) return undefined;
+      return getMedia(mediaId);
+    });
     if (!m) return error(404, "not_found", "Not found.");
     return new NextResponse(Buffer.from(m.bytes), {
       status: 200,

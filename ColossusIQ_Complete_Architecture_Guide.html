@@ -907,6 +907,10 @@ POST   /api/payments/razorpay/webhook      → Server-to-server payment confirma
           <h5>8. Dual-Mode Switching Logic</h5>
           <p><code>DATA_BACKEND=memory|postgres</code> switches where data is stored. <code>NEXT_PUBLIC_API_MODE=mock|live</code> switches whether the frontend calls this Next.js app's <code>/api/v1/*</code> or an external backend URL (<code>NEXT_PUBLIC_API_BASE_URL</code>).</p>
         </div>
+        <div class="card">
+          <h5>9. Verified Isolation Hardening</h5>
+          <p>All Postgres transactions run under <code>SET LOCAL ROLE ciq_app</code> with RLS policies. Recent fixes enforce strict UUID/<code>public_id</code> lookup (<code>db.ts</code>), college-scoped department resolution (<code>department.ts</code>), strict question-paper scoping (<code>question-papers.ts</code>), and UUID resolution on <code>document-history.ts</code>.</p>
+        </div>
       </div>
     </section>
 

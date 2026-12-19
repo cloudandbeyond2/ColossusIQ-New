@@ -149,7 +149,8 @@ export async function listDocumentHistory(options: ListDocumentHistoryOptions = 
         }));
       }
     } catch (err) {
-      console.warn("[document-history] Postgres query failed, falling back to disk:", err);
+      console.error("[document-history] Postgres query failed:", err);
+      throw err;
     }
   }
 
@@ -234,9 +235,11 @@ export async function saveDocumentHistory(data: {
           },
         });
         record.id = created.publicId || created.id;
+        return record;
       }
     } catch (err) {
-      console.warn("[document-history] Postgres create failed, saving to disk storage:", err);
+      console.error("[document-history] Postgres create failed:", err);
+      throw err;
     }
   }
 

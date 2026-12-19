@@ -723,7 +723,8 @@ export async function getSectionRoster(sectionId: string, collegeId?: string): P
         });
       }
     } catch (err) {
-      console.warn("[getSectionRoster] Postgres error, falling back:", err);
+      console.error("[getSectionRoster] Postgres error:", err);
+      throw err;
     }
   }
 
@@ -1225,7 +1226,8 @@ export async function getFacultyAllocationProfile(
         }
       }
     } catch (err) {
-      console.warn("[faculty-allocation] Postgres query error, falling back to stream fixtures:", err);
+      console.error("[faculty-allocation] Postgres query error:", err);
+      throw err;
     }
   }
 
