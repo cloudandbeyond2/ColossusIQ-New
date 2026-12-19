@@ -632,9 +632,10 @@ export async function scheduleInterview(
 function scheduledInterviewsForStudent(session: SessionPayload): InterviewScheduleItem[] {
   if (session.role !== "student") return [];
   const nameLower = session.name.trim().toLowerCase();
-  const scheduled = recruiterStore.interviews.filter((i: InterviewScheduleItem) => i.status === "Scheduled");
-  const matched = scheduled.filter((i: InterviewScheduleItem) => i.candidateName.toLowerCase() === nameLower);
-  return (matched.length > 0 ? matched : scheduled).slice(0, 5);
+  if (!nameLower) return [];
+  return recruiterStore.interviews
+    .filter((i: InterviewScheduleItem) => i.status === "Scheduled" && i.candidateName.toLowerCase() === nameLower)
+    .slice(0, 5);
 }
 
 /** In-app notifications for students when a recruiter schedules an interview for them. */
