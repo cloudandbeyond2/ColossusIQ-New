@@ -134,7 +134,7 @@ export function ModuleHeader({
           {actions ? <div className="pro-page-actions flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
         </div>
         {mod.notice && !crumbs.length ? (
-          <Notice tone="amber" className="mt-4">
+          <Notice tone="amber" className="mt-4" dismissible dismissKey={`mod-notice:${mod.slug}`}>
             {mod.notice}
           </Notice>
         ) : null}
@@ -215,7 +215,7 @@ export function ModuleHeader({
         </div>
       </header>
       {mod.notice ? (
-        <Notice tone="amber" className="mb-6">
+        <Notice tone="amber" className="mb-6" dismissible dismissKey={`mod-notice:${mod.slug}`}>
           {mod.notice}
         </Notice>
       ) : null}

@@ -1,8 +1,8 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, ClipboardList, FileText, Layers, NotebookPen, Bot, Pencil, Plus, Sparkles, Trash2, X } from "@/components/ui/fi-icons";
-import { useMemo, useState } from "react";
+import { BookOpen, ChevronLeft, ChevronRight, ClipboardList, FileText, Layers, LayoutGrid, List, NotebookPen, Bot, Pencil, Plus, Sparkles, Trash2, X } from "@/components/ui/fi-icons";
+import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { ConfirmDelete } from "@/components/crud/confirm-delete";
 import { LoadError } from "@/components/ui/load-error";
@@ -27,6 +27,11 @@ export function ExamPrepStudioModule() {
   const q = useQuery({ queryKey: KEY, queryFn: () => apiFetch("/api/v1/prep-content", StudioOverview) });
   const [tab, setTab] = useState<Tab>("sets");
   const [message, setMessage] = useState<string | null>(null);
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(null), 4000);
+    return () => clearTimeout(t);
+  }, [message]);
   if (q.isPending) return <Skeleton className="h-96" />;
   if (q.isError) return <LoadError error={q.error} onRetry={() => void q.refetch()} />;
   const d = q.data;
@@ -39,9 +44,17 @@ export function ExamPrepStudioModule() {
       </div>
       {!d.canEdit ? <Card className="p-4 text-sm text-ink-2">Switch into a college (and confirm your sign-in code) to add or change content.</Card> : null}
       {message ? (
-        <p role="status" className="rounded-xl bg-surface-2 px-4 py-2 text-sm text-ink-2">
-          {message}
-        </p>
+        <div role="status" className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-4 py-2 text-sm text-ink-2">
+          <span>{message}</span>
+          <button
+            type="button"
+            onClick={() => setMessage(null)}
+            aria-label="Dismiss message"
+            className="rounded-md p-1 text-ink-3 hover:bg-surface hover:text-ink"
+          >
+            <X className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
       ) : null}
       <div className="flex gap-2 border-b border-line @md:gap-5" role="tablist" aria-label="Studio sections">
         {(
@@ -88,6 +101,96 @@ function useGenerate() {
 }
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
+function ViewToggle({ view, onChange }: { view: "list" | "grid"; onChange: (v: "list" | "grid") => void }) {
+  return (
+    <div className="inline-flex items-center rounded-lg border border-line bg-surface-2 p-0.5 shrink-0" role="group" aria-label="View format">
+      <button
+        type="button"
+        onClick={() => onChange("list")}
+        aria-pressed={view === "list"}
+        title="List view"
+        className={cn(
+          "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+          view === "list" ? "bg-surface text-ink shadow-xs" : "text-ink-3 hover:text-ink"
+        )}
+      >
+        <List className="size-3.5" />
+        List
+      </button>
+      <button
+        type="button"
+        onClick={() => onChange("grid")}
+        aria-pressed={view === "grid"}
+        title="Grid view"
+        className={cn(
+          "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+          view === "grid" ? "bg-surface text-ink shadow-xs" : "text-ink-3 hover:text-ink"
+        )}
+      >
+        <LayoutGrid className="size-3.5" />
+        Grid
+      </button>
+    </div>
+  );
+}
+
+function PaginationBar({
+  total,
+  page,
+  pageSize,
+  label,
+  onPage,
+  onPageSize,
+}: {
+  total: number;
+  page: number;
+  pageSize: number;
+  label: string;
+  onPage: (p: number) => void;
+  onPageSize: (s: number) => void;
+}) {
+  if (total === 0) return null;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const current = Math.min(page, totalPages);
+  const start = (current - 1) * pageSize;
+  return (
+    <div className="flex flex-col items-center justify-between gap-3 border-t border-line p-4 text-xs text-ink-3 sm:flex-row">
+      <div className="flex flex-wrap items-center gap-3">
+        <span>
+          Showing {start + 1}–{Math.min(start + pageSize, total)} of {total} {label}
+        </span>
+        <div className="flex items-center gap-1.5">
+          <span>Per page:</span>
+          <select
+            aria-label={`${label} per page`}
+            value={pageSize}
+            onChange={(e) => {
+              onPageSize(Number(e.target.value));
+              onPage(1);
+            }}
+            className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-brand"
+          >
+            <option value={6}>6</option>
+            <option value={12}>12</option>
+            <option value={24}>24</option>
+          </select>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="mr-1 text-ink-3">
+          Page {current} of {totalPages}
+        </span>
+        <Button variant="secondary" size="sm" disabled={current <= 1} onClick={() => onPage(Math.max(1, current - 1))} aria-label="Previous page">
+          <ChevronLeft className="size-3.5" /> Prev
+        </Button>
+        <Button variant="secondary" size="sm" disabled={current >= totalPages} onClick={() => onPage(Math.min(totalPages, current + 1))} aria-label="Next page">
+          Next <ChevronRight className="size-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /* ───────────────────────────── question sets ───────────────────────────── */
 interface SetDraft {
   id: string | null;
@@ -106,6 +209,9 @@ function SetsPanel({ d, say }: { d: StudioOverview; say: (m: string | null) => v
   const [draft, setDraft] = useState<SetDraft | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [view, setView] = useState<"list" | "grid">("list");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(6);
   const save = useMutation({
     mutationFn: (x: SetDraft) =>
       apiFetch(x.id ? `/api/v1/prep-content/sets/${encodeURIComponent(x.id)}` : "/api/v1/prep-content/sets", StudioSet, {
@@ -135,6 +241,10 @@ function SetsPanel({ d, say }: { d: StudioOverview; say: (m: string | null) => v
   const examName = (id?: string) => (id ? d.exams.find((e) => e.id === id)?.name ?? id : "");
 
 
+  const totalPages = Math.max(1, Math.ceil(d.sets.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const shownSets = d.sets.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
   if (draft) return <SetEditor d={d} draft={draft} setDraft={setDraft} errors={errors} busy={save.isPending} onSave={() => save.mutate(draft)} onCancel={() => setDraft(null)} say={say} />;
   return (
     <>
@@ -144,11 +254,14 @@ function SetsPanel({ d, say }: { d: StudioOverview; say: (m: string | null) => v
         title="Question sets"
         subtitle="Choose a syllabus topic or add your own. Published sets appear in drills and mock exams."
         action={
-          d.canEdit ? (
-            <Button className="shrink-0" onClick={() => setDraft({ id: null, title: "", topicId: "", newTopic: "", examIds: [], section: "", status: "Published", questions: [blankQ()] })}>
-              <Plus className="h-4 w-4" aria-hidden="true" /> New set
-            </Button>
-          ) : null
+          <div className="flex items-center gap-2">
+            <ViewToggle view={view} onChange={setView} />
+            {d.canEdit ? (
+              <Button className="shrink-0" onClick={() => setDraft({ id: null, title: "", topicId: "", newTopic: "", examIds: [], section: "", status: "Published", questions: [blankQ()] })}>
+                <Plus className="h-4 w-4" aria-hidden="true" /> New set
+              </Button>
+            ) : null}
+          </div>
         }
       />
       <CardBody className="p-0!">
@@ -156,9 +269,43 @@ function SetsPanel({ d, say }: { d: StudioOverview; say: (m: string | null) => v
           <div className="p-6">
             <EmptyState title="No question sets yet" body="Add previous-year-style questions for an exam, or a set for a topic your students find hard." />
           </div>
+        ) : view === "grid" ? (
+          <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
+            {shownSets.map((x) => (
+              <Card key={x.id} className="flex flex-col justify-between gap-4 p-4 transition-all hover:border-brand/40 hover:shadow-md">
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+                      <FileText size={18} aria-hidden />
+                    </span>
+                    <Badge tone={x.status === "Published" ? "teal" : "amber"}>{x.status}</Badge>
+                  </div>
+                  <p className="font-semibold text-ink line-clamp-2">{x.title}</p>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-2">
+                    <span>{x.topicTitle}</span>
+                    {x.section ? <span>· {x.section}</span> : null}
+                    {x.examIds.map((e) => (
+                      <Badge key={e} tone="brand" className="max-w-full whitespace-normal">{examName(e)}</Badge>
+                    ))}
+                  </div>
+                  <p className="text-xs text-ink-3">{x.questions.length} {x.questions.length === 1 ? "question" : "questions"} · By {x.author}</p>
+                </div>
+                {d.canEdit ? (
+                  <div className="flex justify-end gap-2 border-t border-line pt-3">
+                    <Button size="sm" variant="secondary" aria-label={`Edit ${x.title}`} onClick={() => setDraft({ id: x.id, title: x.title, topicId: x.topicId, newTopic: x.topicId.startsWith("c-") ? x.topicTitle : "", examIds: x.examIds, section: x.section, status: x.status, questions: x.questions.map((q) => ({ prompt: q.prompt, options: [...q.options] as Q["options"], answer: q.answer, explanation: q.explanation })) })}>
+                      <Pencil className="h-4 w-4" aria-hidden="true" /> Edit
+                    </Button>
+                    <Button size="sm" variant="secondary" className="hover:bg-rose-soft" aria-label={`Delete ${x.title}`} onClick={() => setDeleteTarget({ id: x.id, title: x.title })}>
+                      <Trash2 className="h-4 w-4 text-rose" aria-hidden="true" />
+                    </Button>
+                  </div>
+                ) : null}
+              </Card>
+            ))}
+          </div>
         ) : (
           <ul className="divide-y divide-line">
-            {d.sets.map((x) => (
+            {shownSets.map((x) => (
               <li key={x.id} className="grid items-center gap-3 p-4 transition-colors hover:bg-surface-2/40 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:px-5">
                 <div className="flex min-w-0 gap-3">
                   <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand @md:grid">
@@ -193,6 +340,7 @@ function SetsPanel({ d, say }: { d: StudioOverview; say: (m: string | null) => v
             ))}
           </ul>
         )}
+        <PaginationBar total={d.sets.length} page={currentPage} pageSize={pageSize} label="question sets" onPage={setPage} onPageSize={setPageSize} />
       </CardBody>
     </Card>
     <ConfirmDelete
@@ -512,6 +660,9 @@ function NotesPanel({ d, say }: { d: StudioOverview; say: (m: string | null) => 
   const [draft, setDraft] = useState<NoteDraft | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [view, setView] = useState<"list" | "grid">("list");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(6);
   const gen = useGenerate();
   const save = useMutation({
     mutationFn: (x: NoteDraft) =>
@@ -603,19 +754,64 @@ function NotesPanel({ d, say }: { d: StudioOverview; say: (m: string | null) => 
     );
   }
 
+  const notesTotalPages = Math.max(1, Math.ceil(d.notes.length / pageSize));
+  const notesCurrentPage = Math.min(page, notesTotalPages);
+  const shownNotes = d.notes.slice((notesCurrentPage - 1) * pageSize, notesCurrentPage * pageSize);
+
   return (
     <div className="space-y-4">
       {d.canEdit ? <NewNote d={d} busy={gen.isPending} onStart={startFrom} /> : null}
       <Card>
-        <CardHeader className="border-b border-line p-4 @2xl:px-5" title="College study notes" subtitle="Faculty notes replace built-in or AI notes for the same topic. Review AI notes before approving them." />
+        <CardHeader
+          className="flex-wrap items-center border-b border-line p-4 @2xl:px-5"
+          title="College study notes"
+          subtitle="Faculty notes replace built-in or AI notes for the same topic. Review AI notes before approving them."
+          action={<ViewToggle view={view} onChange={setView} />}
+        />
         <CardBody className="p-0!">
           {!d.notes.length ? (
             <div className="p-6">
               <EmptyState title="No notes yet" body="Students see built-in notes until you or the AI add notes for a topic." />
             </div>
+          ) : view === "grid" ? (
+            <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
+              {shownNotes.map((n) => (
+                <Card key={n.id} className="flex flex-col justify-between gap-4 p-4 transition-all hover:border-brand/40 hover:shadow-md">
+                  <div className="space-y-2">
+                    <p className="flex items-start gap-2 font-semibold text-ink">
+                      <NotebookPen size={18} aria-hidden className="mt-0.5 shrink-0 text-brand" />
+                      <span className="line-clamp-2">{n.topicTitle}</span>
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
+                      {n.source === "ai" ? (
+                        <Badge tone="amber">
+                          <Bot className="h-3.5 w-3.5" aria-hidden="true" /> AI draft for review
+                        </Badge>
+                      ) : (
+                        <Badge tone="teal">Faculty</Badge>
+                      )}
+                      <Badge tone={n.status === "Published" ? "teal" : "neutral"}>{n.status}</Badge>
+                      <span>{n.keyPoints.length} {n.keyPoints.length === 1 ? "key point" : "key points"}</span>
+                    </div>
+                    {n.source === "faculty" ? <p className="text-xs text-ink-3">By {n.author}</p> : null}
+                    <p className="line-clamp-3 text-sm text-ink-2">{n.summary}</p>
+                  </div>
+                  {d.canEdit ? (
+                    <div className="flex justify-end gap-2 border-t border-line pt-3">
+                      <Button size="sm" variant={n.source === "ai" ? "primary" : "secondary"} onClick={() => setDraft(toDraft(n.topicId, n, n.status))}>
+                        {n.source === "ai" ? "Review" : <Pencil className="h-4 w-4" aria-label={`Edit notes for ${n.topicTitle}`} />}
+                      </Button>
+                      <Button size="sm" variant="secondary" className="hover:bg-rose-soft" aria-label={`Delete notes for ${n.topicTitle}`} onClick={() => setDeleteTarget({ id: n.id, title: n.topicTitle })}>
+                        <Trash2 className="h-4 w-4 text-rose" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  ) : null}
+                </Card>
+              ))}
+            </div>
           ) : (
             <ul className="divide-y divide-line">
-              {d.notes.map((n) => (
+              {shownNotes.map((n) => (
                 <li key={n.id} className="grid items-center gap-3 p-4 transition-colors hover:bg-surface-2/40 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:px-5">
                   <div className="min-w-0">
                     <p className="flex items-start gap-2 font-semibold text-ink"><NotebookPen size={18} aria-hidden className="mt-0.5 shrink-0 text-brand" />{n.topicTitle}</p>
@@ -647,6 +843,7 @@ function NotesPanel({ d, say }: { d: StudioOverview; say: (m: string | null) => 
               ))}
             </ul>
           )}
+          <PaginationBar total={d.notes.length} page={notesCurrentPage} pageSize={pageSize} label="study notes" onPage={setPage} onPageSize={setPageSize} />
         </CardBody>
       </Card>
       <ConfirmDelete
