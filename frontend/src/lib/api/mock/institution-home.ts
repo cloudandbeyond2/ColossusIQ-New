@@ -124,54 +124,64 @@ export async function dynamicInstitutionHome(session: SessionPayload): Promise<R
   const lowAttendance = withAttendance.filter((r) => Number(r.attendance) < 80).length;
   const certifiedCompetencies = rotations.reduce((a, r) => a + Number(r.competenciesSigned ?? 0), 0);
 
+  const metricHref = (slug: string) => isModOpen(slug) ? `/institution/${slug}` : undefined;
+
   // KPIs (8 balanced cards for both medical and non-medical streams)
   const kpis: Kpi[] =
     stream === "medical"
       ? [
           {
             label: "Medical / MBBS students",
+            href: metricHref("students"),
             value: formatNumber(studentCount),
             delta: capacity ? `${Math.round((enrolled / capacity) * 100)}% capacity` : `${enrolled} enrolled`,
             tone: "brand",
           },
           {
             label: "Teaching faculty",
+            href: metricHref("staff"),
             value: String(facultyCount),
             delta: `${totalStaff} total staff`,
             tone: "teal",
           },
           {
             label: "Clinical postings",
+            href: metricHref("clinical-rotations"),
             value: String(rotations.length),
             delta: `${ongoingRotations} ongoing`,
             tone: "brand",
           },
           {
             label: "Avg clinical attendance",
+            href: metricHref("clinical-rotations"),
             value: avgAttendance === null ? "—" : `${avgAttendance}%`,
             delta: avgAttendance === null ? "No attendance recorded" : avgAttendance >= 80 ? "Meets the 80% requirement" : "Attendance risk",
             tone: avgAttendance === null ? "neutral" : avgAttendance >= 80 ? "teal" : "rose",
           },
           {
             label: "Departments",
+            href: metricHref("departments"),
             value: String(deptRecords.length),
             delta: `${deptRecords.filter((d) => d.status === "Active").length} active`,
             tone: "sky",
           },
           {
             label: "Active courses",
+            href: metricHref("course-management"),
             value: String(activeCourses),
             delta: draftCourses ? `${draftCourses} draft` : "Curriculum active",
             tone: "sky",
           },
           {
             label: "Admissions pipeline",
+            href: metricHref("admissions"),
             value: formatNumber(totalApplications),
             delta: `${enrolled} enrolled`,
             tone: "gold",
           },
           {
             label: "Logbook competencies certified",
+            href: metricHref("clinical-rotations"),
             value: formatNumber(certifiedCompetencies),
             delta: "Across all postings",
             tone: "teal",
@@ -180,48 +190,56 @@ export async function dynamicInstitutionHome(session: SessionPayload): Promise<R
       : [
           {
             label: "Students",
+            href: metricHref("students"),
             value: formatNumber(studentCount),
             delta: capacity ? `${Math.round((enrolled / capacity) * 100)}% capacity filled` : `${enrolled} enrolled`,
             tone: "brand",
           },
           {
             label: "Teaching faculty",
+            href: metricHref("staff"),
             value: formatNumber(facultyCount),
             delta: `${totalStaff} total staff on record`,
             tone: "teal",
           },
           {
             label: "Departments",
+            href: metricHref("departments"),
             value: String(deptRecords.length),
             delta: `${deptRecords.filter((d) => d.status === "Active").length} active`,
             tone: "sky",
           },
           {
             label: "Active courses",
+            href: metricHref("course-management"),
             value: String(activeCourses),
             delta: draftCourses ? `${draftCourses} in draft` : "Curriculum active",
             tone: "sky",
           },
           {
             label: "Admissions pipeline",
+            href: metricHref("admissions"),
             value: formatNumber(totalApplications),
             delta: `${enrolled} enrolled`,
             tone: "gold",
           },
           {
             label: "Placement readiness",
+            href: metricHref("placement-board"),
             value: avgReadiness !== null && totalDeptStudents > 0 ? `${avgReadiness}%` : "—",
             delta: avgReadiness !== null && totalDeptStudents > 0 ? "Average across departments" : "No active cohort",
             tone: avgReadiness === null ? "neutral" : avgReadiness >= 75 ? "teal" : avgReadiness >= 60 ? "brand" : "amber",
           },
           {
             label: "Campus events",
+            href: metricHref("events"),
             value: String(publishedEvents),
             delta: draftEvents ? `${draftEvents} draft` : `${totalEvents} total`,
             tone: "sky",
           },
           {
             label: "Platform users",
+            href: metricHref("users"),
             value: formatNumber(totalUsers),
             delta: invitedUsers ? `${invitedUsers} pending invites` : "All active",
             tone: invitedUsers ? "amber" : "teal",

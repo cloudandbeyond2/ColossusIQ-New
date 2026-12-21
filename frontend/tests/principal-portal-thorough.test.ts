@@ -719,7 +719,7 @@ describe("Principal Portal — Thorough End-to-End Verification", () => {
       expect((await call(engPrincipal, "PUT", "modules/security-settings", { values: { session: "45 minutes", mfa: true } })).status).toBe(200);
       expect((await call(engPrincipal, "GET", "security/policy")).body).toEqual({ idleMinutes: 45 });
       expect((await call(engPrincipal, "POST", "security/scan")).status).toBe(200);
-      expect((await call(engPrincipal, "POST", "security/revoke-sessions")).status).toBe(501);
+      expect((await call(engPrincipal, "POST", "security/revoke-sessions")).status).toBe(200);
 
       const store = (await call(engPrincipal, "GET", "agents/store")).body as {
         agents: Array<{ id: string; locked: boolean; enabled: boolean }>;

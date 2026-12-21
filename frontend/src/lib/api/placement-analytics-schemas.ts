@@ -2,8 +2,6 @@ import { z } from "zod";
 
 export const SalaryTierItem = z.object({
   tier: z.string(),
-  minCtc: z.number(),
-  maxCtc: z.number(),
   offersCount: z.number(),
   percentage: z.number(),
   color: z.string(),
@@ -13,7 +11,6 @@ export type SalaryTierItem = z.infer<typeof SalaryTierItem>;
 export const HiringFunnelStage = z.object({
   stage: z.string(),
   count: z.number(),
-  dropRate: z.number(),
   conversionRate: z.number(),
 });
 export type HiringFunnelStage = z.infer<typeof HiringFunnelStage>;
@@ -22,14 +19,9 @@ export const DepartmentPlacementMetric = z.object({
   department: z.string(),
   code: z.string(),
   totalStudents: z.number(),
-  eligible: z.number(),
-  placed: z.number(),
-  placementRate: z.number(),
-  avgPackageLpa: z.number(),
-  highestPackageLpa: z.number(),
+  ready: z.number(),
   readinessScore: z.number(),
   mockInterviewAvg: z.number(),
-  topRecruiter: z.string(),
 });
 export type DepartmentPlacementMetric = z.infer<typeof DepartmentPlacementMetric>;
 
@@ -37,14 +29,14 @@ export const DriveAnalyticsItem = z.object({
   driveId: z.string(),
   company: z.string(),
   role: z.string(),
-  sector: z.string(),
-  tier: z.enum(["Super Dream", "Dream", "Core", "Mass"]),
+  type: z.string(),
+  tier: z.enum(["Super Dream", "Dream", "Core", "Mass", "Unspecified"]),
   ctcLpa: z.number(),
   date: z.string(),
   registeredCount: z.number(),
   shortlistedCount: z.number(),
   offersCount: z.number(),
-  status: z.enum(["Completed", "Active", "Upcoming"]),
+  status: z.enum(["Completed", "Open", "Closed"]),
 });
 export type DriveAnalyticsItem = z.infer<typeof DriveAnalyticsItem>;
 
@@ -62,14 +54,9 @@ export const StudentPlacementRecord = z.object({
   roll: z.string(),
   name: z.string(),
   department: z.string(),
-  cgpa: z.number(),
+  collegeId: z.string(),
   readinessScore: z.number(),
-  company: z.string(),
-  role: z.string(),
-  packageLpa: z.number(),
-  tier: z.string(),
-  status: z.enum(["Placed", "In Process", "Seeking Placement"]),
-  offerDate: z.string(),
+  status: z.enum(["Placement ready", "Almost ready", "Needs work"]),
 });
 export type StudentPlacementRecord = z.infer<typeof StudentPlacementRecord>;
 
@@ -89,27 +76,19 @@ export const PlacementAnalyticsOverview = z.object({
   academicYear: z.string(),
   lastRefreshed: z.string(),
   executiveSummary: z.object({
-    totalEligibleStudents: z.number(),
-    placedStudentsCount: z.number(),
-    placementPercentage: z.number(),
-    targetPlacementPercentage: z.number(),
     totalOffers: z.number(),
-    multipleOffersCount: z.number(),
-    averagePackageLpa: z.number(),
-    medianPackageLpa: z.number(),
-    highestPackageLpa: z.number(),
     totalParticipatingRecruiters: z.number(),
-    superDreamOffers: z.number(),
-    dreamOffers: z.number(),
-    coreOffers: z.number(),
-    massOffers: z.number(),
+    highestAdvertisedLpa: z.number().nullable(),
+    registered: z.number(),
+    shortlisted: z.number(),
   }),
   salaryTierDistribution: z.array(SalaryTierItem),
   hiringFunnel: z.array(HiringFunnelStage),
   departmentBreakdown: z.array(DepartmentPlacementMetric),
   recruiterDrives: z.array(DriveAnalyticsItem),
   readinessGaps: z.array(CompetencyGapItem),
-  placedStudents: z.array(StudentPlacementRecord),
+  departments: z.array(z.string()),
+  students: z.array(StudentPlacementRecord),
   institutionalTargets: InstitutionalPlacementTargets,
 });
 export type PlacementAnalyticsOverview = z.infer<typeof PlacementAnalyticsOverview>;

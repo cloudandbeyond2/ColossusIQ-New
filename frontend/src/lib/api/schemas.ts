@@ -16,6 +16,7 @@ export const SessionInfo = z.object({
 export type SessionInfo = z.infer<typeof SessionInfo>;
 
 export const Kpi = z.object({
+  href: z.string().optional(),
   label: z.string(),
   value: z.string(),
   delta: z.string().optional(),

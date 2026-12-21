@@ -21,6 +21,7 @@ export interface SessionPayload {
   college: string;
   /** Department name (e.g. for HOD, Faculty, or Student), if assigned. */
   department?: string;
+  generation?: string;
   mfa: boolean;
   exp: number; // unix seconds
 }

@@ -8,9 +8,9 @@ import {
   randomToken,
   safeEqual,
   signSession,
-  verifySession,
   type SessionPayload,
 } from "@/lib/auth/session";
+import { activeSession, collegeGeneration } from "@/lib/auth/college-sessions";
 import { ROLES } from "@/lib/auth/roles";
 import { resolveUserDepartment } from "@/lib/auth/department";
 import { dispatch } from "@/lib/api/mock/router";
@@ -270,6 +270,7 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
       tenant: UNIVERSITY.id,
       college,
       department: account.department,
+      generation: await collegeGeneration(college),
       mfa: false,
       exp: Math.floor(Date.now() / 1000) + 10 * 60, // pre-MFA session lives 10 minutes
     });
@@ -323,7 +324,7 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
   }
 
   // Everything below requires a session.
-  const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
+  const session = await activeSession(req.cookies.get(SESSION_COOKIE)?.value);
   if (!session) return error(401, "unauthenticated", "Please sign in.");
   // Academic-year fee lock: a student whose fee is due (or staff of a college the University has not cleared) can
   // only reach the fee page, sign-in housekeeping and notices until it is cleared. Checked before any AI work starts.

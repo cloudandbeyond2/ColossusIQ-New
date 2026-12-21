@@ -21,9 +21,11 @@ import {
   X,
   Download,
 } from "@/components/ui/fi-icons";
+import type { ClinicalCase } from "@/lib/api/mock/clinical-data";
 import type { Role } from "@/lib/auth/roles";
 import { apiFetch } from "@/lib/api/client";
-import { RecordList } from "@/lib/api/schemas";
+import { loadRecordPages } from "@/lib/api/record-pages";
+import { LoadError } from "@/components/ui/load-error";
 import {
   Badge,
   Button,
@@ -108,9 +110,9 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
   const [toast, setToast] = useState<string | null>(null);
 
   // ── 1. Fetch Dynamic Rotations Records from API ──
-  const { data: apiData, isLoading: isApiLoading } = useQuery({
+  const { data: apiData, isLoading: isApiLoading, error: rotationError, refetch: retryRotations } = useQuery({
     queryKey: ["records", "rotations"],
-    queryFn: () => apiFetch("/api/v1/records/rotations?page=1&pageSize=50", RecordList),
+    queryFn: ({ signal }) => loadRecordPages("rotations", signal),
   });
 
   const qc = useQueryClient();
@@ -120,17 +122,17 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
     queryKey: ["clinical", "cases"],
     queryFn: () => apiFetch("/api/v1/clinical/cases", z.any()),
   });
-  const caseList = casesData?.cases ?? [];
+  const caseList: ClinicalCase[] = useMemo(() => casesData?.cases ?? [], [casesData]);
 
   // ── 3. Live Procedural Skills via API ──
   const { data: dopsData } = useQuery({
     queryKey: ["clinical", "dops"],
     queryFn: () => apiFetch("/api/v1/clinical/dops", z.any()),
   });
-  const skillsList: ProcedureSkill[] = dopsData?.skills ?? [];
+  const skillsList: ProcedureSkill[] = useMemo(() => dopsData?.skills ?? [], [dopsData]);
 
   const createCaseMutation = useMutation({
-    mutationFn: (data: any) =>
+    mutationFn: (data: Pick<ClinicalCase, "bed" | "patient" | "diagnosis" | "complaints" | "faculty">) =>
       apiFetch("/api/v1/clinical/cases", z.any(), {
         method: "POST",
         body: data,
@@ -156,7 +158,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
   });
 
   const submitDopsMutation = useMutation({
-    mutationFn: (data: any) =>
+    mutationFn: (data: typeof newProcedure) =>
       apiFetch("/api/v1/clinical/dops/submit", z.any(), {
         method: "POST",
         body: data,
@@ -226,7 +228,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
           attendedDays: attended,
           competenciesCertified: signed,
           competenciesRequired: typeof item.competenciesRequired === "number" ? item.competenciesRequired : 0,
-          status: (item.status as any) || "Ongoing",
+          status: item.status === "Scheduled" || item.status === "Completed" || item.status === "Extended" ? item.status : "Ongoing",
           clinicalFocus: String(item.remarks || ""),
         };
       });
@@ -259,7 +261,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
   const CASE_PAGE_SIZE = 2;
 
   const filteredCases = useMemo(() => {
-    return caseList.filter((c: any) => {
+    return caseList.filter((c) => {
       const q = caseSearch.toLowerCase().trim();
       const matchesQ =
         !q ||
@@ -343,6 +345,8 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
     if (attendanceFilter === "below") return active.filter((r) => r.attendance < 80);
     return active;
   }, [roadmap, attendanceFilter]);
+
+  if (rotationError) return <LoadError error={rotationError} onRetry={() => void retryRotations()} />;
 
   return (
     <div className="space-y-6 pb-12">
@@ -577,7 +581,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                 onClick={() =>
                   downloadCsv(`clinical-cases-${new Date().toISOString().slice(0, 10)}.csv`, [
                     ["Patient", "Bed", "Diagnosis", "Student", "Date", "Status"],
-                    ...filteredCases.map((c: any) => [
+                    ...filteredCases.map((c) => [
                       c.patient ?? "",
                       c.bed ?? "",
                       c.diagnosis ?? "",
@@ -600,8 +604,8 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
             </Card>
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
-              {paginatedCases.map((c: any, i: number) => (
-                <Card key={i} className="p-5 transition-all hover:border-brand/40">
+              {paginatedCases.map((c) => (
+                <Card key={c.id} className="p-5 transition-all hover:border-brand/40">
                   <div className="flex items-center justify-between">
                     <Badge tone="brand">{c.bed}</Badge>
                     <div className="flex items-center gap-2">
@@ -642,7 +646,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                   <div className="mt-3 flex items-center justify-between border-t border-line/60 pt-3 text-xs text-ink-3">
                     <span className="flex items-center gap-1.5">
                       <User className="size-3.5" />
-                      <span>Clerked by <strong className="font-semibold text-ink">{(c as any).studentName || "Student"}</strong></span>
+                      <span>Clerked by <strong className="font-semibold text-ink">{c.studentName || "Student"}</strong></span>
                     </span>
                     <span className="flex items-center gap-1">
                       <Clock className="size-3.5" />
@@ -789,7 +793,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                                 <span>View Notes</span>
                               </button>
                               <span className="text-xs text-ink-3 italic line-clamp-1 max-w-sm">
-                                "{s.notes}"
+                                “{s.notes}”
                               </span>
                             </div>
                           ) : null}
@@ -1099,7 +1103,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
           {filteredAttendance.length === 0 ? (
             <Card className="p-8 text-center">
               <p className="text-sm font-semibold text-ink">No departments match this filter</p>
-              <p className="mt-1 text-xs text-ink-3">Try choosing "All Departments" to view all active attendance.</p>
+              <p className="mt-1 text-xs text-ink-3">Try choosing “All Departments” to view all active attendance.</p>
             </Card>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -1373,7 +1377,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                 Student Clinical Reflection & Procedural Notes
               </label>
               <div className="mt-1.5 rounded-xl border border-line bg-surface-2 p-4 text-xs leading-relaxed text-ink italic">
-                "{viewingSkillNotes.notes || "No notes documented."}"
+                “{viewingSkillNotes.notes || "No notes documented."}”
               </div>
             </div>
 

@@ -42,8 +42,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
   const drivesHref = hrefIfOpen("drives");
   const boardHref = hrefIfOpen("placement-board");
 
-  // HOD defaults to their own department (Computer Science & Engineering) with easy toggle to All
-  const [selectedDept, setSelectedDept] = useState<string>(isHod ? "Computer Science & Engineering" : "all");
+  const [selectedDept, setSelectedDept] = useState("all");
   const [selectedTier, setSelectedTier] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [studentStatusFilter, setStudentStatusFilter] = useState<string>("all");
@@ -64,7 +63,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
   const queryString = queryParams.toString() ? `?${queryParams.toString()}` : "";
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
-    queryKey: ["placement-analytics", selectedDept, selectedTier],
+    queryKey: ["placement-analytics", "drive-totals", selectedDept, selectedTier],
     queryFn: () => apiFetch(`/api/v1/placement-analytics${queryString}`, PlacementAnalyticsOverview),
   });
 
@@ -109,69 +108,23 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
 
   const exportReport = () => {
     if (!data) return;
-    const { executiveSummary, departmentBreakdown, recruiterDrives, placedStudents } = data;
+    const { executiveSummary: summary, departmentBreakdown, recruiterDrives, students } = data;
     const rows: unknown[][] = [
-      ["Campus Placement & Industry Analytics Report", data.collegeName],
-      ["Academic Cohort", data.academicYear],
-      ["Department Scope", selectedDept === "all" ? "All Departments" : selectedDept],
-      ["Role Perspective", role.toUpperCase()],
-      ["Exported At", new Date().toLocaleString("en-IN")],
+      ["Placement analytics", data.collegeName],
+      ["Drive scope", "All departments", selectedTier],
+      ["Offers", summary.totalOffers],
+      ["Unique placements", "Unavailable"],
+      ["Accepted salaries", "Unavailable"],
+      ["Highest advertised CTC (LPA)", summary.highestAdvertisedLpa ?? "Unavailable"],
       [],
-      ["Executive Placement Metrics"],
-      ["Metric", "Value"],
-      ["Total Eligible Students", executiveSummary.totalEligibleStudents],
-      ["Placed Students Count", executiveSummary.placedStudentsCount],
-      ["Placement Rate (%)", `${executiveSummary.placementPercentage}%`],
-      ["Target Placement (%)", `${executiveSummary.targetPlacementPercentage}%`],
-      ["Total Offers Released", executiveSummary.totalOffers],
-      ["Multiple Offers Count", executiveSummary.multipleOffersCount],
-      ["Average Package (LPA)", `₹${executiveSummary.averagePackageLpa} LPA`],
-      ["Median Package (LPA)", `₹${executiveSummary.medianPackageLpa} LPA`],
-      ["Highest Package (LPA)", `₹${executiveSummary.highestPackageLpa} LPA`],
-      ["Recruiting Partners", executiveSummary.totalParticipatingRecruiters],
+      ["Company", "Role", "Drive type", "Tier", "Maximum advertised CTC (LPA)", "Registered", "Shortlisted", "Offers", "Status"],
+      ...recruiterDrives.map((d) => [d.company, d.role, d.type, d.tier, d.ctcLpa || "Unavailable", d.registeredCount, d.shortlistedCount, d.offersCount, d.status]),
       [],
-      ["Department Placement Performance"],
-      ["Department", "Code", "Total", "Eligible", "Placed", "Rate (%)", "Avg LPA", "Highest LPA", "Top Recruiter"],
-      ...departmentBreakdown.map((d) => [
-        d.department,
-        d.code,
-        d.totalStudents,
-        d.eligible,
-        d.placed,
-        `${d.placementRate}%`,
-        `₹${d.avgPackageLpa} LPA`,
-        `₹${d.highestPackageLpa} LPA`,
-        d.topRecruiter,
-      ]),
+      ["Department", "Students", "Placement ready", "Average readiness", "Average interview"],
+      ...departmentBreakdown.map((d) => [d.department, d.totalStudents, d.ready, d.readinessScore, d.mockInterviewAvg]),
       [],
-      ["Recruiter Campus Drives Performance"],
-      ["Company", "Role", "Sector", "Tier", "CTC (LPA)", "Registered", "Shortlisted", "Offers", "Status"],
-      ...recruiterDrives.map((d) => [
-        d.company,
-        d.role,
-        d.sector,
-        d.tier,
-        `₹${d.ctcLpa} LPA`,
-        d.registeredCount,
-        d.shortlistedCount,
-        d.offersCount,
-        d.status,
-      ]),
-      [],
-      ["Placed Students Ledger"],
-      ["Roll No", "Student Name", "Department", "CGPA", "Readiness", "Company", "Role", "Package LPA", "Tier", "Status"],
-      ...placedStudents.map((s) => [
-        s.roll,
-        s.name,
-        s.department,
-        s.cgpa,
-        `${s.readinessScore}/100`,
-        s.company || "Pending",
-        s.role || "Pending",
-        s.packageLpa ? `₹${s.packageLpa} LPA` : "–",
-        s.tier,
-        s.status,
-      ]),
+      ["College", "Roll", "Student", "Department", "Readiness score", "Readiness status"],
+      ...students.map((s) => [s.collegeId, s.roll, s.name, s.department, s.readinessScore, s.status]),
     ];
 
     const csvContent = toCsv(rows);
@@ -183,11 +136,12 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const filteredStudents = useMemo(() => {
-    if (!data?.placedStudents) return [];
-    let list = data.placedStudents;
+    if (!data?.students) return [];
+    let list = data.students;
     if (studentStatusFilter !== "all") {
       list = list.filter((s) => s.status === studentStatusFilter);
     }
@@ -197,20 +151,18 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
       (s) =>
         s.name.toLowerCase().includes(q) ||
         s.roll.toLowerCase().includes(q) ||
-        s.department.toLowerCase().includes(q) ||
-        s.company.toLowerCase().includes(q) ||
-        s.role.toLowerCase().includes(q)
+        s.department.toLowerCase().includes(q)
     );
-  }, [data?.placedStudents, searchQuery, studentStatusFilter]);
+  }, [data?.students, searchQuery, studentStatusFilter]);
 
   const filteredDepts = useMemo(() => {
     if (!data?.departmentBreakdown) return [];
     if (!searchQuery.trim()) return data.departmentBreakdown;
     const q = searchQuery.toLowerCase().trim();
     return data.departmentBreakdown.filter(
-      (d) => d.department.toLowerCase().includes(q) || d.code.toLowerCase().includes(q) || d.topRecruiter.toLowerCase().includes(q)
+      (d) => d.department.toLowerCase().includes(q) || d.code.toLowerCase().includes(q)
     );
-  }, [data?.departmentBreakdown, searchQuery]);
+  }, [data, searchQuery]);
 
   if (isLoading) return <TemplateSkeleton />;
   if (error || !data) {
@@ -224,11 +176,6 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
   }
 
   const ex = data.executiveSummary;
-  const isTargetMet = ex.placementPercentage >= ex.targetPlacementPercentage;
-  const gapToTarget = (ex.targetPlacementPercentage - ex.placementPercentage).toFixed(1);
-
-  // Unplaced students count for current view
-  const unplacedCount = data.placedStudents.filter((s) => s.status === "Seeking Placement" || s.status === "In Process").length;
 
   return (
     <div className="space-y-6">
@@ -255,7 +202,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
             </Badge>
             {isHod && (
               <Badge tone="teal" className="text-xs font-semibold">
-                HOD View: Computer Science & Engineering
+                HOD view
               </Badge>
             )}
             {isPlacement && (
@@ -270,7 +217,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
             )}
           </div>
           <p className="text-sm text-ink-3 mt-1">
-            {data.collegeName} · Placement conversion, package tiers, hiring funnels, and department benchmarks.
+            {data.collegeName} · Recorded drive activity and student readiness by department.
           </p>
         </div>
 
@@ -329,7 +276,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                     <span className="text-[10px] text-ink-3">↗</span>
                   </span>
                   <p className="text-[11px] text-ink-3 line-clamp-2 mt-0.5">
-                    Launch targeted bridge courses to fix System Design & DSA gaps.
+                    Review department skill gaps and plan bridge courses.
                   </p>
                 </div>
               </Link>
@@ -439,51 +386,11 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
       {/* HOD / Department Context Filter Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-2 rounded-xl p-3.5 border border-surface-2">
         <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full sm:w-auto">
-          <span className="text-xs font-semibold text-ink-3 uppercase tracking-wider shrink-0">Department Scope:</span>
-          {isHod ? (
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <button
-                onClick={() => setSelectedDept("Computer Science & Engineering")}
-                className={cn(
-                  "px-3 py-1.5 rounded-full text-xs font-semibold transition-all",
-                  selectedDept === "Computer Science & Engineering"
-                    ? "bg-brand text-white shadow-xs"
-                    : "bg-surface text-ink-2 border border-surface-2 hover:bg-surface-2"
-                )}
-              >
-                ⭐ My Department (CSE)
-              </button>
-              <button
-                onClick={() => setSelectedDept("all")}
-                className={cn(
-                  "px-3 py-1.5 rounded-full text-xs font-semibold transition-all",
-                  selectedDept === "all"
-                    ? "bg-brand text-white shadow-xs"
-                    : "bg-surface text-ink-2 border border-surface-2 hover:bg-surface-2"
-                )}
-              >
-                🏛️ All Departments (College Benchmark)
-              </button>
-            </div>
-          ) : (
-            <select
-              id="placement-department-scope-select"
-              value={selectedDept}
-              onChange={(e) => setSelectedDept(e.target.value)}
-              className={cn(
-                inputClass,
-                "h-10 py-2 px-3.5 text-xs sm:text-sm font-medium w-full sm:w-auto min-w-[280px] max-w-full cursor-pointer leading-normal"
-              )}
-            >
-              <option value="all">All Departments (Institutional)</option>
-              <option value="Computer Science & Engineering">Computer Science & Engineering (CSE)</option>
-              <option value="Artificial Intelligence & Data Science">Artificial Intelligence & Data Science (AIDS)</option>
-              <option value="Information Technology">Information Technology (IT)</option>
-              <option value="Biomedical Engineering">Biomedical Engineering (BME)</option>
-              <option value="Electrical & Electronics Engineering">Electrical & Electronics Engineering (EEE)</option>
-              <option value="Mechanical Engineering">Mechanical Engineering (MECH)</option>
-            </select>
-          )}
+          <span className="text-xs font-semibold text-ink-3 uppercase tracking-wider shrink-0">Readiness department</span>
+          <select aria-label="Readiness department" value={selectedDept} onChange={(e) => setSelectedDept(e.target.value)} className={cn(inputClass, "max-w-full sm:w-auto")}>
+            <option value="all">All departments</option>
+            {data.departments.map((name) => <option key={name}>{name}</option>)}
+          </select>
         </div>
 
         {selectedDept !== "all" && (
@@ -499,109 +406,33 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
         )}
       </div>
 
-      {/* Target Progress Banner */}
-      <div className="rounded-xl border border-surface-2 bg-surface p-4 sm:p-5 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-3">
-                {selectedDept === "all" ? "College Placement Goal" : `${selectedDept} Goal`}
-              </span>
-              <Badge tone={isTargetMet ? "teal" : "gold"}>
-                {isTargetMet ? "Target Achieved" : `${gapToTarget}% to Target (${ex.targetPlacementPercentage}%)`}
-              </Badge>
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-3xl font-extrabold text-ink">{ex.placementPercentage}%</span>
-              <span className="text-sm text-ink-3">
-                of eligible students placed ({ex.placedStudentsCount} of {ex.totalEligibleStudents})
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-6">
-            <div className="text-right">
-              <span className="text-xs text-ink-3 block">Placement Target</span>
-              <span className="text-lg font-bold text-ink">{ex.targetPlacementPercentage}%</span>
-            </div>
-            <div className="text-right border-l border-surface-2 pl-6">
-              <span className="text-xs text-ink-3 block">Avg CTC Target</span>
-              <span className="text-lg font-bold text-ink">₹{data.institutionalTargets.minAverageLpaTarget} LPA</span>
-            </div>
-            <div className="text-right border-l border-surface-2 pl-6">
-              <span className="text-xs text-ink-3 block">Mock Interview Goal</span>
-              <span className="text-lg font-bold text-teal-600 dark:text-teal-400">
-                {data.institutionalTargets.mockInterviewCompletionTarget}%
-              </span>
-            </div>
-          </div>
+      <section aria-label="Drive totals" className="space-y-3">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          {[
+            ["Recruiters", ex.totalParticipatingRecruiters],
+            ["Registrations", ex.registered],
+            ["Shortlisted", ex.shortlisted],
+            ["Offers", ex.totalOffers],
+            ["Highest advertised CTC", ex.highestAdvertisedLpa ? `₹${ex.highestAdvertisedLpa} LPA` : "—"],
+            ["Placement ready", `${data.students.filter((s) => s.status === "Placement ready").length} / ${data.students.length}`],
+          ].map(([label, value]) => (
+            <Card key={label} className="p-4">
+              <p className="text-xs font-medium text-ink-3">{label}</p>
+              <p className="mt-2 text-xl font-semibold text-ink">{value}</p>
+            </Card>
+          ))}
         </div>
-
-        <div className="mt-3">
-          <Progress value={Math.min(ex.placementPercentage, 100)} className="h-2.5" />
-        </div>
-      </div>
-
-      {/* Primary KPI Strip */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-        <Card className="p-4">
-          <span className="text-xs font-medium text-ink-3">Total Offers</span>
-          <div className="mt-1 flex items-baseline gap-1.5">
-            <span className="text-2xl font-bold text-ink">{ex.totalOffers}</span>
-          </div>
-          <span className="mt-1 text-xs text-teal-600 block">+{ex.multipleOffersCount} multi-offers</span>
-        </Card>
-
-        <Card className="p-4">
-          <span className="text-xs font-medium text-ink-3">Highest CTC</span>
-          <div className="mt-1 flex items-baseline gap-1.5">
-            <span className="text-2xl font-bold text-ink">₹{ex.highestPackageLpa}</span>
-            <span className="text-xs font-medium text-ink-3">LPA</span>
-          </div>
-          <span className="mt-1 text-xs text-ink-3 block">Google Apex Eng.</span>
-        </Card>
-
-        <Card className="p-4">
-          <span className="text-xs font-medium text-ink-3">Average CTC</span>
-          <div className="mt-1 flex items-baseline gap-1.5">
-            <span className="text-2xl font-bold text-ink">₹{ex.averagePackageLpa}</span>
-            <span className="text-xs font-medium text-ink-3">LPA</span>
-          </div>
-          <span className="mt-1 text-xs text-ink-3 block">Median: ₹{ex.medianPackageLpa} LPA</span>
-        </Card>
-
-        <Card className="p-4">
-          <span className="text-xs font-medium text-ink-3">Super Dream (&gt;15 LPA)</span>
-          <div className="mt-1 flex items-baseline gap-1.5">
-            <span className="text-2xl font-bold text-ink">{ex.superDreamOffers}</span>
-          </div>
-          <span className="mt-1 text-xs text-ink-3 block">14.1% of all offers</span>
-        </Card>
-
-        <Card className="p-4">
-          <span className="text-xs font-medium text-ink-3">Dream (10–15 LPA)</span>
-          <div className="mt-1 flex items-baseline gap-1.5">
-            <span className="text-2xl font-bold text-ink">{ex.dreamOffers}</span>
-          </div>
-          <span className="mt-1 text-xs text-ink-3 block">28.2% of all offers</span>
-        </Card>
-
-        <Card className="p-4">
-          <span className="text-xs font-medium text-ink-3">Seeking Placement</span>
-          <div className="mt-1 flex items-baseline gap-1.5">
-            <span className="text-2xl font-bold text-rose-600">{unplacedCount}</span>
-          </div>
-          <button
-            onClick={() => {
-              setActiveTab("students");
-              setStudentStatusFilter("Seeking Placement");
-            }}
-            className="mt-1 text-xs text-brand hover:underline block text-left"
-          >
-            Review students ↗
-          </button>
-        </Card>
-      </div>
+        <p className="text-xs leading-5 text-ink-2">
+          {selectedTier !== "all" && <span className="font-medium">Drive tier · {selectedTier}. </span>}
+          {data.recruiterDrives.length ? "Drive totals cover all departments." : "No matching published drives."}
+          {" "}Unique placements, placement rates and accepted salaries are unavailable because offers are recorded per drive.
+        </p>
+        <p className="text-xs text-ink-3">
+          {data.institutionalTargets.updatedAt ? "Saved targets" : "Default targets"} · Placement {data.institutionalTargets.targetPlacementPct}% ·
+          Average CTC ₹{data.institutionalTargets.minAverageLpaTarget} LPA · Mock interviews {data.institutionalTargets.mockInterviewCompletionTarget}% ·
+          Recruiters {data.institutionalTargets.targetCompaniesCount}
+        </p>
+      </section>
 
       {/* Navigation Tabs */}
       <div className="flex border-b border-surface-2 gap-2 overflow-x-auto text-sm font-medium">
@@ -662,7 +493,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
               : "border-transparent text-ink-3 hover:text-ink hover:border-surface-3"
           )}
         >
-          Placed Student Directory ({filteredStudents.length})
+          Student Readiness ({filteredStudents.length})
         </button>
       </div>
 
@@ -672,8 +503,8 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
           {/* Salary Tiers Segmented Visual */}
           <Card>
             <CardHeader
-              title="Salary CTC Tier Distribution"
-              subtitle="Breakdown of released offers across compensation tiers"
+              title="Offers by advertised CTC"
+              subtitle="Grouped by the maximum package advertised for each drive"
               action={<div className="text-xs font-semibold text-ink-3">Total: {ex.totalOffers} Offers</div>}
             />
             <CardBody className="space-y-4">
@@ -688,7 +519,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                 ))}
               </div>
 
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
                 {data.salaryTierDistribution.map((tier) => (
                   <div key={tier.tier} className="rounded-lg border border-surface-2 p-3 bg-surface">
                     <div className="flex items-center gap-2">
@@ -711,7 +542,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
             <Card>
               <CardHeader
                 title="Campus Recruitment Funnel"
-                subtitle="Student progression from registration through final offer"
+                subtitle="Drive counts as a share of registrations"
                 action={
                   drivesHref ? (
 <Link href={drivesHref} className="text-xs text-brand hover:underline font-semibold">
@@ -744,13 +575,8 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
             {/* Top Hiring Partner Highlights */}
             <Card>
               <CardHeader
-                title="Marquee Placement Drives"
-                subtitle="Recruiting partners with highest compensation and offer releases"
-                action={
-                  <Link href="/recruiter/talent-search" className="text-xs text-brand hover:underline font-semibold">
-                    Recruiter Pool ↗
-                  </Link>
-                }
+                title="Highest advertised packages"
+                subtitle="Published drives ranked by maximum advertised CTC"
               />
               <CardBody className="space-y-3">
                 {data.recruiterDrives.slice(0, 4).map((drv) => (
@@ -764,12 +590,12 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                         <Badge tone={drv.tier === "Super Dream" ? "teal" : "brand"}>{drv.tier}</Badge>
                       </div>
                       <p className="text-xs text-ink-3 mt-0.5">
-                        {drv.role} · {drv.sector}
+                        {drv.role} · {drv.type}
                       </p>
                     </div>
 
                     <div className="text-right">
-                      <span className="text-base font-bold text-ink">₹{drv.ctcLpa} LPA</span>
+                      <span className="text-base font-bold text-ink">{drv.ctcLpa ? `₹${drv.ctcLpa} LPA` : "—"}</span>
                       <span className="text-xs text-teal-600 block">{drv.offersCount} offers</span>
                     </div>
                   </div>
@@ -784,8 +610,8 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
       {activeTab === "departments" && (
         <Card>
           <CardHeader
-            title="Department Placement Matrix"
-            subtitle="Comparative placement metrics, average packages, and top recruiters across departments"
+            title="Department readiness"
+            subtitle="Student readiness and mock interview scores by department"
             action={
               <div className="flex items-center gap-2">
                 <input
@@ -812,43 +638,29 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                 <thead className="bg-surface-2/60 text-ink-3 font-semibold border-b border-surface-2">
                   <tr>
                     <th className="py-3 px-4">Department</th>
-                    <th className="py-3 px-3">Total / Eligible</th>
-                    <th className="py-3 px-3">Placed</th>
-                    <th className="py-3 px-3">Placement %</th>
-                    <th className="py-3 px-3">Avg CTC</th>
-                    <th className="py-3 px-3">Highest CTC</th>
+                    <th className="py-3 px-3">Students</th>
+                    <th className="py-3 px-3">Placement ready</th>
+                    <th className="py-3 px-3">Avg interview</th>
                     <th className="py-3 px-3">Readiness</th>
-                    <th className="py-3 px-4">Top Hiring Partner</th>
                     <th className="py-3 px-3 text-right">Quick Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-2">
+                  {!filteredDepts.length && <tr><td colSpan={6} className="p-4 text-center text-ink-3">No matching departments with readiness data.</td></tr>}
                   {filteredDepts.map((d) => (
-                    <tr key={d.code} className="hover:bg-surface-2 transition-colors">
+                    <tr key={d.department} className="hover:bg-surface-2 transition-colors">
                       <td className="py-3.5 px-4 font-semibold text-ink">
                         <div>{d.department}</div>
                         <span className="font-mono text-[10px] text-ink-3 uppercase">{d.code}</span>
                       </td>
-                      <td className="py-3.5 px-3 text-ink">
-                        {d.totalStudents} / {d.eligible}
-                      </td>
-                      <td className="py-3.5 px-3 font-semibold text-ink">{d.placed}</td>
-                      <td className="py-3.5 px-3">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-ink">{d.placementRate}%</span>
-                          <div className="w-16">
-                            <Progress value={d.placementRate} className="h-1.5" />
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-3 font-semibold text-ink">₹{d.avgPackageLpa} LPA</td>
-                      <td className="py-3.5 px-3 font-bold text-teal-600">₹{d.highestPackageLpa} LPA</td>
+                      <td className="py-3.5 px-3 text-ink">{d.totalStudents}</td>
+                      <td className="py-3.5 px-3 font-semibold text-ink">{d.ready}</td>
+                      <td className="py-3.5 px-3 text-ink">{d.mockInterviewAvg}/100</td>
                       <td className="py-3.5 px-3">
                         <Badge tone={d.readinessScore >= 90 ? "teal" : d.readinessScore >= 80 ? "brand" : "gold"}>
                           {d.readinessScore}/100
                         </Badge>
                       </td>
-                      <td className="py-3.5 px-4 font-medium text-ink-2">{d.topRecruiter}</td>
                       <td className="py-3.5 px-3 text-right">
                         <button
                           onClick={() => {
@@ -887,6 +699,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                   <option value="Dream">Dream</option>
                   <option value="Core">Core</option>
                   <option value="Mass">Mass</option>
+                  <option value="Unspecified">Unspecified</option>
                 </select>
 
                 {drivesHref ? (
@@ -904,8 +717,8 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                   <tr>
                     <th className="py-3 px-4">Company</th>
                     <th className="py-3 px-3">Role</th>
-                    <th className="py-3 px-3">Tier & Sector</th>
-                    <th className="py-3 px-3">CTC</th>
+                    <th className="py-3 px-3">Tier & Type</th>
+                    <th className="py-3 px-3">Max advertised CTC</th>
                     <th className="py-3 px-3">Registered</th>
                     <th className="py-3 px-3">Shortlisted</th>
                     <th className="py-3 px-3">Offers</th>
@@ -926,16 +739,16 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                             <Badge tone={drv.tier === "Super Dream" ? "teal" : drv.tier === "Dream" ? "brand" : "gold"}>
                               {drv.tier}
                             </Badge>
-                            <span className="text-[10px] text-ink-3">{drv.sector}</span>
+                            <span className="text-[10px] text-ink-3">{drv.type}</span>
                           </div>
                         </td>
-                        <td className="py-3.5 px-3 font-bold text-ink">₹{drv.ctcLpa} LPA</td>
+                        <td className="py-3.5 px-3 font-bold text-ink">{drv.ctcLpa ? `₹${drv.ctcLpa} LPA` : "—"}</td>
                         <td className="py-3.5 px-3 text-ink">{drv.registeredCount}</td>
                         <td className="py-3.5 px-3 text-ink">{drv.shortlistedCount}</td>
                         <td className="py-3.5 px-3 font-bold text-teal-600">{drv.offersCount}</td>
                         <td className="py-3.5 px-3 font-semibold text-ink-2">{convPct}%</td>
                         <td className="py-3.5 px-3">
-                          <Badge tone={drv.status === "Completed" ? "teal" : drv.status === "Active" ? "brand" : "sky"}>
+                          <Badge tone={drv.status === "Completed" ? "teal" : drv.status === "Open" ? "brand" : "sky"}>
                             {drv.status}
                           </Badge>
                         </td>
@@ -961,7 +774,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
         <div className="space-y-4">
           <div className="flex items-center justify-between bg-surface-2 p-3 rounded-lg border border-surface-2">
             <span className="text-xs text-ink-3">
-              Identified critical gaps across departments. Click &quot;Launch Bridge Course&quot; to push interventions directly into Department Skills.
+              Scores of 70 or higher count as proficient. Review students below that threshold in the readiness board.
             </span>
             {skillsDesk ? (
 <Link
@@ -974,6 +787,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {!data.readinessGaps.length && <p className="text-sm text-ink-3">No readiness scores are available for this selection.</p>}
             {data.readinessGaps.map((gap) => (
               <Card key={gap.competency} className="p-4 flex flex-col justify-between">
                 <div>
@@ -988,7 +802,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                   </div>
                   <div className="mt-2 flex items-center justify-between text-xs text-ink-3">
                     <span>Proficient: {gap.proficientCount} students</span>
-                    <span className="text-rose-600 font-medium">Critical Gaps: {gap.criticalCount} students</span>
+                    <span className="text-rose-600 font-medium">Below 70: {gap.criticalCount} students</span>
                   </div>
                 </div>
 
@@ -1026,8 +840,8 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
       {activeTab === "students" && (
         <Card>
           <CardHeader
-            title="Placed & Interviewing Candidate Ledger"
-            subtitle="Live record of student placement offers, packages, and recruiter verification"
+            title="Student readiness directory"
+            subtitle="Readiness scores do not indicate a job offer or acceptance."
             action={
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -1036,14 +850,14 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                   className={cn(inputClass, "h-9 py-1.5 px-3 text-xs w-full sm:w-40 cursor-pointer")}
                 >
                   <option value="all">All Statuses</option>
-                  <option value="Placed">Placed</option>
-                  <option value="Seeking Placement">Seeking Placement</option>
-                  <option value="In Process">In Process</option>
+                  <option>Placement ready</option>
+                  <option>Almost ready</option>
+                  <option>Needs work</option>
                 </select>
 
                 <input
                   type="text"
-                  placeholder="Search candidates, companies..."
+                  placeholder="Search students or departments"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className={cn(inputClass, "h-9 py-1.5 px-3 text-xs w-full sm:w-56")}
@@ -1067,45 +881,24 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
                   <tr>
                     <th className="py-3 px-4">Student</th>
                     <th className="py-3 px-3">Department</th>
-                    <th className="py-3 px-3">CGPA</th>
                     <th className="py-3 px-3">Readiness</th>
-                    <th className="py-3 px-3">Hired Company</th>
-                    <th className="py-3 px-3">Role Designation</th>
-                    <th className="py-3 px-3">Package (CTC)</th>
                     <th className="py-3 px-3">Status</th>
                     <th className="py-3 px-4 text-right">Student Workflows</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-2">
+                  {!filteredStudents.length && <tr><td colSpan={5} className="p-4 text-center text-ink-3">No matching students.</td></tr>}
                   {filteredStudents.map((st) => (
-                    <tr key={st.roll} className="hover:bg-surface-2 transition-colors">
+                    <tr key={`${st.collegeId}-${st.roll}`} className="hover:bg-surface-2 transition-colors">
                       <td className="py-3.5 px-4 font-semibold text-ink">
                         <div>{st.name}</div>
                         <span className="font-mono text-[10px] text-ink-3">{st.roll}</span>
                       </td>
                       <td className="py-3.5 px-3 text-ink-2">{st.department}</td>
-                      <td className="py-3.5 px-3 font-bold text-ink">{st.cgpa}</td>
                       <td className="py-3.5 px-3">
                         <Badge tone={st.readinessScore >= 90 ? "teal" : "brand"}>{st.readinessScore}%</Badge>
                       </td>
-                      <td className="py-3.5 px-3 font-semibold text-ink">{st.company || "–"}</td>
-                      <td className="py-3.5 px-3 text-ink-2">{st.role || "In Pipeline"}</td>
-                      <td className="py-3.5 px-3 font-bold text-teal-600">
-                        {st.packageLpa > 0 ? `₹${st.packageLpa} LPA` : "–"}
-                      </td>
-                      <td className="py-3.5 px-3">
-                        <Badge
-                          tone={
-                            st.status === "Placed"
-                              ? "teal"
-                              : st.status === "In Process"
-                              ? "gold"
-                              : "sky"
-                          }
-                        >
-                          {st.status}
-                        </Badge>
-                      </td>
+                      <td className="py-3.5 px-3"><Badge tone={st.status === "Placement ready" ? "teal" : "gold"}>{st.status}</Badge></td>
                       <td className="py-3.5 px-4 text-right">
                         {boardHref ? (
 <Link
@@ -1130,7 +923,7 @@ export function PlacementAnalyticsModule({ role }: { role: Role }) {
         open={showTargetModal}
         onClose={() => setShowTargetModal(false)}
         title="Set institutional placement targets"
-        description="The goals the analytics compare this year's results against."
+        description="Set goals for this reporting scope."
         icon="bullseye"
         size="sm"
       >

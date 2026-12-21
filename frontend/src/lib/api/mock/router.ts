@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import type { SessionPayload } from "@/lib/auth/session";
 import { can, ROLES } from "@/lib/auth/roles";
+import { revokeCollegeSessions } from "@/lib/auth/college-sessions";
 import { resolveUserDepartment } from "@/lib/auth/department";
 import { findModule, modulesForRole, type ModuleDef } from "@/config/modules";
 import { RESOURCES } from "@/config/resources";
@@ -1638,9 +1639,10 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
     }
     case "POST security/revoke-sessions": {
       if (session.role !== "institution" && session.role !== "admin") return forbidden();
-      // Sign-in cookies are stateless and issued by the auth backend, so this app cannot end other people's sessions.
-      // Say so instead of reporting a count that was never real.
-      return err(501, "not_supported", "Ending other users' sessions needs server-side session tracking in the auth backend, which is not connected. Nothing was revoked.");
+      if (session.college === ALL_COLLEGES) return err(400, "choose_college", "Switch into a college first.");
+      await revokeCollegeSessions(session.college);
+      await audit(session.name, "Revoked college sessions", session.college, { collegeId: session.college, actorSub: session.sub });
+      return ok({ ok: true, message: "College accounts must sign in again.", signOut: session.role !== "admin" });
     }
     case "POST security/scan": {
       if (session.role !== "institution" && session.role !== "admin") return forbidden();

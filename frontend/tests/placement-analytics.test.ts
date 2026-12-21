@@ -4,7 +4,9 @@ vi.mock("server-only", () => ({}));
 
 import { dispatch } from "@/lib/api/mock/router";
 import type { SessionPayload } from "@/lib/auth/session";
-import type {
+import { driveStore } from "@/lib/api/mock/drive-store";
+import { DriveBody } from "@/lib/api/drive-schemas";
+import {
   PlacementAnalyticsOverview,
   InstitutionalPlacementTargets,
 } from "@/lib/api/placement-analytics-schemas";
@@ -65,16 +67,14 @@ describe("Placement Analytics Dynamic API", () => {
     expect(res.status).toBe(200);
 
     const data = res.body as PlacementAnalyticsOverview;
-    expect(data.collegeName).toBe("Anna Institute of Technology Chennai");
-    expect(data.executiveSummary.totalOffers).toBeGreaterThanOrEqual(400);
-    expect(data.executiveSummary.placementPercentage).toBeGreaterThanOrEqual(75);
-    expect(data.executiveSummary.highestPackageLpa).toBeGreaterThanOrEqual(30);
-    expect(data.salaryTierDistribution.length).toBe(4);
-    expect(data.hiringFunnel.length).toBe(5);
-    expect(data.departmentBreakdown.length).toBeGreaterThanOrEqual(5);
-    expect(data.recruiterDrives.length).toBeGreaterThanOrEqual(5);
-    expect(data.readinessGaps.length).toBeGreaterThanOrEqual(4);
-    expect(data.placedStudents.length).toBeGreaterThanOrEqual(5);
+    expect(PlacementAnalyticsOverview.parse(data)).toEqual(data);
+    expect(data.collegeName).toBe("Anna Institute of Technology");
+    expect(data.executiveSummary.totalOffers).toBe(0);
+    expect(data.executiveSummary.highestAdvertisedLpa).toBeNull();
+    expect(data.hiringFunnel.every((stage) => stage.count === 0)).toBe(true);
+    expect(data.departmentBreakdown.reduce((sum, d) => sum + d.totalStudents, 0)).toBe(data.students.length);
+    expect(data.recruiterDrives).toEqual([]);
+    for (const gap of data.readinessGaps) expect(gap.proficientCount + gap.criticalCount).toBe(data.students.length);
   });
 
   it("allows Placement Officer and HOD to fetch placement analytics", async () => {
@@ -96,20 +96,24 @@ describe("Placement Analytics Dynamic API", () => {
   });
 
   it("filters placement analytics by department and salary tier", async () => {
-    const q = new URLSearchParams({ department: "Computer Science", tier: "Super Dream" });
-    const res = await dispatch("GET", ["placement-analytics"], undefined, institutionSession, q);
-    expect(res.status).toBe(200);
-
-    const data = res.body as PlacementAnalyticsOverview;
-    expect(data.departmentBreakdown.length).toBe(1);
-    expect(data.departmentBreakdown[0]?.code).toBe("CSE");
-    data.recruiterDrives.forEach((d) => {
-      expect(d.tier).toBe("Super Dream");
-    });
-    data.placedStudents.forEach((s) => {
-      expect(s.department).toContain("Computer Science");
-      expect(s.tier).toBe("Super Dream");
-    });
+    const drives = driveStore();
+    const body = DriveBody.parse({ company: "Example", role: "Engineer", type: "Virtual", date: "2026-01-01",
+      status: "Completed", registered: 6, shortlisted: 3, offers: 2, packageMax: 18 });
+    const drive = await drives.create(institutionSession, body);
+    const other = await drives.create(institutionSession, { ...body, packageMax: 9 });
+    try {
+      const q = new URLSearchParams({ department: "Unknown department", tier: "Super Dream" });
+      const res = await dispatch("GET", ["placement-analytics"], undefined, institutionSession, q);
+      const data = PlacementAnalyticsOverview.parse(res.body);
+      expect(data.students).toEqual([]);
+      expect(data.departmentBreakdown).toEqual([]);
+      expect(data.recruiterDrives.map((d) => d.driveId)).toEqual([drive.id]);
+      expect(data.executiveSummary).toMatchObject({ totalOffers: 2, registered: 6, shortlisted: 3, highestAdvertisedLpa: 18 });
+      expect(data.salaryTierDistribution.reduce((sum, tier) => sum + tier.offersCount, 0)).toBe(2);
+    } finally {
+      await drives.remove(institutionSession, drive.id);
+      await drives.remove(institutionSession, other.id);
+    }
   });
 
   it("allows Institution Head to update institutional placement targets", async () => {
@@ -132,7 +136,7 @@ describe("Placement Analytics Dynamic API", () => {
     // Verify subsequent GET reflects new targets
     const getRes = await dispatch("GET", ["placement-analytics"], undefined, institutionSession, new URLSearchParams());
     const data = getRes.body as PlacementAnalyticsOverview;
-    expect(data.executiveSummary.targetPlacementPercentage).toBe(95);
+    expect(data.institutionalTargets.targetPlacementPct).toBe(95);
     expect(data.institutionalTargets.minAverageLpaTarget).toBe(11.5);
   });
 });

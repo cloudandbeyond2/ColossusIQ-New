@@ -258,7 +258,7 @@ export async function dispatchRecords(method: string, segs: string[], rawBody: u
         data.department = userDept;
       }
     }
-    const rule = await businessRules(res, data, session, existing.collegeId ?? null, id);
+    const rule = await businessRules(res, data, session, existing.collegeId ?? null, existing.id);
     if (rule) return err(409, "conflict", "Please correct the highlighted fields.", rule);
     // collegeId is immutable through updates — records cannot be moved between colleges by editing.
     const updated = await store.update(res, id, data, existing.version);
@@ -278,7 +278,7 @@ export async function dispatchRecords(method: string, segs: string[], rawBody: u
       const n = await recordsInCollege(id);
       if (n > 0) return err(409, "college_not_empty", `This college still has ${n} records. Suspend it instead, or remove its records first.`);
     }
-    await store.delete(res, id);
+    if (!(await store.delete(res, id))) return notFound();
     await audit(session.name, `${res.singular} deleted`, id, auditOpts(existing.collegeId));
     return ok({ ok: true });
   }

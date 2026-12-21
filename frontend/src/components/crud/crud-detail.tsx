@@ -1,5 +1,7 @@
 "use client";
 
+import { recordPathId } from "./record-key";
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -44,7 +46,7 @@ function GenericCrudDetail({ mod, role, resource, recordId }: { mod: ModuleDef; 
     mutationFn: () => apiFetch(`/api/v1/records/${resource.key}/${encodeURIComponent(recordId)}`, z.object({ ok: z.literal(true) }), { method: "DELETE" }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["records", resource.key] });
-      setFlash(`${resource.singular} ${recordId} was deleted.`);
+      setFlash(`${resource.singular} ${data?.record.id ?? recordId} was deleted.`);
       router.push(base);
     },
   });
@@ -99,7 +101,7 @@ function GenericCrudDetail({ mod, role, resource, recordId }: { mod: ModuleDef; 
         actions={
           canManage ? (
             <>
-              <LinkButton href={`${base}/${encodeURIComponent(record.id)}/edit`} variant="gold">
+              <LinkButton href={`${base}/${encodeURIComponent(recordPathId(record))}/edit`} variant="gold">
                 <Fi name="pencil" /> Edit
               </LinkButton>
               <Button
@@ -224,7 +226,7 @@ function GenericCrudDetail({ mod, role, resource, recordId }: { mod: ModuleDef; 
       <ConfirmDelete
         open={confirmOpen}
         recordId={record.id}
-        recordName={title}
+        recordName={record.assignmentId ? `${title} · ${record.role}` : title}
         singular={resource.singular}
         warning={resource.deleteWarning}
         strong={resource.strongDeleteConfirm}

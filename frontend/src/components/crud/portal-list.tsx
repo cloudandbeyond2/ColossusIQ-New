@@ -13,7 +13,7 @@ import { SideDrawer } from "@/components/ui/side-drawer";
 import { Badge, Button, Card, EmptyState, inputClass, LinkButton, Progress, Skeleton, Spinner, toneForStatus } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { formatDate, ValueView } from "./fields";
-import { recordKey } from "./record-key";
+import { recordKey, recordPathId } from "./record-key";
 import { clearFlash } from "./flash";
 
 /**
@@ -353,7 +353,7 @@ export function PortalList(props: PortalListProps) {
                           <div className="flex min-w-56 items-center gap-3">
                             {people ? <Avatar name={title} /> : imageField ? <Thumb field={imageField} value={r[imageField.name]} /> : ORG_ICON[resource.key] ? <OrgTile icon={ORG_ICON[resource.key]!} /> : null}
                             <div className="min-w-0">
-                              <Link href={`${base}/${encodeURIComponent(r.id)}`} className="block truncate font-semibold text-ink transition-colors hover:text-brand" title={title}>
+                              <Link href={`${base}/${encodeURIComponent(recordPathId(r))}`} className="block truncate font-semibold text-ink transition-colors hover:text-brand" title={title}>
                                 {title || "—"}
                               </Link>
                               <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-3">
@@ -406,7 +406,7 @@ export function PortalList(props: PortalListProps) {
                     {people ? <Avatar name={title} /> : imageField ? <Thumb field={imageField} value={r[imageField.name]} /> : ORG_ICON[resource.key] ? <OrgTile icon={ORG_ICON[resource.key]!} /> : null}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
-                        <Link href={`${base}/${encodeURIComponent(r.id)}`} className="min-w-0 font-semibold leading-snug text-ink [overflow-wrap:anywhere] hover:text-brand">
+                        <Link href={`${base}/${encodeURIComponent(recordPathId(r))}`} className="min-w-0 font-semibold leading-snug text-ink [overflow-wrap:anywhere] hover:text-brand">
                           {title}
                         </Link>
                         {resource.statusField ? <Badge tone={toneForStatus(String(r[resource.statusField] ?? ""))}>{String(r[resource.statusField] ?? "—")}</Badge> : null}
@@ -488,7 +488,7 @@ function SegmentButton({ label, count, active, onClick }: { label: string; count
 }
 
 function RowActions({ base, record, canManage, onPreview, onDelete }: { base: string; record: ResourceRecord; canManage: boolean; onPreview: () => void; onDelete: () => void }) {
-  const href = `${base}/${encodeURIComponent(record.id)}`;
+  const href = `${base}/${encodeURIComponent(recordPathId(record))}`;
   return (
     <div className="inline-flex items-center justify-end gap-0.5">
       <button type="button" onClick={onPreview} className="p-icon-action" aria-label={`Preview ${record.id}`} title="Quick preview">
@@ -603,7 +603,7 @@ function PreviewDrawer({
   const title = record ? String(record[resource.titleField] ?? record.id) : "";
   const status = record && resource.statusField ? String(record[resource.statusField] ?? "") : "";
   const imageField = resource.fields.find((f) => f.type === "image");
-  const href = record ? `${base}/${encodeURIComponent(record.id)}` : base;
+  const href = record ? `${base}/${encodeURIComponent(recordPathId(record))}` : base;
 
   // Only fields the list actually returned; the full record page has everything else.
   const sections = resource.sections

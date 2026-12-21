@@ -228,7 +228,7 @@ export const RESOURCES: Record<string, ResourceDef> = {
     filterFields: ["role"],
     sections: ["Account", "Security"],
     strongDeleteConfirm: true,
-    deleteWarning: "The user loses access immediately and all active sessions are revoked. This cannot be undone.",
+    deleteWarning: "This removes the selected role. Other assigned roles remain available. This cannot be undone.",
     fields: [
       { name: "fullName", label: "Full name", type: "text", section: "Account", required: true, maxLength: 80, placeholder: "e.g. SARAVANAN-PRIN", column: "text" },
       { name: "email", label: "Email (sign-in ID)", type: "email", section: "Account", required: true, placeholder: "e.g. principal@aist.edu.in", column: "masked", sensitive: true },

@@ -18,7 +18,9 @@ export const pgSettings: SettingsStore = {
       const collegeId = collegeScope === ALL_COLLEGES ? null : await collegeUuid(collegeScope);
       const row = (await moduleSettings().findFirst({ where: { collegeId, slug } })) as { settings: SettingsValues } | null;
       return row ? row.settings : undefined;
-    } catch {
+    } catch (error) {
+      // A failed revocation lookup must never be treated as a first login.
+      if (slug === "auth-session-generation") throw error;
       return undefined; // an unknown college has no saved settings
     }
   },

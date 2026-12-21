@@ -1,5 +1,7 @@
 "use client";
 
+import { recordPathId } from "./record-key";
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -132,15 +134,15 @@ function FormInner({
   const save = useMutation({
     mutationFn: (data: Record<string, RecordValue>) =>
       isEdit
-        ? apiFetch(`/api/v1/records/${resource.key}/${encodeURIComponent(initial!.id)}`, ResourceRecordSchema, { method: "PUT", body: { data, version: initial!.version } })
+        ? apiFetch(`/api/v1/records/${resource.key}/${encodeURIComponent(recordPathId(initial!))}`, ResourceRecordSchema, { method: "PUT", body: { data, version: initial!.version } })
         : apiFetch(`/api/v1/records/${resource.key}`, ResourceRecordSchema, { method: "POST", body: needsCollege ? { data, collegeId } : { data } }),
     onSuccess: (rec) => {
       setIsSubmitted(true);
       void qc.invalidateQueries({ queryKey: ["records", resource.key] });
-      void qc.invalidateQueries({ queryKey: ["record", resource.key, rec.id] });
+      void qc.invalidateQueries({ queryKey: ["record", resource.key] });
       setFlash(isEdit ? `${resource.singular} ${rec.id} was updated.` : `${resource.singular} ${rec.id} was created.`);
       startTransition(() => {
-        router.push(`${base}/${encodeURIComponent(rec.id)}`);
+        router.push(`${base}/${encodeURIComponent(recordPathId(rec))}`);
       });
     },
     onError: (e) => {
@@ -209,7 +211,7 @@ function FormInner({
       <ModuleHeader
         mod={mod}
         role={role}
-        crumbs={isEdit ? [{ label: initial!.id, href: `${base}/${encodeURIComponent(initial!.id)}` }, { label: "Edit" }] : [{ label: `New ${resource.singular.toLowerCase()}` }]}
+        crumbs={isEdit ? [{ label: initial!.id, href: `${base}/${encodeURIComponent(recordPathId(initial!))}` }, { label: "Edit" }] : [{ label: `New ${resource.singular.toLowerCase()}` }]}
         title={isEdit ? `Edit ${resource.singular.toLowerCase()} · ${initial!.id}` : `Add ${resource.singular.toLowerCase()}`}
         description={isEdit ? `Update the details below. Changes are validated, versioned and recorded in the audit log.` : `Fill in the details below. Fields marked * are required.`}
       />
@@ -346,7 +348,7 @@ function FormInner({
                     : `Create ${resource.singular.toLowerCase()}`}
               </Button>
               <Link
-                href={isEdit ? `${base}/${encodeURIComponent(initial!.id)}` : base}
+                href={isEdit ? `${base}/${encodeURIComponent(recordPathId(initial!))}` : base}
                 onClick={(e) => {
                   if (dirty && !window.confirm("Discard your unsaved changes?")) e.preventDefault();
                 }}

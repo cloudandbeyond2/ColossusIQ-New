@@ -7,7 +7,8 @@ import { collegeName, collegeStream, enabledGroups, isCollegeActive } from "@/li
 import { brandStyle, resolveBrand, type Brand } from "@/lib/api/mock/branding";
 import { withRequestContext } from "@/lib/data";
 import type { Stream } from "@/config/streams";
-import { SESSION_COOKIE, verifySession, type SessionPayload } from "./session";
+import { SESSION_COOKIE, type SessionPayload } from "./session";
+import { activeSession } from "./college-sessions";
 import type { Role } from "./roles";
 import { blockedSlugs } from "@/lib/module-access";
 import { accessState } from "@/lib/billing/dues";
@@ -16,7 +17,7 @@ import { resolveUserDepartment } from "./department";
 
 export async function getSession(): Promise<SessionPayload | null> {
   const store = await cookies();
-  return verifySession(store.get(SESSION_COOKIE)?.value);
+  return activeSession(store.get(SESSION_COOKIE)?.value);
 }
 
 /** Server-side guard used by portal layouts and pages — the proxy is not the only line of defence. */

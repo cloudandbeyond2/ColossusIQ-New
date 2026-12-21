@@ -50,6 +50,9 @@ describe("Principal / Institution Portal", () => {
 
       // KPIs (balanced 8-card grid)
       expect(h.kpis.length).toBe(8);
+      expect(h.kpis.map((k) => k.href)).toEqual([
+        "students", "staff", "departments", "course-management", "admissions", "placement-board", "events", "users",
+      ].map((slug) => `/institution/${slug}`));
       const kpiLabels = h.kpis.map((k) => k.label);
       expect(kpiLabels).toContain("Students");
       expect(kpiLabels).toContain("Teaching faculty");
@@ -135,6 +138,7 @@ describe("Principal / Institution Portal", () => {
         expect(res.status).toBe(200);
         const h = res.body as RoleHome;
 
+        expect(h.kpis.find((k) => k.label === "Admissions pipeline")?.href).toBeUndefined();
         expect((h.actions ?? []).some((a) => a.href.includes("/admissions"))).toBe(false);
         expect((h.shortcuts ?? []).some((s) => s.slug === "admissions")).toBe(false);
         expect(h.queue.some((q) => q.href === "/institution/admissions")).toBe(false);

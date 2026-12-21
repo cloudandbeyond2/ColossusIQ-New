@@ -22,7 +22,7 @@ import {
   Users,
   X,
 } from "@/components/ui/fi-icons";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import {
@@ -265,13 +265,8 @@ export function SecuritySettingsModule() {
     );
   }, [moduleQuery.data]);
 
-  const [values, setValues] = useState<Record<string, string | boolean>>({});
-
-  useEffect(() => {
-    if (Object.keys(initialValues).length > 0) {
-      setValues(initialValues);
-    }
-  }, [initialValues]);
+  const [draft, setDraft] = useState<Record<string, string | boolean> | null>(null);
+  const values = draft ?? initialValues;
 
   const dirty = useMemo(() => {
     if (Object.keys(values).length === 0 || Object.keys(initialValues).length === 0) return false;
@@ -287,8 +282,9 @@ export function SecuritySettingsModule() {
         body: { values: payload },
       });
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["module", "security-settings"] });
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["module", "security-settings"] });
+      setDraft(null);
       qc.invalidateQueries({ queryKey: ["audit-recent"] });
       setToast({ message: "Security configuration saved and applied dynamically across the college.", tone: "teal" });
     },
@@ -301,13 +297,18 @@ export function SecuritySettingsModule() {
     mutationFn: async () => {
       return apiFetch(
         "/api/v1/security/revoke-sessions",
-        z.object({ ok: z.boolean(), count: z.number().optional(), message: z.string() }),
+        z.object({ ok: z.boolean(), signOut: z.boolean(), message: z.string() }),
         { method: "POST" },
       );
     },
     onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: ["audit-recent"] });
-      setToast({ message: res.message || "All active user sessions revoked and rotated.", tone: "teal" });
+      if (res.signOut) {
+        qc.clear();
+        window.location.replace("/login");
+        return;
+      }
+      void qc.invalidateQueries({ queryKey: ["audit-recent"] });
+      setToast({ message: res.message, tone: "teal" });
     },
     onError: (err) => {
       setToast({ message: err instanceof ApiError ? err.message : "Failed to revoke sessions.", tone: "rose" });
@@ -341,11 +342,11 @@ export function SecuritySettingsModule() {
   if (moduleQuery.isLoading || !moduleQuery.data) return <TemplateSkeleton />;
 
   const toggle = (id: string) => {
-    setValues((prev) => ({ ...prev, [id]: !(prev[id] === true) }));
+    setDraft({ ...values, [id]: values[id] !== true });
   };
 
   const updateSelect = (id: string, val: string) => {
-    setValues((prev) => ({ ...prev, [id]: val }));
+    setDraft({ ...values, [id]: val });
   };
 
   return (
@@ -406,7 +407,7 @@ export function SecuritySettingsModule() {
               variant="secondary"
               size="sm"
               onClick={() => {
-                if (confirm("Revoke all active user sessions across this college? Users will need to log in again.")) {
+                if (confirm("Sign out all college accounts, including your own if you are a principal? University admin sessions will stay active.")) {
                   revokeMutation.mutate();
                 }
               }}

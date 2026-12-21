@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth/session";
-import { portalPath, roleForPath } from "@/lib/auth/routes";
+import { roleForPath } from "@/lib/auth/routes";
 import { getLicenseStatus, licenseEnforced } from "@/lib/license/service";
 
 function buildCsp(nonce: string): string {
@@ -61,38 +61,29 @@ export async function proxy(request: NextRequest) {
   }
 
   const portalRole = roleForPath(pathname);
-  const isAuthPage = pathname === "/login" || pathname.startsWith("/login/");
-
-  if (portalRole || isAuthPage) {
+  if (portalRole) {
     const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
 
-    if (portalRole) {
-      if (!session) {
-        const url = request.nextUrl.clone();
-        url.pathname = "/login";
-        url.search = `?next=${encodeURIComponent(pathname + search)}`;
-        const res = NextResponse.redirect(url);
-        res.cookies.delete(SESSION_COOKIE);
-        return withSecurity(res, csp);
-      }
-      if (!session.mfa) {
-        const url = request.nextUrl.clone();
-        url.pathname = "/login/mfa";
-        url.search = "";
-        return withSecurity(NextResponse.redirect(url), csp);
-      }
-      // Role → portal isolation: a user can only enter their own portal.
-      if (session.role !== portalRole) {
-        const url = request.nextUrl.clone();
-        url.pathname = "/forbidden";
-        url.search = "";
-        return withSecurity(NextResponse.rewrite(url, { request: { headers: requestHeaders } }), csp);
-      }
-    } else if (session?.mfa && pathname === "/login") {
+    if (!session) {
       const url = request.nextUrl.clone();
-      url.pathname = portalPath(session.role);
+      url.pathname = "/login";
+      url.search = `?next=${encodeURIComponent(pathname + search)}`;
+      const res = NextResponse.redirect(url);
+      res.cookies.delete(SESSION_COOKIE);
+      return withSecurity(res, csp);
+    }
+    if (!session.mfa) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login/mfa";
       url.search = "";
       return withSecurity(NextResponse.redirect(url), csp);
+    }
+    // Role → portal isolation: a user can only enter their own portal.
+    if (session.role !== portalRole) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/forbidden";
+      url.search = "";
+      return withSecurity(NextResponse.rewrite(url, { request: { headers: requestHeaders } }), csp);
     }
   }
 

@@ -487,6 +487,7 @@ async function presentUser(ra: Row): Promise<ResourceRecord> {
   const u = ra.user;
   return {
     id: u.publicId,
+    assignmentId: ra.id,
     collegeId: await collegePublic(ra.collegeId),
     createdAt: u.createdAt.toISOString(),
     updatedAt: u.updatedAt.toISOString(),
@@ -511,8 +512,15 @@ async function userScopeWhere(scope: Scope, college?: string) {
 async function assignmentFor(idOrPublicId: string) {
   const scope = requestScope();
   const where = scope === "all" ? {} : await userScopeWhere(scope);
+  if (idOrPublicId.startsWith("RA-")) {
+    const id = idOrPublicId.slice(3);
+    if (!isUuid(id)) return null;
+    return db().roleAssignment.findFirst({ where: { ...where, id }, include: USER_INCLUDE });
+  }
+  // Older links may identify only the account. Never guess between two roles.
   const user = isUuid(idOrPublicId) ? { id: idOrPublicId } : { publicId: idOrPublicId };
-  return db().roleAssignment.findFirst({ where: { ...where, user }, include: USER_INCLUDE, orderBy: { createdAt: "asc" } });
+  const matches = await db().roleAssignment.findMany({ where: { ...where, user }, include: USER_INCLUDE, take: 2 });
+  return matches.length === 1 ? matches[0] : null;
 }
 
 async function userColumns(d: Data) {
@@ -553,7 +561,7 @@ const usersStore = {
     } as any;
     const t = db();
     const [rows, total, grouped] = await Promise.all([
-      t.roleAssignment.findMany({ where, include: USER_INCLUDE, orderBy: { user: { updatedAt: "desc" } }, skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
+      t.roleAssignment.findMany({ where, include: USER_INCLUDE, orderBy: [{ user: { updatedAt: "desc" } }, { id: "asc" }], skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
       t.roleAssignment.count({ where }),
       t.roleAssignment.findMany({ where: { ...base, ...roleWhere } as any, select: { user: { select: { status: true } } } }),
     ]);
@@ -619,7 +627,7 @@ const usersStore = {
     const t = db();
     const ra = await assignmentFor(id);
     if (!ra) return undefined;
-    const r = await t.user.updateMany({ where: { publicId: id, version }, data: (await userColumns(d)) as any });
+    const r = await t.user.updateMany({ where: { id: ra.userId, version }, data: (await userColumns(d)) as any });
     if (r.count === 0) return "stale" as const;
     const collegeId = await collegePublic(ra.collegeId);
     await t.roleAssignment.update({ where: { id: ra.id }, data: (await assignmentColumns(d, collegeId || null)) as any });
@@ -954,7 +962,7 @@ export const pgRecords: RecordStore = {
     if (query.status && a.statusEnum && !statusValue) return { items: [], total: 0, counts: {} };
     const where = { ...base, ...(statusValue ? { status: statusValue } : {}), ...searchFilter(a, query.q) };
     const [rows, total, grouped] = await Promise.all([
-      a.delegate(t).findMany({ where, include: a.include, orderBy: { updatedAt: "desc" }, skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
+      a.delegate(t).findMany({ where, include: a.include, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
       a.delegate(t).count({ where }),
       a.statusEnum ? a.delegate(t).groupBy({ by: ["status"], where: base, _count: { _all: true } }) : Promise.resolve([]),
     ]);

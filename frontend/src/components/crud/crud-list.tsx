@@ -21,7 +21,7 @@ import { clearFlash, setFlash, useFlash } from "./flash";
 import { QuestionAiDialog } from "./question-ai-dialog";
 import { usesProUi } from "@/lib/portal-theme";
 import { PortalList } from "./portal-list";
-import { recordKey } from "./record-key";
+import { recordKey, recordPathId } from "./record-key";
 
 const PAGE_SIZE = 10;
 
@@ -98,7 +98,7 @@ export function CrudList({
     mutationFn: (id: string) => apiFetch(`/api/v1/records/${resource.key}/${encodeURIComponent(id)}`, z.object({ ok: z.literal(true) }), { method: "DELETE" }),
     onSuccess: (_d, id) => {
       setToDelete(null);
-      setFlash(`${resource.singular} ${id} was deleted.`);
+      setFlash(`${resource.singular} ${toDelete?.id ?? id} was deleted.`);
       void qc.invalidateQueries({ queryKey: ["records", resource.key] });
     },
   });
@@ -233,14 +233,14 @@ export function CrudList({
       <ConfirmDelete
         open={Boolean(toDelete)}
         recordId={toDelete?.id ?? ""}
-        recordName={String(toDelete?.[resource.titleField] ?? "")}
+        recordName={[toDelete?.[resource.titleField], toDelete?.assignmentId && toDelete.role].filter(Boolean).join(" · ")}
         singular={resource.singular}
         warning={resource.deleteWarning}
         strong={resource.strongDeleteConfirm}
         busy={del.isPending}
         error={del.error instanceof ApiError ? del.error.message : del.error ? "Delete failed." : null}
         onCancel={() => setToDelete(null)}
-        onConfirm={() => toDelete && del.mutate(toDelete.id)}
+        onConfirm={() => toDelete && del.mutate(recordPathId(toDelete))}
       />
     </>
   );
@@ -500,7 +500,7 @@ export function CrudList({
                               <div className={compactList ? "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3" : "space-y-1"}>
                                 {compactList && <span className="row-span-2"><UserAvatar name={valStr} /></span>}
                                 <Link
-                                  href={`${base}/${encodeURIComponent(r.id)}`}
+                                  href={`${base}/${encodeURIComponent(recordPathId(r))}`}
                                   className={cn("block hover:text-brand transition-colors", compactList && "text-ink hover:underline")}
                                   title={valStr}
                                 >
@@ -535,7 +535,7 @@ export function CrudList({
                               </div>
                             ) : c.name === "code" ? (
                               <Link
-                                href={`${base}/${encodeURIComponent(r.id)}`}
+                                href={`${base}/${encodeURIComponent(recordPathId(r))}`}
                                 className="font-mono font-semibold text-ink hover:text-brand transition-colors"
                                 title={valStr}
                               >
@@ -587,7 +587,7 @@ export function CrudList({
                 <li key={recordKey(resource.key, r)} className="p-4">
                   <div className={cn("flex items-start justify-between gap-3", (admissions || staff) && "flex-wrap")}>
                     {compactList && <UserAvatar name={String(r[resource.titleField] ?? "")} />}
-                    <Link href={`${base}/${encodeURIComponent(r.id)}`} className={admissions || staff ? "min-w-32 flex-1" : "min-w-0 flex-1"}>
+                    <Link href={`${base}/${encodeURIComponent(recordPathId(r))}`} className={admissions || staff ? "min-w-32 flex-1" : "min-w-0 flex-1"}>
                       <p className="font-semibold text-ink leading-snug break-words" title={String(r[resource.titleField] ?? r.id)}>
                         {String(r[resource.titleField] ?? r.id)}
                       </p>
@@ -650,14 +650,14 @@ export function CrudList({
       <ConfirmDelete
         open={Boolean(toDelete)}
         recordId={toDelete?.id ?? ""}
-        recordName={String(toDelete?.[resource.titleField] ?? "")}
+        recordName={[toDelete?.[resource.titleField], toDelete?.assignmentId && toDelete.role].filter(Boolean).join(" · ")}
         singular={resource.singular}
         warning={resource.deleteWarning}
         strong={resource.strongDeleteConfirm}
         busy={del.isPending}
         error={del.error instanceof ApiError ? del.error.message : del.error ? "Delete failed." : null}
         onCancel={() => setToDelete(null)}
-        onConfirm={() => toDelete && del.mutate(toDelete.id)}
+        onConfirm={() => toDelete && del.mutate(recordPathId(toDelete))}
       />
     </div>
   );
@@ -778,7 +778,7 @@ function StatusChip({ label, count, active, onClick }: StatusProps) {
 }
 
 function RowActions({ directory, base, record, canManage, onDelete }: { directory: boolean; base: string; record: ResourceRecord; canManage: boolean; onDelete: () => void }) {
-  const href = `${base}/${encodeURIComponent(record.id)}`;
+  const href = `${base}/${encodeURIComponent(recordPathId(record))}`;
   const btn = cn("flex items-center justify-center rounded-lg transition-colors", directory ? "size-9 border border-line bg-surface text-ink-2" : "size-8 text-ink-3");
   return (
     <div className="flex items-center justify-end gap-1">

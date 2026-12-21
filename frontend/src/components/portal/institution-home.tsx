@@ -31,15 +31,6 @@ const metricIcons: Record<string, string> = {
   "Logbook competencies certified": "diploma",
 };
 
-const metricShortcuts: Record<string, string> = {
-  "Teaching faculty": "staff",
-  Departments: "departments",
-  "Admissions pipeline": "admissions",
-  "Active courses": "course-management",
-  "Platform users": "users",
-  "Clinical postings": "clinical-rotations",
-};
-
 const sectionLink = "flex min-h-11 items-center justify-center gap-2 rounded-xl px-1 text-xs font-semibold text-ink-2 transition-colors hover:bg-brand-soft hover:text-brand focus-visible:ring-2 focus-visible:ring-brand @xl:text-sm";
 
 function readinessTone(value: number) {
@@ -147,24 +138,17 @@ export function InstitutionHome() {
       {/* KPIs */}
       <section aria-label="College overview" className="grid gap-3 @min-[19rem]:grid-cols-2 @min-[56rem]:grid-cols-4 @5xl:gap-4">
         {data.kpis.map((kpi) => {
-          const shortcut = shortcuts.find((item) => item.slug === metricShortcuts[kpi.label]);
-          return (
-            <div key={kpi.label} className={cn(
-              "group relative flex min-w-0 flex-col rounded-2xl border border-line bg-surface p-3 shadow-card @xl:p-4",
-              shortcut && "transition-shadow hover:border-brand/40 hover:shadow-md focus-within:ring-2 focus-within:ring-brand",
-            )}>
+          const cardClass = "group flex min-w-0 flex-col rounded-2xl border border-line bg-surface p-3 shadow-card @xl:p-4";
+          const content = (
+            <>
               <div className="flex items-center gap-2.5">
                 <IconChip tone={kpi.tone} className="size-8! rounded-xl! text-sm! @xl:size-9!">
                   <Fi name={metricIcons[kpi.label] ?? "chart-line-up"} />
                 </IconChip>
                 <p title={kpi.hint} className="min-w-0 flex-1 text-xs font-semibold leading-snug text-ink-2 [overflow-wrap:anywhere] @5xl:text-sm">
-                  {shortcut ? (
-                    <Link href={safeNextPath(shortcut.href, "/institution")} className="flex items-center justify-between gap-1 after:absolute after:inset-0 after:rounded-2xl group-hover:text-brand" aria-label={`${kpi.label}: ${kpi.value}. Open ${shortcut.title}`}>
-                      {kpi.label}
-                      <ArrowRight aria-hidden className="hidden size-4 shrink-0 text-ink-3 motion-safe:transition-transform group-hover:translate-x-0.5 group-hover:text-brand @xl:block" />
-                    </Link>
-                  ) : kpi.label}
+                  {kpi.label}
                 </p>
+                {kpi.href && <ArrowRight aria-hidden className="size-4 shrink-0 text-ink-3 motion-safe:transition-transform group-hover:translate-x-0.5 group-hover:text-brand" />}
               </div>
               <p className="mt-3 text-2xl font-semibold leading-none tracking-tight text-ink tabular-nums [overflow-wrap:anywhere] @xl:text-3xl">{kpi.value}</p>
               {kpi.delta || kpi.hint ? (
@@ -173,7 +157,14 @@ export function InstitutionHome() {
                   <span className="min-w-0 [overflow-wrap:anywhere]">{kpi.delta || kpi.hint}</span>
                 </p>
               ) : null}
-            </div>
+            </>
+          );
+          return kpi.href ? (
+            <Link key={kpi.label} href={safeNextPath(kpi.href, "/institution")} className={cn(cardClass, "transition-shadow hover:border-brand/40 hover:shadow-md focus-visible:ring-2 focus-visible:ring-brand")}>
+              {content}
+            </Link>
+          ) : (
+            <div key={kpi.label} className={cardClass}>{content}</div>
           );
         })}
       </section>

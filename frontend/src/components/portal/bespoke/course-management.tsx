@@ -18,6 +18,7 @@ import {
   Layers,
   Download,
 } from "@/components/ui/fi-icons";
+import { loadRecordPages } from "@/lib/api/record-pages";
 import { apiFetch } from "@/lib/api/client";
 import { CollegeOptions } from "@/lib/api/schemas";
 import type { Role } from "@/lib/auth/roles";
@@ -121,14 +122,6 @@ const RawCourseItemSchema = z.object({
     version: r.version ?? 1,
   };
 });
-
-const CourseListSchema = z.union([
-  z.object({ items: z.array(RawCourseItemSchema) }).passthrough().transform((r) => ({ courses: r.items })),
-  z.object({ courses: z.array(RawCourseItemSchema) }).passthrough().transform((r) => ({ courses: r.courses })),
-  z.object({ data: z.array(RawCourseItemSchema) }).passthrough().transform((r) => ({ courses: r.data })),
-  z.array(RawCourseItemSchema).transform((arr) => ({ courses: arr })),
-  z.unknown().transform(() => ({ courses: [] as Course[] })),
-]);
 
 type CourseForm = Omit<Course, "id">;
 const EMPTY_FORM: CourseForm = {
@@ -434,11 +427,11 @@ export function CourseManagementModule({ role }: { role: Role }) {
 
   const { data, isPending, isError } = useQuery({
     queryKey: ["records", "courses", role],
-    queryFn: () => apiFetch("/api/v1/records/courses?pageSize=100", CourseListSchema),
+    queryFn: async ({ signal }) => z.array(RawCourseItemSchema).parse((await loadRecordPages("courses", signal)).items),
     staleTime: 30_000,
   });
 
-  const courses: Course[] = data?.courses ?? [];
+  const courses: Course[] = data ?? [];
 
   const saveMutation = useMutation({
     mutationFn: async (payload: CourseForm & { id?: string; version?: number }) => {
@@ -491,7 +484,7 @@ export function CourseManagementModule({ role }: { role: Role }) {
     onError: async (err: unknown) => {
       qc.invalidateQueries({ queryKey: ["records", "courses"] });
       qc.invalidateQueries({ queryKey: ["course-management"] });
-      const e = err as { message?: string; error?: { message?: string; code?: string }; fields?: Record<string, string> };
+      const e = err as { code?: string; message?: string; error?: { message?: string; code?: string }; fields?: Record<string, string> };
       let msg = e?.message || e?.error?.message || "Could not save course.";
       if (e?.fields) {
         const fieldMsgs = Object.entries(e.fields)
@@ -501,7 +494,7 @@ export function CourseManagementModule({ role }: { role: Role }) {
       }
 
       // If stale optimistic lock conflict, auto-fetch the fresh version so the user can just save again
-      if (modal.editing?.id && (msg.includes("Someone else updated") || (e as any)?.code === "stale")) {
+      if (modal.editing?.id && (msg.includes("Someone else updated") || e?.code === "stale")) {
         try {
           const res = await apiFetch(`/api/v1/records/courses/${encodeURIComponent(modal.editing.id)}`, z.any());
           if (res?.record?.version !== undefined) {
