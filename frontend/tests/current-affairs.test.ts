@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
 import type { CaFeed, CaItem, Round, RoundResult } from "@/lib/api/exam-prep-schemas";
+import { draftCurrentAffairsByCategory } from "@/lib/api/mock/current-affairs-ai";
 import { resetCurrentAffairsMemory } from "@/lib/api/mock/current-affairs-store";
 import { resetPrepAttemptMemory } from "@/lib/api/mock/prep-attempt-store";
 import { dispatch } from "@/lib/api/mock/router";
@@ -86,5 +87,63 @@ describe("student feed and weekly quiz", () => {
     expect(res.kind).toBe("ca-quiz");
     expect((await call(who("st2"), "POST", "exam-prep/ca-quiz/start")).status).toBe(409);
     expect(((await call(who("st2"), "GET", "current-affairs")).body as CaFeed).weekly.done).toBe(true);
+  });
+});
+
+describe("Current Affairs AI auto-fetch", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete process.env.GEMINI_API_KEY;
+  });
+
+  it("blocks students and validates category", async () => {
+    expect((await call(who("st3"), "POST", "current-affairs/autofill", { category: "Science & Tech" })).status).toBe(403);
+    expect((await call(who("f7", "faculty"), "POST", "current-affairs/autofill", { category: "InvalidCat" })).status).toBe(422);
+  });
+
+  it("auto-fetches a current-affairs item for the selected category", async () => {
+    process.env.GEMINI_API_KEY = "AIzaTestKeyForUnitTestsOnly1234567890";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                finishReason: "STOP",
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        headline: "ISRO tests next-generation propulsion stage",
+                        summary: "ISRO completed a hot test of its semi-cryogenic engine at Mahendragiri, advancing heavy-lift launch capacity.",
+                        sourceName: "PIB",
+                        sourceUrl: "",
+                        tags: ["upsc-cse", "ssc-cgl"],
+                        mcq: {
+                          question: "Where did ISRO conduct the semi-cryogenic engine hot test?",
+                          options: ["Mahendragiri", "Sriharikota", "Thumba", "Hassan"],
+                          answer: 0,
+                          explanation: "The test was conducted at ISRO Propulsion Complex, Mahendragiri.",
+                        },
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+
+    const res = await draftCurrentAffairsByCategory({ category: "Science & Tech" }, { force: true });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data.headline).toContain("ISRO");
+      expect(res.data.sourceName).toBe("PIB");
+      expect(res.data.mcq?.options).toHaveLength(4);
+    }
   });
 });

@@ -263,6 +263,24 @@ export const CaBody = z
   .strict();
 export type CaBody = z.infer<typeof CaBody>;
 
+export const CaAutofillInput = z
+  .object({
+    category: CaCategory,
+    date: IsoDay.optional(),
+  })
+  .strict();
+export type CaAutofillInput = z.infer<typeof CaAutofillInput>;
+
+export const CaAutofillOutput = z.object({
+  headline: z.string().trim().min(10).max(140),
+  summary: z.string().trim().min(20).max(600),
+  sourceName: z.string().trim().max(80).default(""),
+  sourceUrl: z.string().trim().max(300).default(""),
+  tags: z.array(z.string()).max(8).default([]),
+  mcq: CaMcqBody.nullable().default(null),
+});
+export type CaAutofillOutput = z.infer<typeof CaAutofillOutput>;
+
 export const CaItem = z.object({
   id: z.string(),
   date: z.string(),

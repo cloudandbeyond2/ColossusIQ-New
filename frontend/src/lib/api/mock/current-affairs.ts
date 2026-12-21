@@ -4,8 +4,9 @@ import { ALL_COLLEGES } from "@/config/tenancy";
 import { can } from "@/lib/auth/roles";
 import type { SessionPayload } from "@/lib/auth/session";
 import { cleanText } from "@/lib/security/sanitize";
-import { CaBody, CaFeed, CaItem, isAllowedSource } from "@/lib/api/exam-prep-schemas";
+import { CaAutofillInput, CaBody, CaFeed, CaItem, isAllowedSource } from "@/lib/api/exam-prep-schemas";
 import { audit } from "./audit";
+import { aiCurrentAffairsAutofill } from "./current-affairs-ai";
 import { currentAffairsStore, type CaRow } from "./current-affairs-store";
 import { EXAMS } from "./exam-catalogue";
 import { isoWeek, todayIst } from "./exam-prep";
@@ -91,6 +92,16 @@ export async function dispatchCurrentAffairs(method: string, segs: string[], raw
   if (!staff) return err(403, "forbidden", "Only teaching staff can manage current affairs.");
   if (!s.mfa) return err(403, "mfa_required", "Confirm your sign-in code first.");
   if (s.college === ALL_COLLEGES) return err(409, "choose_college", "Switch into a college to manage its current affairs.");
+
+  // POST current-affairs/autofill
+  if (method === "POST" && segs[1] === "autofill" && segs.length === 2) {
+    const p = CaAutofillInput.safeParse(rawBody);
+    if (!p.success) return invalid(p.error);
+    const res = await aiCurrentAffairsAutofill(s, p.data);
+    if ("limited" in res) return res.limited;
+    if (!res.ok) return err(res.status, res.code, res.message);
+    return ok(res.data);
+  }
 
   if (method === "POST" && segs.length === 1) {
     const p = CaBody.safeParse(rawBody);

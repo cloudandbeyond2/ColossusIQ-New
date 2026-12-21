@@ -1,14 +1,14 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Pencil, Plus, Trash2 } from "@/components/ui/fi-icons";
-import { useState } from "react";
+import { ChevronLeft, ChevronRight, ExternalLink, Pencil, Plus, Sparkles, Trash2, X } from "@/components/ui/fi-icons";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { ConfirmDelete } from "@/components/crud/confirm-delete";
 import { LoadError } from "@/components/ui/load-error";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Field, inputClass, Skeleton, Spinner } from "@/components/ui/primitives";
 import { ApiError, apiFetch } from "@/lib/api/client";
-import { CA_CATEGORIES, CaFeed, CaItem, SOURCE_HOSTS, type CaCategory } from "@/lib/api/exam-prep-schemas";
+import { CA_CATEGORIES, CaAutofillOutput, CaFeed, CaItem, SOURCE_HOSTS, type CaCategory } from "@/lib/api/exam-prep-schemas";
 import { cn } from "@/lib/utils";
 
 const KEY = ["current-affairs"] as const;
@@ -66,7 +66,15 @@ export function CurrentAffairsDeskModule() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "Published" | "Draft">("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(6);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; headline: string } | null>(null);
+
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(null), 4000);
+    return () => clearTimeout(t);
+  }, [message]);
 
   const save = useMutation({
     mutationFn: (v: { id: string | null; draft: Draft }) => apiFetch(v.id ? `/api/v1/current-affairs/${encodeURIComponent(v.id)}` : "/api/v1/current-affairs", CaItem, { method: v.id ? "PUT" : "POST", body: body(v.draft) }),
@@ -97,6 +105,10 @@ export function CurrentAffairsDeskModule() {
   if (q.isError) return <LoadError error={q.error} onRetry={() => void q.refetch()} />;
   const d = q.data;
   const items = d.items.filter((x) => filter === "all" || x.status === filter);
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const start = (currentPage - 1) * pageSize;
+  const shownItems = items.slice(start, start + pageSize);
   const examName = (id: string) => d.exams.find((e) => e.id === id)?.name ?? id;
 
   return (
@@ -107,9 +119,17 @@ export function CurrentAffairsDeskModule() {
         <Tile label="Quiz questions this week" value={d.weekly.questions} hint="Students need at least 3 for the weekly quiz" />
       </div>
       {message ? (
-        <p role="status" className="rounded-xl bg-surface-2 px-4 py-2 text-sm text-ink-2">
-          {message}
-        </p>
+        <div role="status" className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-4 py-2 text-sm text-ink-2">
+          <span>{message}</span>
+          <button
+            type="button"
+            onClick={() => setMessage(null)}
+            aria-label="Dismiss message"
+            className="rounded-md p-1 text-ink-3 hover:bg-surface hover:text-ink"
+          >
+            <X className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
       ) : null}
       {!d.canEdit ? <Card className="p-4 text-sm text-ink-2">Switch into a college (and confirm your sign-in code) to add or change items.</Card> : null}
 
@@ -146,9 +166,18 @@ export function CurrentAffairsDeskModule() {
               ) : null
             }
           />
-          <div className="p-status-tabs flex gap-1 border-b border-line px-4 pb-3" role="tablist" aria-label="Status">
+          <div className="p-status-tabs mt-2 flex gap-1 border-b border-line px-4 pt-1 pb-3" role="tablist" aria-label="Status">
             {(["all", "Published", "Draft"] as const).map((f) => (
-              <button key={f} role="tab" aria-selected={filter === f} onClick={() => setFilter(f)} className={cn("rounded-full px-3 py-1 text-xs font-medium", filter === f ? "bg-brand text-white" : "text-ink-3 hover:bg-surface-2")}>
+              <button
+                key={f}
+                role="tab"
+                aria-selected={filter === f}
+                onClick={() => {
+                  setFilter(f);
+                  setPage(1);
+                }}
+                className={cn("rounded-full px-3 py-1 text-xs font-medium", filter === f ? "bg-brand text-white" : "text-ink-3 hover:bg-surface-2")}
+              >
                 {f === "all" ? "All" : f === "Draft" ? "Drafts" : f}
               </button>
             ))}
@@ -159,8 +188,9 @@ export function CurrentAffairsDeskModule() {
                 <EmptyState title="Nothing here yet" body="Add a short daily item: a headline, two or three lines of context and, ideally, one quiz question." />
               </div>
             ) : (
+              <>
               <ul className="divide-y divide-line">
-                {items.map((x) => (
+                {shownItems.map((x) => (
                   <li key={x.id} className="grid gap-3 p-4 sm:grid-cols-[1fr_auto]">
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
@@ -202,6 +232,53 @@ export function CurrentAffairsDeskModule() {
                   </li>
                 ))}
               </ul>
+              <div className="flex flex-col items-center justify-between gap-3 border-t border-line p-4 text-xs text-ink-3 sm:flex-row">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span>
+                    Showing {start + 1}–{Math.min(start + pageSize, items.length)} of {items.length} items
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span>Per page:</span>
+                    <select
+                      aria-label="Items per page"
+                      value={pageSize}
+                      onChange={(e) => {
+                        setPageSize(Number(e.target.value));
+                        setPage(1);
+                      }}
+                      className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-brand"
+                    >
+                      <option value={6}>6</option>
+                      <option value={12}>12</option>
+                      <option value={24}>24</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="mr-1 text-ink-3">
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={currentPage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    aria-label="Previous page"
+                  >
+                    <ChevronLeft className="size-3.5" /> Prev
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    aria-label="Next page"
+                  >
+                    Next <ChevronRight className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
+              </>
             )}
           </CardBody>
         </Card>
@@ -235,10 +312,51 @@ function Tile({ label, value, hint }: { label: string; value: number; hint?: str
 }
 
 function Editor({ draft, exams, errors, busy, isNew, onChange, onCancel, onSave }: { draft: Draft; exams: Array<{ id: string; name: string }>; errors: Record<string, string>; busy: boolean; isNew: boolean; onChange: (d: Draft) => void; onCancel: () => void; onSave: () => void }) {
+  const [manualEdit, setManualEdit] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+
+  const autofill = useMutation({
+    mutationFn: (vars: { category: CaCategory; date: string }) =>
+      apiFetch("/api/v1/current-affairs/autofill", CaAutofillOutput, { method: "POST", body: vars }),
+    onSuccess: (data, vars) => {
+      setAiError(null);
+      const cur = draftRef.current;
+      if (cur.category !== vars.category) return;
+      onChange({
+        ...cur,
+        headline: data.headline,
+        summary: data.summary,
+        sourceName: data.sourceName,
+        sourceUrl: data.sourceUrl,
+        tags: data.tags,
+        withMcq: Boolean(data.mcq),
+        question: data.mcq?.question ?? "",
+        options: (data.mcq?.options ?? ["", "", "", ""]) as Draft["options"],
+        answer: data.mcq?.answer ?? 0,
+        explanation: data.mcq?.explanation ?? "",
+      });
+    },
+    onError: (e) => {
+      setAiError(e instanceof ApiError ? e.message : "Could not auto-fetch news for this category.");
+    },
+  });
+
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => onChange({ ...draft, [k]: v });
+
+  const handleCategoryChange = (cat: CaCategory) => {
+    const next = { ...draft, category: cat };
+    onChange(next);
+    if (isNew && !manualEdit) {
+      setAiError(null);
+      autofill.mutate({ category: cat, date: next.date });
+    }
+  };
+
   return (
     <Card>
-      <CardHeader title={isNew ? "New current-affairs item" : "Edit item"} subtitle="Plain text only. Keep it factual and cite an official or reputable source." />
+      <CardHeader title={isNew ? "New current-affairs item" : "Edit item"} subtitle="Select a category to auto-fetch with Gemini AI, or type manually." />
       <CardBody>
         <form
           className="grid gap-4 md:grid-cols-2"
@@ -250,21 +368,63 @@ function Editor({ draft, exams, errors, busy, isNew, onChange, onCancel, onSave 
           <Field label="Date" htmlFor="ca-date" error={errors.date}>
             <input id="ca-date" type="date" className={inputClass} value={draft.date} onChange={(e) => set("date", e.target.value)} required />
           </Field>
-          <Field label="Category" htmlFor="ca-cat" error={errors.category}>
-            <select id="ca-cat" className={inputClass} value={draft.category} onChange={(e) => set("category", e.target.value as CaCategory)}>
-              {CA_CATEGORIES.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
+          <Field label="Category" htmlFor="ca-cat" error={errors.category} hint={isNew ? "Changing category auto-fetches a draft (unless edited manually)." : undefined}>
+            <div className="flex items-center gap-2">
+              <select id="ca-cat" className={inputClass} value={draft.category} onChange={(e) => handleCategoryChange(e.target.value as CaCategory)}>
+                {CA_CATEGORIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={autofill.isPending || busy}
+                onClick={() => {
+                  setManualEdit(false);
+                  setAiError(null);
+                  autofill.mutate({ category: draft.category, date: draft.date });
+                }}
+                className="shrink-0 whitespace-nowrap"
+                title="Fetch latest news draft for this category using Gemini AI"
+              >
+                {autofill.isPending ? <Spinner /> : <Sparkles className="size-4 text-brand" />}
+                {autofill.isPending ? "Fetching…" : "Auto-fetch AI"}
+              </Button>
+            </div>
           </Field>
+          {aiError ? (
+            <p role="alert" className="rounded-xl bg-rose-soft px-3 py-2 text-xs text-rose md:col-span-2">
+              {aiError}
+            </p>
+          ) : null}
           <div className="md:col-span-2">
             <Field label={`Headline (${draft.headline.length}/140)`} htmlFor="ca-head" error={errors.headline}>
-              <input id="ca-head" className={inputClass} maxLength={140} value={draft.headline} onChange={(e) => set("headline", e.target.value)} required />
+              <input
+                id="ca-head"
+                className={inputClass}
+                maxLength={140}
+                value={draft.headline}
+                onChange={(e) => {
+                  setManualEdit(true);
+                  set("headline", e.target.value);
+                }}
+                required
+              />
             </Field>
           </div>
           <div className="md:col-span-2">
             <Field label={`Summary (${draft.summary.length}/600)`} htmlFor="ca-sum" error={errors.summary} hint="Two to four sentences: what happened, why it matters, the facts an exam might ask.">
-              <textarea id="ca-sum" className={cn(inputClass, "min-h-28")} maxLength={600} value={draft.summary} onChange={(e) => set("summary", e.target.value)} required />
+              <textarea
+                id="ca-sum"
+                className={cn(inputClass, "min-h-28")}
+                maxLength={600}
+                value={draft.summary}
+                onChange={(e) => {
+                  setManualEdit(true);
+                  set("summary", e.target.value);
+                }}
+                required
+              />
             </Field>
           </div>
           <Field label="Source name" htmlFor="ca-src" error={errors.sourceName}>
