@@ -21,6 +21,7 @@ import { clearFlash, setFlash, useFlash } from "./flash";
 import { QuestionAiDialog } from "./question-ai-dialog";
 import { usesProUi } from "@/lib/portal-theme";
 import { PortalList } from "./portal-list";
+import { recordKey } from "./record-key";
 
 const PAGE_SIZE = 10;
 
@@ -469,8 +470,11 @@ export function CrudList({
                   </tr>
                 </thead>
                 <tbody>
-                  {data.items.map((r) => (
-                    <tr key={r.id} className="group border-b border-line last:border-0 hover:bg-brand-soft/40">
+                  {data.items.map((r) => {
+                    const key = recordKey(resource.key, r);
+                    const isExpanded = Boolean(expandedRows[key]);
+                    return (
+                    <tr key={key} className="group border-b border-line last:border-0 hover:bg-brand-soft/40">
                       {!compactList && <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-ink-3">{r.id}</td>}
                       {showCollege ? (
                         <td className="max-w-[180px] px-4 py-3">
@@ -482,7 +486,6 @@ export function CrudList({
                       ) : null}
                       {tableColumns.map((c) => {
                         const isPrimary = c.name === primaryColName;
-                        const isExpanded = Boolean(expandedRows[r.id]);
                         const valStr = String(r[c.name] ?? "");
                         const isLong = valStr.length > 80;
                         return (
@@ -522,7 +525,7 @@ export function CrudList({
                                     onClick={(e) => {
                                       e.preventDefault();
                                       e.stopPropagation();
-                                      setExpandedRows((prev) => ({ ...prev, [r.id]: !isExpanded }));
+                                      setExpandedRows((prev) => ({ ...prev, [key]: !isExpanded }));
                                     }}
                                     className={cn("text-[11px] font-semibold text-brand hover:underline inline-flex items-center gap-0.5", compactList && "col-start-2")}
                                   >
@@ -572,7 +575,8 @@ export function CrudList({
                         <RowActions directory={compactList} base={base} record={r} canManage={canManage} onDelete={() => { del.reset(); setToDelete(r); }} />
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -580,7 +584,7 @@ export function CrudList({
             {/* Mobile cards */}
             <ul className={cn("divide-y divide-line", admissions || staff ? "@min-[51rem]:hidden" : "md:hidden")}>
               {data.items.map((r) => (
-                <li key={r.id} className="p-4">
+                <li key={recordKey(resource.key, r)} className="p-4">
                   <div className={cn("flex items-start justify-between gap-3", (admissions || staff) && "flex-wrap")}>
                     {compactList && <UserAvatar name={String(r[resource.titleField] ?? "")} />}
                     <Link href={`${base}/${encodeURIComponent(r.id)}`} className={admissions || staff ? "min-w-32 flex-1" : "min-w-0 flex-1"}>

@@ -40,6 +40,8 @@ const metricShortcuts: Record<string, string> = {
   "Clinical postings": "clinical-rotations",
 };
 
+const sectionLink = "flex min-h-11 items-center justify-center gap-2 rounded-xl px-1 text-xs font-semibold text-ink-2 transition-colors hover:bg-brand-soft hover:text-brand focus-visible:ring-2 focus-visible:ring-brand @xl:text-sm";
+
 function readinessTone(value: number) {
   return value >= 75 ? "teal" : value >= 60 ? "brand" : "amber";
 }
@@ -143,26 +145,30 @@ export function InstitutionHome() {
       <NoticeStrip role="institution" />
 
       {/* KPIs */}
-      <section aria-label="College overview" className="grid grid-cols-1 gap-3 @min-[19rem]:grid-cols-2 @min-[50rem]:grid-cols-4">
+      <section aria-label="College overview" className="grid gap-3 @min-[19rem]:grid-cols-2 @min-[56rem]:grid-cols-4 @5xl:gap-4">
         {data.kpis.map((kpi) => {
           const shortcut = shortcuts.find((item) => item.slug === metricShortcuts[kpi.label]);
           return (
-            <div key={kpi.label} className="p-kpi group min-w-0 p-4">
-              <div className="flex items-start justify-between gap-3">
-                <p title={kpi.hint} className="min-w-0 text-xs font-medium leading-snug text-ink-2 [overflow-wrap:anywhere] @5xl:text-[13px]">
+            <div key={kpi.label} className={cn(
+              "group relative flex min-w-0 flex-col rounded-2xl border border-line bg-surface p-3 shadow-card @xl:p-4",
+              shortcut && "transition-shadow hover:border-brand/40 hover:shadow-md focus-within:ring-2 focus-within:ring-brand",
+            )}>
+              <div className="flex items-center gap-2.5">
+                <IconChip tone={kpi.tone} className="size-8! rounded-xl! text-sm! @xl:size-9!">
+                  <Fi name={metricIcons[kpi.label] ?? "chart-line-up"} />
+                </IconChip>
+                <p title={kpi.hint} className="min-w-0 flex-1 text-xs font-semibold leading-snug text-ink-2 [overflow-wrap:anywhere] @5xl:text-sm">
                   {shortcut ? (
-                    <Link href={safeNextPath(shortcut.href, "/institution")} className="after:absolute after:inset-0" aria-label={`${kpi.label}: ${kpi.value}. Open ${shortcut.title}`}>
-                      {kpi.label} <ArrowRight aria-hidden className="inline size-3.5 text-brand motion-safe:transition-transform group-hover:translate-x-1" />
+                    <Link href={safeNextPath(shortcut.href, "/institution")} className="flex items-center justify-between gap-1 after:absolute after:inset-0 after:rounded-2xl group-hover:text-brand" aria-label={`${kpi.label}: ${kpi.value}. Open ${shortcut.title}`}>
+                      {kpi.label}
+                      <ArrowRight aria-hidden className="hidden size-4 shrink-0 text-ink-3 motion-safe:transition-transform group-hover:translate-x-0.5 group-hover:text-brand @xl:block" />
                     </Link>
                   ) : kpi.label}
                 </p>
-                <IconChip tone={kpi.tone} className="size-9! rounded-lg! text-[15px]!">
-                  <Fi name={metricIcons[kpi.label] ?? "chart-line-up"} />
-                </IconChip>
               </div>
-              <p className="mt-1 text-[26px] font-semibold leading-none tracking-tight text-ink tabular-nums [overflow-wrap:anywhere]">{kpi.value}</p>
+              <p className="mt-3 text-2xl font-semibold leading-none tracking-tight text-ink tabular-nums [overflow-wrap:anywhere] @xl:text-3xl">{kpi.value}</p>
               {kpi.delta || kpi.hint ? (
-                <p className="mt-2.5 flex items-center gap-1.5 text-xs leading-5 text-ink-3">
+                <p className="mt-2 flex items-center gap-1.5 text-xs leading-4 text-ink-3">
                   <span className={cn("size-1.5 shrink-0 rounded-full", toneBar[kpi.tone])} aria-hidden />
                   <span className="min-w-0 [overflow-wrap:anywhere]">{kpi.delta || kpi.hint}</span>
                 </p>
@@ -172,11 +178,11 @@ export function InstitutionHome() {
         })}
       </section>
 
-      <nav aria-label="Dashboard sections" className="p-dashboard-nav flex flex-wrap gap-1 rounded-xl border border-line bg-surface p-1.5 shadow-card print:hidden">
-        {data.charts.length > 0 && <a href="#trends"><Fi name="chart-histogram" /> Trends</a>}
-        <a href="#attention"><Fi name="bell" /> Follow-ups <Badge tone={data.queue.length ? "amber" : "teal"}>{data.queue.length}</Badge></a>
-        {!!data.departments?.length && <a href="#departments"><Fi name="building" /> Departments</a>}
-        {shortcuts.length > 0 && <a href="#quick-access"><Fi name="apps" /> Quick access</a>}
+      <nav aria-label="Dashboard sections" className="grid gap-1 rounded-2xl border border-line bg-surface p-1.5 shadow-card print:hidden @min-[19rem]:grid-cols-2 @min-[42rem]:grid-flow-col @min-[42rem]:auto-cols-fr @min-[42rem]:grid-cols-none">
+        {data.charts.length > 0 && <a className={sectionLink} href="#trends"><Fi name="chart-histogram" /> Trends</a>}
+        <a className={sectionLink} href="#attention"><Fi name="bell" /> Follow-ups <Badge tone={data.queue.length ? "amber" : "teal"}>{data.queue.length}</Badge></a>
+        {!!data.departments?.length && <a className={sectionLink} href="#departments"><Fi name="building" /> Departments</a>}
+        {shortcuts.length > 0 && <a className={sectionLink} href="#quick-access"><Fi name="apps" /> Quick access</a>}
       </nav>
 
       {data.charts.length > 0 ? (
