@@ -6,6 +6,7 @@ import {
   Award,
   Calendar,
   Check,
+  ChevronLeft,
   ChevronRight,
   Edit3,
   Eye,
@@ -15,6 +16,8 @@ import {
   Filter,
   GraduationCap,
   History,
+  LayoutGrid,
+  List,
   Loader2,
   RotateCcw,
   Search,
@@ -416,6 +419,9 @@ export function HandwrittenModule({ role = "faculty" }: { role?: Role } = {}) {
   const [selectedStudentFilter, setSelectedStudentFilter] = useState("all");
   const [selectedStatusFilter, setSelectedStatusFilter] = useState("all");
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState("all");
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPageSize, setHistoryPageSize] = useState(6);
+  const [historyView, setHistoryView] = useState<"list" | "grid">("list");
   const [inspectedItem, setInspectedItem] = useState<EvaluationQueueItem | null>(null);
   const [deletingItem, setDeletingItem] = useState<EvaluationQueueItem | null>(null);
 
@@ -686,6 +692,15 @@ export function HandwrittenModule({ role = "faculty" }: { role?: Role } = {}) {
       return true;
     });
   }, [historyQuery.data, searchQuery, selectedStudentFilter, selectedStatusFilter, selectedSubjectFilter]);
+
+  useEffect(() => {
+    setHistoryPage(1);
+  }, [searchQuery, selectedStudentFilter, selectedStatusFilter, selectedSubjectFilter]);
+
+  const historyTotalPages = Math.max(1, Math.ceil(filteredHistory.length / historyPageSize));
+  const historyCurrentPage = Math.min(historyPage, historyTotalPages);
+  const historyStart = (historyCurrentPage - 1) * historyPageSize;
+  const paginatedHistory = filteredHistory.slice(historyStart, historyStart + historyPageSize);
 
   // Stats summary for faculty
   const stats = useMemo(() => {
@@ -1486,65 +1501,50 @@ export function HandwrittenModule({ role = "faculty" }: { role?: Role } = {}) {
                 )}
               </div>
 
-              {/* Student Quick-Filter Pills (Faculty only) */}
-              {role !== "student" && uniqueStudents.length > 0 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto pt-2 border-t border-line pb-1">
-                  <span className="text-[11px] font-semibold text-ink-3 uppercase tracking-wider shrink-0 mr-1">
-                    Student:
-                  </span>
+              {/* View Toggle Bar */}
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-line">
+                <span className="text-xs text-ink-3">
+                  <strong className="text-ink font-semibold">{filteredHistory.length}</strong>{" "}
+                  {filteredHistory.length === 1 ? "evaluation" : "evaluations"}
+                </span>
+
+                <div
+                  className="inline-flex items-center rounded-lg border border-line bg-surface-2 p-0.5 shrink-0"
+                  role="group"
+                  aria-label="View format"
+                >
                   <button
                     type="button"
-                    onClick={() => setSelectedStudentFilter("all")}
+                    onClick={() => setHistoryView("list")}
+                    aria-pressed={historyView === "list"}
+                    title="List view"
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-all shrink-0",
-                      selectedStudentFilter === "all"
-                        ? "bg-brand text-white shadow-sm"
-                        : "bg-surface-2 text-ink-2 hover:bg-surface hover:text-ink border border-line"
+                      "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                      historyView === "list"
+                        ? "bg-surface text-ink shadow-xs"
+                        : "text-ink-3 hover:text-ink"
                     )}
                   >
-                    All ({historyQuery.data?.length ?? 0})
+                    <List className="size-3.5" />
+                    List
                   </button>
-                  {uniqueStudents.map((st) => (
-                    <button
-                      key={st.rollNo}
-                      type="button"
-                      onClick={() =>
-                        setSelectedStudentFilter(
-                          selectedStudentFilter === st.rollNo ? "all" : st.rollNo
-                        )
-                      }
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all shrink-0",
-                        selectedStudentFilter === st.rollNo
-                          ? "bg-brand text-white shadow-sm"
-                          : "bg-surface-2 text-ink-2 hover:bg-surface hover:text-ink border border-line"
-                      )}
-                    >
-                      <span>{st.name}</span>
-                      <span
-                        className={cn(
-                          "font-mono text-[10px] px-1 py-0.2 rounded",
-                          selectedStudentFilter === st.rollNo
-                            ? "bg-white/20 text-white"
-                            : "bg-surface text-ink-3"
-                        )}
-                      >
-                        {st.rollNo}
-                      </span>
-                      <span
-                        className={cn(
-                          "text-[10px] rounded-full px-1.5 font-semibold",
-                          selectedStudentFilter === st.rollNo
-                            ? "bg-white/30 text-white"
-                            : "bg-brand-soft text-brand"
-                        )}
-                      >
-                        {st.count}
-                      </span>
-                    </button>
-                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setHistoryView("grid")}
+                    aria-pressed={historyView === "grid"}
+                    title="Grid view"
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                      historyView === "grid"
+                        ? "bg-surface text-ink shadow-xs"
+                        : "text-ink-3 hover:text-ink"
+                    )}
+                  >
+                    <LayoutGrid className="size-3.5" />
+                    Grid
+                  </button>
                 </div>
-              )}
+              </div>
 
               {/* Active Filter Summary */}
               {hasActiveFilters && (
@@ -1596,8 +1596,9 @@ export function HandwrittenModule({ role = "faculty" }: { role?: Role } = {}) {
               }
             />
           ) : (
-            <div className="space-y-3">
-              {filteredHistory.map((item) => {
+            <div className="space-y-4">
+              <div className={historyView === "grid" ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3" : "space-y-3"}>
+              {paginatedHistory.map((item) => {
                 const score = item.finalScore ?? item.result.score;
                 const max = item.result.max || 10;
                 const percentage = Math.round((score / max) * 100);
@@ -1607,10 +1608,16 @@ export function HandwrittenModule({ role = "faculty" }: { role?: Role } = {}) {
                 return (
                   <Card
                     key={item.id}
-                    className="transition-all hover:border-brand/40 hover:shadow-md"
+                    className={cn(
+                      "transition-all hover:border-brand/40 hover:shadow-md",
+                      historyView === "grid" && "flex flex-col"
+                    )}
                   >
-                    <CardBody className="p-4 sm:p-5">
-                      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                    <CardBody className={cn("p-4 sm:p-5", historyView === "grid" && "flex flex-1 flex-col justify-between gap-4")}>
+                      <div className={cn(
+                        "flex gap-4",
+                        historyView === "grid" ? "flex-1 flex-col justify-between" : "flex-col md:flex-row md:items-center md:justify-between"
+                      )}>
                         <div className="flex items-start gap-3.5 min-w-0 flex-1">
                           <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand font-bold text-sm">
                             {item.student
@@ -1649,7 +1656,10 @@ export function HandwrittenModule({ role = "faculty" }: { role?: Role } = {}) {
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between md:justify-end gap-4 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-line">
+                        <div className={cn(
+                          "flex items-center justify-between gap-4 shrink-0 pt-3 border-t border-line",
+                          historyView === "list" && "md:justify-end md:pt-0 md:border-t-0"
+                        )}>
                           <div className="text-right">
                             <div className="flex items-baseline justify-end gap-1">
                               <span className="text-xl font-bold font-mono text-ink">
@@ -1706,6 +1716,56 @@ export function HandwrittenModule({ role = "faculty" }: { role?: Role } = {}) {
                   </Card>
                 );
               })}
+              </div>
+
+              <Card className="flex flex-col items-center justify-between gap-3 p-4 text-xs text-ink-3 sm:flex-row">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span>
+                    Showing {historyStart + 1}–{Math.min(historyStart + historyPageSize, filteredHistory.length)} of{" "}
+                    {filteredHistory.length} evaluations
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span>Per page:</span>
+                    <select
+                      aria-label="Evaluations per page"
+                      value={historyPageSize}
+                      onChange={(e) => {
+                        setHistoryPageSize(Number(e.target.value));
+                        setHistoryPage(1);
+                      }}
+                      className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-brand"
+                    >
+                      <option value={6}>6</option>
+                      <option value={12}>12</option>
+                      <option value={24}>24</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="mr-1 text-ink-3">
+                    Page {historyCurrentPage} of {historyTotalPages}
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={historyCurrentPage <= 1}
+                    onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                    aria-label="Previous page"
+                  >
+                    <ChevronLeft className="size-3.5" /> Prev
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={historyCurrentPage >= historyTotalPages}
+                    onClick={() => setHistoryPage((p) => Math.min(historyTotalPages, p + 1))}
+                    aria-label="Next page"
+                  >
+                    Next <ChevronRight className="size-3.5" />
+                  </Button>
+                </div>
+              </Card>
             </div>
           )}
         </div>
