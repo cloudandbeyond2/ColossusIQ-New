@@ -13,6 +13,7 @@ import { SideDrawer } from "@/components/ui/side-drawer";
 import { Badge, Button, Card, EmptyState, inputClass, LinkButton, Progress, Skeleton, Spinner, toneForStatus } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { formatDate, ValueView } from "./fields";
+import { recordKey } from "./record-key";
 import { clearFlash } from "./flash";
 
 /**
@@ -280,7 +281,7 @@ export function PortalList(props: PortalListProps) {
         ) : data && view === "grid" && imageField ? (
           <ul className={cn("grid gap-4 p-4 @lg:grid-cols-2 @3xl:grid-cols-3 @6xl:grid-cols-4 transition-opacity", isFetching && "opacity-60")}>
             {data.items.map((r) => (
-              <li key={r.id}>
+              <li key={recordKey(resource.key, r)}>
                 <button
                   type="button"
                   onClick={() => setPreview(r)}
@@ -347,7 +348,7 @@ export function PortalList(props: PortalListProps) {
                   {data.items.map((r) => {
                     const title = String(r[resource.titleField] ?? r.id);
                     return (
-                      <tr key={r.id} className="group">
+                      <tr key={recordKey(resource.key, r)} className="group">
                         <td className="px-4 py-3 align-middle">
                           <div className="flex min-w-56 items-center gap-3">
                             {people ? <Avatar name={title} /> : imageField ? <Thumb field={imageField} value={r[imageField.name]} /> : ORG_ICON[resource.key] ? <OrgTile icon={ORG_ICON[resource.key]!} /> : null}
@@ -401,7 +402,7 @@ export function PortalList(props: PortalListProps) {
               {data.items.map((r) => {
                 const title = String(r[resource.titleField] ?? r.id);
                 return (
-                  <li key={r.id} className="flex items-start gap-3 p-4">
+                  <li key={recordKey(resource.key, r)} className="flex items-start gap-3 p-4">
                     {people ? <Avatar name={title} /> : imageField ? <Thumb field={imageField} value={r[imageField.name]} /> : ORG_ICON[resource.key] ? <OrgTile icon={ORG_ICON[resource.key]!} /> : null}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
