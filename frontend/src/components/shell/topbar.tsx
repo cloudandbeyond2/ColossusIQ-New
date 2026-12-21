@@ -1,5 +1,6 @@
 "use client";
 
+import { useKeyedState, useStoredValue } from "@/components/ui/client-state";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -341,20 +342,15 @@ function UserMenu({ name, roleLabel, departmentName, initials, signOutLabel, rol
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const ref = useClickOutside(open, () => setOpen(false));
   const storageKey = `ciq_avatar:${role}:${name.trim().toLowerCase()}`;
   const dept = departmentName ? (departmentName.startsWith("Department of") ? departmentName : `Dept of ${departmentName}`) : null;
 
-  useEffect(() => {
-    try {
-      setAvatarUrl(localStorage.getItem(storageKey));
-    } catch {
-      setAvatarUrl(null);
-    }
-  }, [storageKey]);
+  const storedAvatar = useStoredValue("localStorage", storageKey);
+  const [avatar, setAvatarUrl] = useKeyedState<string | null | undefined>(storageKey, undefined);
+  const avatarUrl = avatar === undefined ? storedAvatar : avatar;
 
   function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];

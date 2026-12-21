@@ -1,9 +1,8 @@
 import "server-only";
 
 import type { SessionPayload } from "@/lib/auth/session";
-import { dataBackend } from "@/lib/data";
-import { db } from "@/lib/data/postgres/db";
-import { getFacultyAllocationProfile, getSectionRoster, type AllocatedClassSection, type StudentRosterItem } from "./faculty-allocation";
+
+import { getFacultyAllocationProfile, getSectionRoster, type StudentRosterItem } from "./faculty-allocation";
 import { audit } from "./audit";
 
 /* ── Types ───────────────────────────────────────────────────────────────── */
@@ -228,7 +227,7 @@ const TOPIC_PEDAGOGY: Record<string, { misconceptions: string[]; strategy: strin
 /* ── Core Analytics Engine ───────────────────────────────────────────────── */
 
 export async function getClassAnalyticsData(
-  session: SessionPayload | { sub: string; name?: string; college: string; role: any },
+  session: SessionPayload | { sub: string; name?: string; college: string; role: SessionPayload["role"] },
   requestedSectionId?: string
 ): Promise<ClassAnalyticsResponse> {
   const profile = await getFacultyAllocationProfile(session);
@@ -447,7 +446,7 @@ export async function getClassAnalyticsData(
 
   // Inspect critical topics (<60%)
   const criticalTopics = topics.filter((t) => t.classMastery < 60);
-  criticalTopics.forEach((ct, idx) => {
+  criticalTopics.forEach((ct) => {
     const strugglingStudents = students.filter((s) => s.weakTopics.includes(ct.unit) || s.averageScore < 60);
     aiRecommendations.push({
       id: `ai-rec-${ct.id}`,

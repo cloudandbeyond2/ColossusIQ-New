@@ -35,7 +35,7 @@ import Link from "next/link";
 
 type TabKey = "scorecard" | "departments" | "committees" | "actions";
 
-export function AicteComplianceModule({ role }: { role: Role }) {
+export function AicteComplianceModule({}: { role: Role }) {
   const qc = useQueryClient();
   const [activeTab, setActiveTab] = useState<TabKey>("scorecard");
   const [selectedDept, setSelectedDept] = useState<string>("All Departments");

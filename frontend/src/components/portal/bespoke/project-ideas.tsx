@@ -1,21 +1,9 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Sparkles,
-  Plus,
-  CheckCircle2,
-  AlertCircle,
-  Cpu,
-  Layers,
-  ArrowRight,
-  TrendingUp,
-  Clock,
-  Coins,
-  Check,
-} from "lucide-react";
+import { Sparkles, Plus, CheckCircle2, AlertCircle, ArrowRight, Clock, Coins, Check } from "lucide-react";
 import { z } from "zod";
 import { apiFetch } from "@/lib/api/client";
 import { LearningContext } from "@/lib/api/learning-schemas";
@@ -102,14 +90,14 @@ export function ProjectIdeasModule() {
       return MEDICAL_DEPARTMENTS;
     }
     return ENGINEERING_DEPARTMENTS;
-  }, [isMedical, ctx.data?.departments]);
+  }, [isMedical, ctx.data]);
 
   const availableCategories = useMemo(() => {
     return isMedical ? MEDICAL_CATEGORIES : ENGINEERING_CATEGORIES;
   }, [isMedical]);
 
-  const [department, setDepartment] = useState(isMedical ? "Anatomy" : "CSE");
-  const [category, setCategory] = useState(isMedical ? "Clinical Research & Trials" : "AI/ML");
+  const [selectedDepartment, setDepartment] = useState(isMedical ? "Anatomy" : "CSE");
+  const [selectedCategory, setCategory] = useState(isMedical ? "Clinical Research & Trials" : "AI/ML");
   const [skills, setSkills] = useState("");
   const [budget, setBudget] = useState("");
   const [teamSize, setTeamSize] = useState("");
@@ -117,23 +105,10 @@ export function ProjectIdeasModule() {
   const [adoptedIds, setAdoptedIds] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<{ message: string; tone: "success" | "error" } | null>(null);
 
-  // Sync department and category when context loads
-  useEffect(() => {
-    if (availableDepartments.length > 0 && !availableDepartments.includes(department)) {
-      const userDept = ctx.data?.userDepartment;
-      if (userDept && availableDepartments.includes(userDept)) {
-        setDepartment(userDept);
-      } else {
-        setDepartment(availableDepartments[0]!);
-      }
-    }
-  }, [availableDepartments, ctx.data?.userDepartment, department]);
-
-  useEffect(() => {
-    if (availableCategories.length > 0 && !availableCategories.includes(category)) {
-      setCategory(availableCategories[0]!);
-    }
-  }, [availableCategories, category]);
+  const preferred = ctx.data?.userDepartment;
+  const department = availableDepartments.includes(selectedDepartment) ? selectedDepartment
+    : preferred && availableDepartments.includes(preferred) ? preferred : availableDepartments[0] ?? selectedDepartment;
+  const category = availableCategories.includes(selectedCategory) ? selectedCategory : availableCategories[0] ?? selectedCategory;
 
   const showToast = (message: string, tone: "success" | "error" = "success") => {
     setToast({ message, tone });

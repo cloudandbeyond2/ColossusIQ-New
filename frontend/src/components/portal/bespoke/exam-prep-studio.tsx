@@ -240,7 +240,6 @@ function SetsPanel({ d, say }: { d: StudioOverview; say: (m: string | null) => v
   });
   const examName = (id?: string) => (id ? d.exams.find((e) => e.id === id)?.name ?? id : "");
 
-
   const totalPages = Math.max(1, Math.ceil(d.sets.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const shownSets = d.sets.slice((currentPage - 1) * pageSize, currentPage * pageSize);
@@ -421,7 +420,7 @@ function SetEditor({ d, draft, setDraft, errors, busy, onSave, onCancel, say }: 
       `${currentTopicTitle} — Previous Year Questions`,
     ];
     if (draft.examIds.length > 0) {
-      const firstExam = examName(draft.examIds[0]);
+      const firstExam = d.exams.find((exam) => exam.id === draft.examIds[0])?.name ?? draft.examIds[0];
       list.unshift(`${firstExam} · ${currentTopicTitle} Practice`);
     }
     return list;

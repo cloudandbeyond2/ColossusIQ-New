@@ -494,19 +494,14 @@ const INITIAL_ATTENDANCE_HISTORY: AttendanceSessionRecord[] = [
   },
 ];
 
-function getStoragePath(): string {
-  const base = process.cwd();
-  if (fs.existsSync(path.join(base, "frontend"))) {
-    return path.join(base, "frontend", ".attendance-data.json");
-  }
-  return path.join(base, ".attendance-data.json");
-}
+const localFile = path.join(process.cwd(), ".attendance-data.json");
+const nestedFile = path.join(process.cwd(), "frontend", ".attendance-data.json");
+const nested = fs.existsSync(path.join(process.cwd(), "frontend"));
 
 function loadAttendanceStore(): AttendanceSessionRecord[] {
   try {
-    const p = getStoragePath();
-    if (fs.existsSync(p)) {
-      const data = fs.readFileSync(p, "utf-8");
+    if (nested ? fs.existsSync(nestedFile) : fs.existsSync(localFile)) {
+      const data = nested ? fs.readFileSync(nestedFile, "utf-8") : fs.readFileSync(localFile, "utf-8");
       const parsed = JSON.parse(data);
       if (Array.isArray(parsed) && parsed.length > 0) {
         return parsed;
@@ -520,8 +515,9 @@ function loadAttendanceStore(): AttendanceSessionRecord[] {
 
 function persistAttendanceStore(records: AttendanceSessionRecord[]): void {
   try {
-    const p = getStoragePath();
-    fs.writeFileSync(p, JSON.stringify(records, null, 2), "utf-8");
+    const json = JSON.stringify(records, null, 2);
+    if (nested) fs.writeFileSync(nestedFile, json, "utf-8");
+    else fs.writeFileSync(localFile, json, "utf-8");
   } catch (err) {
     console.warn("[attendance] Failed to write to disk:", err);
   }
@@ -585,9 +581,9 @@ async function resolveCollegeUuid(
     where: {
       OR: [
         { publicId: collegeScope },
-        isUuid ? { id: collegeScope } : undefined,
+        ...(isUuid ? [{ id: collegeScope }] : []),
         { name: collegeScope },
-      ].filter(Boolean) as any,
+      ],
     },
     select: { id: true },
   });
@@ -672,7 +668,7 @@ export async function getSectionRoster(sectionId: string, collegeId?: string): P
         }
       } else {
         return studentRows.map((s, idx) => {
-          let notes: Record<string, any> = {};
+          let notes: { section?: string; averageScore?: number; attendancePercent?: number } = {};
           try {
             if (s.user?.notes) notes = JSON.parse(s.user.notes);
           } catch {}
@@ -803,7 +799,7 @@ export async function getAttendanceHistory(sectionId?: string, collegeScope?: st
       const t = db();
       const collegeUuid = await resolveCollegeUuid(t, collegeScope);
       const rows = collegeUuid
-        ? await t.$queryRaw<any[]>`
+        ? await t.$queryRaw<Omit<AttendanceSessionRecord, "absentRolls" | "records">[]>`
             SELECT 
               s.id::text,
               s.public_id as "publicId",
@@ -827,7 +823,7 @@ export async function getAttendanceHistory(sectionId?: string, collegeScope?: st
             ORDER BY s.class_date DESC, s.created_at DESC
             LIMIT 100
           `
-        : await t.$queryRaw<any[]>`
+        : await t.$queryRaw<Omit<AttendanceSessionRecord, "absentRolls" | "records">[]>`
             SELECT 
               s.id::text,
               s.public_id as "publicId",
@@ -855,7 +851,7 @@ export async function getAttendanceHistory(sectionId?: string, collegeScope?: st
         if (collegeUuid) return [];
       } else {
         const sessionIds = rows.map((r) => r.id);
-        const subRecords = await t.$queryRaw<any[]>`
+        const subRecords = await t.$queryRaw<Array<AttendanceSessionRecord["records"][number] & { sessionId: string }>>`
           SELECT 
             session_id::text as "sessionId",
             student_id::text as "studentId",
@@ -867,7 +863,7 @@ export async function getAttendanceHistory(sectionId?: string, collegeScope?: st
           WHERE session_id::text = ANY(${sessionIds})
         `;
 
-        const recordsBySession = new Map<string, any[]>();
+        const recordsBySession = new Map<string, AttendanceSessionRecord["records"]>();
         subRecords.forEach((sr) => {
           const list = recordsBySession.get(sr.sessionId) || [];
           list.push(sr);
@@ -1045,7 +1041,7 @@ export async function getFacultyAllocationProfile(
             { publicId: collegeScope },
             { id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(collegeScope) ? collegeScope : undefined },
             { name: collegeScope },
-          ].filter(Boolean) as any,
+          ],
         },
       });
 

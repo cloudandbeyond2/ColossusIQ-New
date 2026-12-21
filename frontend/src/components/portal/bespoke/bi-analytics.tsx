@@ -2,24 +2,13 @@
 
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  BarChart2,
-  BookOpen,
-  Briefcase,
-  Users,
-  Award,
-  TrendingUp,
-  RefreshCw,
-  Lightbulb,
-  ChevronDown,
-  ChevronUp,
-} from "@/components/ui/fi-icons";
+import { BarChart2, BookOpen, Briefcase, Users, Award, TrendingUp, RefreshCw, Lightbulb } from "@/components/ui/fi-icons";
 import { apiFetch } from "@/lib/api/client";
 import { DashboardData } from "@/lib/api/schemas";
 import type { Role } from "@/lib/auth/roles";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { LoadError } from "@/components/ui/load-error";
-import { Badge, Button, Card } from "@/components/ui/primitives";
+import { Button, Card } from "@/components/ui/primitives";
 import { ChartCard } from "@/components/charts/chart-card";
 import { cn } from "@/lib/utils";
 
@@ -48,18 +37,6 @@ function toneBg(tone?: string) {
     case "green":  return "bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800";
     case "purple": return "bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-800";
     default:       return "bg-brand-50 dark:bg-brand-900/20 border-brand-200 dark:border-brand-800";
-  }
-}
-
-function toneBar(tone?: string) {
-  switch (tone) {
-    case "teal":   return "bg-teal-500";
-    case "gold":   return "bg-amber-400";
-    case "sky":    return "bg-sky-500";
-    case "rose":   return "bg-rose-500";
-    case "green":  return "bg-emerald-500";
-    case "purple": return "bg-purple-500";
-    default:       return "bg-brand-500";
   }
 }
 
@@ -234,7 +211,7 @@ function InsightCard({ title, text, tone }: { title?: string; text: string; tone
 
 interface Props { role: Role }
 
-export function BiAnalyticsModule({ role: _role }: Props) {
+export function BiAnalyticsModule({}: Props) {
   const [tab, setTab] = useState<TabId>("academic");
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({

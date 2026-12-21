@@ -334,7 +334,11 @@ export function clearLiveNotifications() {
 export function notificationsFor(role: string): Notification[] {
   const custom = liveNotifications
     .filter((n) => !n.targetRole || n.targetRole === "all" || n.targetRole === role)
-    .map(({ targetRole, ...notif }) => notif);
+    .map((row) => {
+      const notif = { ...row };
+      delete notif.targetRole;
+      return notif;
+    });
 
   const common: Notification[] = [
     { id: "n1", title: "Security", body: "New sign-in from Chrome on Windows. Not you? Change your password.", when: "Just now", unread: true, tone: "rose", href: `/${role}/profile` },

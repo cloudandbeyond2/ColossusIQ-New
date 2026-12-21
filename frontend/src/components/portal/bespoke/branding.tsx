@@ -2,33 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import {
-  AlertCircle,
-  Award,
-  Building2,
-  Check,
-  CheckCircle2,
-  Copy,
-  ExternalLink,
-  Eye,
-  FileText,
-  Globe,
-  Languages,
-  Laptop,
-  Lock,
-  Mail,
-  Moon,
-  Palette,
-  QrCode,
-  RefreshCw,
-  Send,
-  Shield,
-  ShieldCheck,
-  Smartphone,
-  Sparkles,
-  Sun,
-  Undo2,
-} from "@/components/ui/fi-icons";
+import { AlertCircle, Award, Building2, Check, CheckCircle2, Copy, Eye, Globe, Languages, Laptop, Lock, Mail, Moon, Palette, QrCode, RefreshCw, Send, ShieldCheck, Smartphone, Sparkles, Sun, Undo2 } from "@/components/ui/fi-icons";
 import React, { useMemo, useState } from "react";
 import { z } from "zod";
 import { apiFetch, ApiError } from "@/lib/api/client";
@@ -820,7 +794,7 @@ function BrandingEditor({ data, onSaveSuccess }: { data: SettingsData; onSaveSuc
 
                     <label className="flex cursor-pointer items-center justify-between rounded-xl border border-line bg-surface p-3.5 hover:bg-surface-2/40">
                       <div>
-                        <p className="text-xs font-semibold text-ink">Pure White-Label (Hide "Powered by ColossusIQ")</p>
+                        <p className="text-xs font-semibold text-ink">Pure White-Label (Hide &quot;Powered by ColossusIQ&quot;)</p>
                         <p className="text-[11px] text-ink-3">Remove all platform watermarks, vendor links and footer badges</p>
                       </div>
                       <input

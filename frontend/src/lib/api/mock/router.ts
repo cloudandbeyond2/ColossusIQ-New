@@ -14,14 +14,13 @@ import { formatNumber } from "@/lib/utils";
 import { analyzeResume, chatReply, evaluateDescriptive, generate, interviewTurn } from "./ai";
 import { addCopilotCustomTopic, getCopilotTopicSuggestions } from "./copilot-ai";
 import { geminiImageOcr } from "@/lib/ai/gemini";
-import { MCQ_KEY, MOCK_TESTS, MOCK_TEST_SUMMARIES, PROJECTS, addLiveNotification } from "./fixtures";
-import { getDeliveryLogs, recordDeliveryLog } from "./notifications-engine";
+
 import { ROLE_HOMES } from "./homes";
-import { roleHomeFor, studentCourses, studentDashboard } from "./stream-content";
+import { roleHomeFor, studentCourses } from "./stream-content";
 import { dynamicInstitutionHome } from "./institution-home";
 import { dynamicFacultyHome } from "./faculty-home";
 import { dynamicHodHome } from "./hod-home";
-import { placementHome, placementSnapshot } from "./placement-stats";
+
 import { dynamicBiAnalytics } from "./bi-analytics";
 import { moduleData } from "./module-data";
 import { listStaff, createStaff, updateStaff, deleteStaff } from "./staff-store";
@@ -100,24 +99,8 @@ import {
 } from "./placement-analytics-store";
 import { UpdatePlacementTargetsInput } from "@/lib/api/placement-analytics-schemas";
 import { sendTestEmail, validateBranding, verifyDomain, withDomainStatus } from "./branding";
-import { CalendarError, calendarNotifications, createCalendarItem, deleteCalendarItem, getCalendarOverview, syncCampusEvents, updateCalendarItem } from "./academic-calendar";
-import {
-  CreateAicteActionInput,
-  CreateCalendarItemInput,
-  CreateClubInput,
-  CreateInterventionInput,
-  CreateSportInput,
-  SportRegisterInput,
-  CreateSupportActionInput,
-  EvaluationQueueItem,
-  UpdateAicteActionStatusInput,
-  UpdateAicteCommitteeInput,
-  UpdateAicteProfileInput,
-  UpdateReviewStatusInput,
-  CreateReportInputSchema,
-  CreateScheduleInputSchema,
-  Notification,
-} from "@/lib/api/schemas";
+import { CalendarError, createCalendarItem, deleteCalendarItem, getCalendarOverview, syncCampusEvents, updateCalendarItem } from "./academic-calendar";
+import { CreateAicteActionInput, CreateCalendarItemInput, CreateClubInput, CreateInterventionInput, CreateSportInput, SportRegisterInput, CreateSupportActionInput, EvaluationQueueItem, UpdateAicteActionStatusInput, UpdateAicteCommitteeInput, UpdateAicteProfileInput, UpdateReviewStatusInput, CreateReportInputSchema, CreateScheduleInputSchema } from "@/lib/api/schemas";
 import {
   ReportError,
   canGenerateReports,
@@ -216,7 +199,7 @@ import { dispatchRecords } from "./records-router";
 import { dispatchLearning } from "./learning";
 import { dispatchCourses } from "./course-builder";
 import { dispatchTeaching } from "./teaching";
-import { assignmentNotifications, dispatchAssignments } from "./assignments";
+import { dispatchAssignments } from "./assignments";
 import { dispatchKnowledge } from "./knowledge-base";
 import { campusAssistantChat } from "./campus-assistant";
 import { dispatchPolicy } from "./policy-assistant";
@@ -239,19 +222,19 @@ import { dispatchCertificateDesk } from "./certificate-desk";
 import { dispatchModuleAccessMine, dispatchModuleControl } from "./module-control";
 import { dispatchEventPlans } from "./event-plans";
 import { agentAllowed, AgentStoreError, getAgentStore, setAgentEnabled } from "./agent-store";
-import { dispatchNotices, noticeNotifications } from "./notices";
+import { dispatchNotices } from "./notices";
 import { dispatchContentDesk } from "./content-desk";
 import { dispatchCurriculum } from "./curriculum";
 import { dispatchCourseRoadmap } from "./course-roadmap";
 import { dispatchDocumentAiHistory } from "./document-history";
 import { dispatchIntegrations } from "./integrations";
 import { dispatchBilling } from "./billing";
-import { feeNotifications } from "@/lib/billing/reminders";
+
 import { getAssessmentById, loadDynamicAssessments, submitAssessmentTest } from "./assessments";
 import { platformHealth } from "./platform-pages";
 import { apiAreaOpen, apiAreaSlugs, disabledPairs, pairKey } from "@/lib/module-access";
 import { saveNaacReadiness } from "./naac-readiness";
-import { dispatchExperience, experienceNotifications } from "./experience";
+import { dispatchExperience } from "./experience";
 import { dispatchViva } from "./viva";
 import { dispatchResume } from "./resume";
 import { dispatchDrives } from "./drives";
@@ -659,14 +642,14 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
   if (segs[0] === "interview") return dispatchInterview(method, segs, rawBody, session);
   if (segs[0] === "roles-permissions") return dispatchRolesPermissions(method, segs, session);
   if (segs[0] === "drives") return dispatchDrives(method, segs, rawBody, session);
-  if (segs[0] === "employers") return dispatchEmployers(method, segs, rawBody, session, query);
-  if (segs[0] === "jobs") return dispatchJobs(method, segs, rawBody, session, query);
-  if (segs[0] === "alumni") return dispatchAlumni(method, segs, rawBody, session, query);
+  if (segs[0] === "employers") return dispatchEmployers(method, segs, rawBody, session);
+  if (segs[0] === "jobs") return dispatchJobs(method, segs, rawBody, session);
+  if (segs[0] === "alumni") return dispatchAlumni(method, segs, rawBody, session);
   if (LEARNING_AREAS.has(segs[0] ?? "")) return dispatchLearning(method, segs, rawBody, session, query);
   if (segs[0] === "students" && segs[1] !== "me") return dispatchStudents(method, segs, rawBody, session, query);
   if (segs[0] === "faculty") return dispatchFaculty(method, segs, rawBody, session, query);
   if (segs[0] === "event-plans") return dispatchEventPlans(method, segs, rawBody, session);
-  if (segs[0] === "clinical") return dispatchClinical(method, segs, rawBody, session, query);
+  if (segs[0] === "clinical") return dispatchClinical(method, segs, rawBody, session);
   const found = matchRoute(method, segs);
   if (!found) return notFound();
   const b = found.id;
@@ -1202,7 +1185,7 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
       const inCollege = session.college !== ALL_COLLEGES;
       const staticHome = ROLE_HOMES[role as Exclude<typeof session.role, "student">];
       const res = { ...roleHomeFor(staticHome, role, inCollege ? await collegeStream(session.college) : null, inCollege ? String((await getCollege(session.college))?.name ?? "College") : null) };
-      
+
       const userDept = await resolveUserDepartment(session);
       if (userDept) {
         res.department = userDept;
@@ -2517,8 +2500,8 @@ async function dispatchStudents(
       : (body as { items?: unknown[]; students?: unknown[] })?.items ||
         (body as { items?: unknown[]; students?: unknown[] })?.students ||
         [];
-    const targetCollege = isSuperAdmin ? ((body as any)?.collegeId || collegeId) : session.college;
-    const res = await importStudents(items as any, targetCollege);
+    const targetCollege = isSuperAdmin ? ((body as { collegeId?: string })?.collegeId || collegeId) : session.college;
+    const res = await importStudents(items as Parameters<typeof importStudents>[0], targetCollege);
     await audit(session.name, `Imported ${res.imported} students`, "Student Directory", {
       collegeId: targetCollege ?? undefined,
       actorSub: session.sub,
@@ -2536,7 +2519,7 @@ async function dispatchStudents(
         // keep as is
       }
     }
-    const data = (body as { data?: any })?.data || body;
+    const data = requestData<Parameters<typeof createStudent>[0]>(body);
     if (!data?.name || !data?.roll) {
       return err(400, "invalid_body", "Student name and roll number are required.");
     }
@@ -2561,7 +2544,7 @@ async function dispatchStudents(
         // keep as is
       }
     }
-    const data = (body as { data?: any })?.data || body;
+    const data = requestData<Parameters<typeof updateStudent>[1]>(body);
     const updated = await updateStudent(id, data, collegeId);
     if (!updated) return notFound();
     await audit(session.name, `Updated student ${updated.name}`, updated.roll, {
@@ -2588,6 +2571,10 @@ async function dispatchStudents(
 }
 
 // ── Faculty CRUD ────────────────────────────────────────────────────────────
+
+function requestData<T>(body: unknown): T {
+  return ((body as { data?: unknown })?.data ?? body) as T;
+}
 
 async function dispatchFaculty(
   method: string,
@@ -2618,7 +2605,7 @@ async function dispatchFaculty(
 
   // POST /faculty/attendance — record attendance session in PostgreSQL
   if (method === "POST" && segs.length === 2 && segs[1] === "attendance") {
-    const rec = rawBody as any;
+    const rec = rawBody as Partial<Parameters<typeof saveAttendanceSession>[0]>;
     if (!rec?.sectionId || !rec?.date) {
       return err(400, "invalid_body", "sectionId and date are required");
     }
@@ -2666,7 +2653,7 @@ async function dispatchFaculty(
 
   // POST /faculty/question-papers — save generated question paper
   if (method === "POST" && segs.length === 2 && segs[1] === "question-papers") {
-    const rec = rawBody as any;
+    const rec = rawBody as Partial<Parameters<typeof createQuestionPaper>[0]>;
     if (!rec?.courseCode || !rec?.markdown) {
       return err(400, "invalid_body", "courseCode and markdown are required");
     }
@@ -2693,7 +2680,7 @@ async function dispatchFaculty(
 
   // PATCH /faculty/question-papers/:id — update status
   if (method === "PATCH" && segs.length === 3 && segs[1] === "question-papers" && segs[2]) {
-    const updated = await updateQuestionPaper(segs[2], rawBody as any);
+    const updated = await updateQuestionPaper(segs[2], rawBody as Parameters<typeof updateQuestionPaper>[1]);
     if (!updated) return err(404, "not_found", "Question paper not found");
     return ok({ ok: true, paper: updated });
   }
@@ -2707,7 +2694,7 @@ async function dispatchFaculty(
 
   // POST /faculty/classes/extra — schedule compensatory class
   if (method === "POST" && segs.length === 3 && segs[1] === "classes" && segs[2] === "extra") {
-    const slot = rawBody as any;
+    const slot = rawBody as Parameters<typeof scheduleExtraClass>[0];
     const stream = (await collegeStream(session.college)) || "engineering";
     const added = scheduleExtraClass(slot, stream, `${session.college}:${session.sub}`);
     return ok({ ok: true, slot: added });
@@ -2728,7 +2715,7 @@ async function dispatchFaculty(
     if (typeof body === "string") {
       try { body = JSON.parse(body); } catch {}
     }
-    const data = (body as { data?: any })?.data || (body as any);
+    const data = requestData<Parameters<typeof createRemedialIntervention>[1]>(body);
     if (!data?.topic || !data?.sectionId) {
       return err(400, "invalid_body", "topic and sectionId are required");
     }
@@ -2742,7 +2729,7 @@ async function dispatchFaculty(
     if (typeof body === "string") {
       try { body = JSON.parse(body); } catch {}
     }
-    const data = (body as { data?: any })?.data || (body as any);
+    const data = requestData<{ status: Parameters<typeof updateRemedialStatus>[2] }>(body);
     if (!data?.status) {
       return err(400, "invalid_body", "status is required");
     }
@@ -2757,7 +2744,7 @@ async function dispatchFaculty(
     if (typeof body === "string") {
       try { body = JSON.parse(body); } catch {}
     }
-    const data = (body as { data?: any })?.data || (body as any);
+    const data = requestData<{ topic?: string; unit?: string }>(body);
     const topic = String(data?.topic || "Unit 3: Normalization & Functional Dependencies");
     const unit = String(data?.unit || "Unit 3");
     const worksheet = generateAiRemedialWorksheet(topic, unit);
@@ -2786,7 +2773,7 @@ async function dispatchFaculty(
     if (typeof body === "string") {
       try { body = JSON.parse(body); } catch { /* keep */ }
     }
-    const data = (body as { data?: any })?.data || body as any;
+    const data = requestData<Parameters<typeof createFaculty>[0]>(body);
     if (!data?.name) {
       return err(400, "invalid_body", "Faculty name is required.");
     }
@@ -2800,9 +2787,9 @@ async function dispatchFaculty(
         actorSub: session.sub,
       });
       return { status: 201, body: created };
-    } catch (e: any) {
+    } catch (e) {
       console.error("[POST /faculty] Error creating faculty:", e);
-      return err(400, "create_faculty_failed", e?.message || "Failed to create faculty member.");
+      return err(400, "create_faculty_failed", (e instanceof Error && e.message) || "Failed to create faculty member.");
     }
   }
 
@@ -2814,7 +2801,7 @@ async function dispatchFaculty(
     if (typeof body === "string") {
       try { body = JSON.parse(body); } catch { /* keep */ }
     }
-    const data = (body as { data?: any })?.data || body as any;
+    const data = requestData<Parameters<typeof updateFaculty>[1]>(body);
     try {
       const updated = await updateFaculty(id, data);
       if (!updated) return notFound();
@@ -2823,9 +2810,9 @@ async function dispatchFaculty(
         actorSub: session.sub,
       });
       return ok(updated);
-    } catch (e: any) {
+    } catch (e) {
       console.error("[PUT /faculty] Error updating faculty:", e);
-      return err(400, "update_faculty_failed", e?.message || "Failed to update faculty member.");
+      return err(400, "update_faculty_failed", (e instanceof Error && e.message) || "Failed to update faculty member.");
     }
   }
 
@@ -2841,15 +2828,14 @@ async function dispatchFaculty(
         actorSub: session.sub,
       });
       return ok({ ok: true, id });
-    } catch (e: any) {
+    } catch (e) {
       console.error("[DELETE /faculty] Error deleting faculty:", e);
-      return err(400, "delete_faculty_failed", e?.message || "Failed to delete faculty member.");
+      return err(400, "delete_faculty_failed", (e instanceof Error && e.message) || "Failed to delete faculty member.");
     }
   }
 
   return notFound();
 }
-
 
 function agentStoreFail(e: unknown): MockResult {
   if (e instanceof AgentStoreError) {
@@ -2865,7 +2851,7 @@ async function dispatchClinical(
   segs: string[],
   rawBody: unknown,
   session: SessionPayload,
-  _query: URLSearchParams
+
 ): Promise<MockResult> {
   let body: Record<string, unknown> = {};
   if (typeof rawBody === "string" && rawBody) {
@@ -2915,7 +2901,7 @@ async function dispatchStaff(
   const store = getStore().records;
   const res = RESOURCES.staff!;
 
-  let body: any = rawBody;
+  let body = rawBody as Record<string, unknown>;
   if (typeof rawBody === "string" && rawBody) {
     try {
       body = JSON.parse(rawBody);
@@ -3034,7 +3020,7 @@ async function dispatchStaff(
       postCollege
     );
 
-    const recordId = String((rec as any)?.id || staffId || "MED001");
+    const recordId = String(rec?.id || staffId || "MED001");
 
     return ok({
       ok: true,
@@ -3059,13 +3045,13 @@ async function dispatchStaff(
     const id = segs[2]!;
     const existing = await store.get(res, id);
     if (!existing || (session.college !== ALL_COLLEGES && existing.collegeId !== session.college)) return notFound();
-    const existingData: any = (existing as any).data || existing;
+    const existingData = (existing.data || existing) as Record<string, unknown>;
     const name = String(body?.name || existingData.fullName || existingData.name || "").trim();
     const nextRole = typeof body?.role === "string" && body.role.trim()
       ? body.role.trim()
       : deriveStaffRole(existingData);
     const roleFields = await mapRoleFields(nextRole, existing.collegeId);
-    const nextStatus = body?.status !== undefined ? toStoreStatus(body.status, existingData.status || "Active") : (existingData.status || "Active");
+    const nextStatus = body?.status !== undefined ? toStoreStatus(body.status, String(existingData.status || "Active")) : (String(existingData.status || "Active"));
     await store.update(
       res,
       id,
@@ -3079,7 +3065,7 @@ async function dispatchStaff(
         ...roleFields,
         status: nextStatus,
       },
-      (existing as any).version ?? 1
+      existing.version ?? 1
     );
     return ok({ ok: true });
   }

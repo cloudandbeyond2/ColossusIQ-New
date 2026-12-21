@@ -6,7 +6,7 @@ import { dispatch } from "@/lib/api/mock/router";
 import type { SessionPayload } from "@/lib/auth/session";
 import type { RoleHome } from "@/lib/api/schemas";
 import { groupedModules, inNav } from "@/config/modules";
-import { can, ROLE_PERMISSIONS, ROLE_META } from "@/lib/auth/roles";
+import { can, ROLE_META } from "@/lib/auth/roles";
 
 import { resetModuleAccessMemory, saveDisabledPairs } from "@/lib/module-access";
 

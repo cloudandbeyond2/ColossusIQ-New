@@ -1,5 +1,6 @@
 "use client";
 
+import { useMounted } from "@/components/ui/client-state";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "@/components/ui/fi-icons";
 import { useRouter } from "next/navigation";
@@ -19,11 +20,10 @@ export function CommandPalette({ role, onClose }: { role: Role; onClose: () => v
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
   const [active, setActive] = useState(0);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    setMounted(true);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {

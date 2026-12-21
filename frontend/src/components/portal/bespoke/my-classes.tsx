@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useKeyedState } from "@/components/ui/client-state";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import {
@@ -39,21 +40,16 @@ import {
   inputClass,
 } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
-import type {
-  AllocatedClassSection,
-  ClassTimetableSlot,
-  StudentRosterItem,
-  AttendanceSessionRecord,
-  FacultyAllocationProfile,
-} from "@/lib/api/mock/faculty-allocation";
+import type { AllocatedClassSection, StudentRosterItem, AttendanceSessionRecord, FacultyAllocationProfile } from "@/lib/api/mock/faculty-allocation";
 
 /* ── Tab Keys ────────────────────────────────────────────────────────────── */
+const EMPTY_SESSIONS: AttendanceSessionRecord[] = [];
 type ActiveTab = "sections" | "timetable" | "attendance" | "performance" | "history";
 
 /* ── Days of Week ────────────────────────────────────────────────────────── */
 const DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
-export function MyClassesModule({ role: _role }: { role?: Role }) {
+export function MyClassesModule({}: { role?: Role }) {
   const qc = useQueryClient();
 
   // Active view tab
@@ -69,7 +65,6 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
   });
 
   // Selected section for detailed views & attendance
-  const [selectedSectionId, setSelectedSectionId] = useState<string>("");
 
   // Modals state
   const [isAttendanceModalOpen, setIsAttendanceModalOpen] = useState(false);
@@ -101,15 +96,7 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
     queryFn: () => apiFetch("/api/v1/faculty/me/allocations", z.any()),
   });
 
-  // Default selected section once data loads
-  useEffect(() => {
-    if (profile?.assignedSections && profile.assignedSections.length > 0 && !selectedSectionId) {
-      const first = profile.assignedSections[0];
-      if (first) {
-        setSelectedSectionId(first.id);
-      }
-    }
-  }, [profile, selectedSectionId]);
+  const [selectedSectionId, setSelectedSectionId] = useKeyedState(profile?.assignedSections[0]?.id, profile?.assignedSections[0]?.id ?? "");
 
   /* ── 2. Fetch Attendance History ────────────────────────────────────────── */
   const { data: attendanceData } = useQuery<{ sessions: AttendanceSessionRecord[] }>({
@@ -117,7 +104,7 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
     queryFn: () => apiFetch("/api/v1/faculty/attendance", z.any()),
   });
 
-  const attendanceSessions = attendanceData?.sessions || profile?.recentAttendance || [];
+  const attendanceSessions = attendanceData?.sessions ?? profile?.recentAttendance ?? EMPTY_SESSIONS;
 
   /* ── 3. Fetch Roster for Selected Section ───────────────────────────────── */
   const currentSectionIdForRoster = rosterSection?.id || selectedSectionId;
@@ -127,7 +114,7 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
     enabled: Boolean(currentSectionIdForRoster),
   });
 
-  const studentsRoster = rosterData?.students || [];
+  const studentsRoster = useMemo(() => rosterData?.students ?? [], [rosterData]);
 
   /* ── 4. Interactive Attendance Marker State ──────────────────────────────── */
   const [attendanceDate, setAttendanceDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -135,25 +122,17 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
   const [attendanceTopic, setAttendanceTopic] = useState("");
   const [rosterSearch, setRosterSearch] = useState("");
   const [rosterStatusFilter, setRosterStatusFilter] = useState<"all" | "Present" | "Absent" | "Late" | "OD">("all");
-  const [attendanceMarks, setAttendanceMarks] = useState<Record<string, "Present" | "Absent" | "Late" | "OD">>({});
-  const [studentRemarks, setStudentRemarks] = useState<Record<string, string>>({});
 
   // History search, filter, and pagination state
   const [historySearch, setHistorySearch] = useState("");
   const [historySectionFilter, setHistorySectionFilter] = useState("all");
-  const [historyPage, setHistoryPage] = useState(1);
   const [historyPageSize, setHistoryPageSize] = useState(10);
+  const [historyPage, setHistoryPage] = useKeyedState(JSON.stringify([historySearch, historySectionFilter, historyPageSize]), 1);
 
-  // Sync attendance marks whenever student roster loads for a section
-  useEffect(() => {
-    if (studentsRoster.length > 0) {
-      const initial: Record<string, "Present" | "Absent" | "Late" | "OD"> = {};
-      studentsRoster.forEach((s) => {
-        initial[s.id] = s.status || "Present";
-      });
-      setAttendanceMarks(initial);
-    }
-  }, [studentsRoster]);
+  const initialMarks = useMemo(() => Object.fromEntries(
+    (rosterData?.students ?? []).map((s) => [s.id, s.status || "Present"])
+  ), [rosterData]);
+  const [attendanceMarks, setAttendanceMarks] = useKeyedState<Record<string, "Present" | "Absent" | "Late" | "OD">>(rosterData, initialMarks);
 
   // Attendance status counts
   const attendanceStats = useMemo(() => {
@@ -202,7 +181,6 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
         rollNo: s.rollNo,
         name: s.name,
         status: attendanceMarks[s.id] || "Present",
-        remark: studentRemarks[s.id] || undefined,
       }));
 
       return apiFetch("/api/v1/faculty/attendance", z.any(), {
@@ -234,7 +212,7 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
       showToast("Attendance marked and saved successfully!");
       setIsAttendanceModalOpen(false);
     },
-    onError: (err: any) => {
+    onError: (err) => {
       showToast(err?.message || "Failed to save attendance record", false);
     },
   });
@@ -273,7 +251,7 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
       showToast("Extra class added to schedule!");
       setIsExtraClassModalOpen(false);
     },
-    onError: (err: any) => {
+    onError: (err) => {
       showToast(err?.message || "Failed to schedule extra class", false);
     },
   });
@@ -300,7 +278,7 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
       if (!list.includes(s.section)) list.push(s.section);
     });
     return list;
-  }, [profile?.assignedSections]);
+  }, [profile]);
 
   const availableTermsList = useMemo(() => {
     if (!profile?.assignedSections) return [];
@@ -315,7 +293,7 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
       }
     });
     return Array.from(terms).sort();
-  }, [profile?.assignedSections]);
+  }, [profile]);
 
   /* ── Attendance History Filter & Pagination ─────────────────────────────── */
   const filteredHistory = useMemo(() => {
@@ -343,10 +321,6 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
     const start = (historyPage - 1) * historyPageSize;
     return filteredHistory.slice(start, start + historyPageSize);
   }, [filteredHistory, historyPage, historyPageSize]);
-
-  useEffect(() => {
-    setHistoryPage(1);
-  }, [historySearch, historySectionFilter, historyPageSize]);
 
   /* ── Export CSV Helper ──────────────────────────────────────────────────── */
   const handleExportCSV = () => {
@@ -431,7 +405,7 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
 
       return matchQuery && matchSemester;
     });
-  }, [profile?.assignedSections, searchQuery, semesterFilter]);
+  }, [profile, searchQuery, semesterFilter]);
 
   /* ── Timetable Slots for Selected Day ───────────────────────────────────── */
   const dayTimetable = useMemo(() => {
@@ -439,12 +413,12 @@ export function MyClassesModule({ role: _role }: { role?: Role }) {
     return profile.timetable
       .filter((slot) => slot.day === selectedDay)
       .sort((a, b) => a.period - b.period);
-  }, [profile?.timetable, selectedDay]);
+  }, [profile, selectedDay]);
 
   const activeSection = useMemo(() => {
     if (!profile?.assignedSections || profile.assignedSections.length === 0) return null;
     return profile.assignedSections.find((s) => s.id === selectedSectionId) || profile.assignedSections[0] || null;
-  }, [profile?.assignedSections, selectedSectionId]);
+  }, [profile, selectedSectionId]);
 
   /* ── Render States ──────────────────────────────────────────────────────── */
   if (isLoading) {

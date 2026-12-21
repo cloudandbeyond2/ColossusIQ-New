@@ -3,34 +3,14 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import {
-  AlertCircle,
-  CheckCircle2,
-  ChevronRight,
-  Code2,
-  ExternalLink,
-  Globe,
-  Layers,
-  Sparkles,
-  Users,
-} from "lucide-react";
+import { CheckCircle2, ChevronRight, Users } from "lucide-react";
 import { z } from "zod";
 import { apiFetch } from "@/lib/api/client";
 import { Project } from "@/lib/api/schemas";
 import type { Role } from "@/lib/auth/roles";
 import { ChartView } from "@/components/charts/chart-card";
 import { TemplateSkeleton } from "@/components/modules/shared";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  EmptyState,
-  Progress,
-  toneClasses,
-  toneForScore,
-} from "@/components/ui/primitives";
+import { Badge, Card, CardBody, CardHeader, EmptyState, Progress, toneClasses, toneForScore } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
 export function ProjectReviewModule({ role = "faculty" }: { role?: Role }) {

@@ -33,7 +33,7 @@ export async function loadDynamicAssessments(session: SessionPayload): Promise<M
 
       for (const [topic, qList] of grouped.entries()) {
         const topicSlug = slugify(topic) || "general";
-        const totalMarks = qList.reduce((acc, q) => acc + (typeof q.marks === "number" ? q.marks : 5), 0);
+
         const estDuration = Math.max(10, Math.min(60, qList.length * 5));
         const diff = typeof qList[0]?.difficulty === "string" ? qList[0].difficulty : "Medium";
 
@@ -103,9 +103,9 @@ export async function submitAssessmentTest(
   let mcqScore = 0;
   let mcqMax = 0;
   const answers: Array<{ questionId: string; correct: boolean | null; explanation: string }> = [];
-  const descriptive: Array<any> = [];
+  const descriptive: Array<{ questionId: string } & Awaited<ReturnType<typeof evaluateDescriptive>>> = [];
 
-  let allQuestions: any[] = [];
+  let allQuestions: Record<string, unknown>[] = [];
   if (id.startsWith("qb-")) {
     try {
       allQuestions = await getStore().records.all(RESOURCES.questions!, session.college);

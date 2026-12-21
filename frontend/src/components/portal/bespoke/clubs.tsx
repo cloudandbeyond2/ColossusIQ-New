@@ -32,15 +32,7 @@ import type { Role } from "@/lib/auth/roles";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { ConfirmDelete } from "@/components/crud/confirm-delete";
 import { LoadError } from "@/components/ui/load-error";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  EmptyState,
-  inputClass,
-  Spinner,
-} from "@/components/ui/primitives";
+import { Badge, Button, Card, EmptyState, inputClass, Spinner } from "@/components/ui/primitives";
 import { cn, formatNumber } from "@/lib/utils";
 
 const CATEGORIES = [

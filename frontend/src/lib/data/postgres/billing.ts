@@ -74,7 +74,11 @@ export const postgresBilling: BillingStore = {
         return { academicYear: r.academicYear, yearStart: day(r.yearStart), dueDate: day(r.dueDate), graceDays: r.graceDays, reminderDays: r.reminderDays, currency: r.currency as BillingSettings["currency"], autoLock: r.autoLock, lockStaff: r.lockStaff, fees: r.fees, updatedBy: r.updatedBy, updatedAt: r.updatedAt.toISOString() };
       }
       // Safe Raw SQL query fallback (works even if prisma client is in the process of generating)
-      const rows = await t().$queryRaw<any[]>`SELECT academic_year, year_start, due_date, grace_days, reminder_days, currency, auto_lock, lock_staff, fees, updated_by, updated_at FROM billing_settings WHERE id = 1`;
+      const rows = await t().$queryRaw<Array<{
+        academic_year: string; year_start: Date; due_date: Date; grace_days: number; reminder_days: number;
+        currency: string; auto_lock: boolean; lock_staff: boolean; fees: BillingSettings["fees"] | string;
+        updated_by: string; updated_at: Date;
+      }>>`SELECT academic_year, year_start, due_date, grace_days, reminder_days, currency, auto_lock, lock_staff, fees, updated_by, updated_at FROM billing_settings WHERE id = 1`;
       if (!rows || rows.length === 0) return null;
       const r = rows[0];
       return {

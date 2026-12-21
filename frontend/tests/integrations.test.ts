@@ -108,6 +108,7 @@ describe(".env.example", () => {
   it("documents every integration variable", () => {
     const text = readFileSync(".env.example", "utf8");
     const vars = INTEGRATIONS.flatMap((i) => [i.envProvider, ...(i.common ?? []).map((f) => f.env), ...i.providers.flatMap((p) => p.fields.map((f) => f.env))]).filter(Boolean) as string[];
-    for (const v of new Set(vars)) expect(text, v).toMatch(new RegExp(`^${v}=`, "m"));
+    const lines = text.split(/\r?\n/);
+    for (const v of new Set(vars)) expect(lines.some((line) => line.startsWith(v + "=")), v).toBe(true);
   });
 });

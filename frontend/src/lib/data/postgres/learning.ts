@@ -425,12 +425,12 @@ const CERT_INCLUDE = {
 type CertRow = Prisma.CertificateGetPayload<{ include: typeof CERT_INCLUDE }>;
 
 async function toCert(r: CertRow): Promise<Certificate> {
-  const actualName = r.student?.user?.fullName || r.studentName;
+  // Verification must use the name printed at issuance, even after profile edits.
   return {
     id: r.publicId,
     kind: label("CertificateKind", r.kind) as Certificate["kind"],
     studentSub: r.student.userId,
-    studentName: actualName,
+    studentName: r.studentName,
     collegeId: await collegePublic(r.collegeId),
     quizId: r.quiz.publicId,
     title: r.title,

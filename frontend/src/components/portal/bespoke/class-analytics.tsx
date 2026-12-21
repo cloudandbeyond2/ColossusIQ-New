@@ -3,63 +3,20 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import {
-  BarChart3,
-  TrendingUp,
-  AlertTriangle,
-  Users,
-  BookOpen,
-  CheckCircle2,
-  Sparkles,
-  Calendar,
-  Clock,
-  Search,
-  Filter,
-  Download,
-  Plus,
-  RefreshCw,
-  Send,
-  GraduationCap,
-  ChevronRight,
-  HelpCircle,
-  FileText,
-  Copy,
-  Printer,
-  X,
-  Target,
-  ArrowUpRight,
-  ShieldAlert,
-  Award,
-} from "@/components/ui/fi-icons";
+import { BarChart3, TrendingUp, AlertTriangle, Users, BookOpen, CheckCircle2, Sparkles, Calendar, Clock, Search, Download, Plus, RefreshCw, GraduationCap, ChevronRight, FileText, Copy, X, Target, ArrowUpRight, Award } from "@/components/ui/fi-icons";
 import { apiFetch } from "@/lib/api/client";
 import type { Role } from "@/lib/auth/roles";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  EmptyState,
-  Progress,
-  Spinner,
-  inputClass,
-} from "@/components/ui/primitives";
+import { Badge, Button, Card, EmptyState, Progress, Spinner, inputClass } from "@/components/ui/primitives";
 import { ChartCard } from "@/components/charts/chart-card";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { cn } from "@/lib/utils";
 import { toCsv } from "@/lib/csv";
-import type {
-  ClassAnalyticsResponse,
-  TopicMasteryDetail,
-  StudentDiagnosticItem,
-  RemedialInterventionRecord,
-  AiRemedialRecommendation,
-  AiRemedialWorksheetResult,
-} from "@/lib/api/mock/class-analytics-engine";
+import type { ClassAnalyticsResponse, TopicMasteryDetail, StudentDiagnosticItem, RemedialInterventionRecord, AiRemedialWorksheetResult } from "@/lib/api/mock/class-analytics-engine";
 
 /* ── Tab Keys ────────────────────────────────────────────────────────────── */
 type TabKey = "overview" | "topics" | "students" | "interventions" | "ai-remedial";
 
-export function ClassAnalyticsModule({ role: _role }: { role?: Role }) {
+export function ClassAnalyticsModule({}: { role?: Role }) {
   const qc = useQueryClient();
 
   // Navigation & Filtering
@@ -105,15 +62,11 @@ export function ClassAnalyticsModule({ role: _role }: { role?: Role }) {
   });
 
   // Keep selectedSectionId in sync once initial data arrives
-  const currentSection = useMemo(() => {
-    if (!data) return null;
-    return data.selectedSection;
-  }, [data]);
 
   /* ── 2. Mutations ──────────────────────────────────────────────────────── */
   // Create Remedial Intervention
   const createInterventionMutation = useMutation({
-    mutationFn: (body: any) =>
+    mutationFn: (body: unknown) =>
       apiFetch("/api/v1/faculty/remedial/interventions", z.any(), {
         method: "POST",
         body,
@@ -123,7 +76,7 @@ export function ClassAnalyticsModule({ role: _role }: { role?: Role }) {
       setIsScheduleModalOpen(false);
       void qc.invalidateQueries({ queryKey: ["faculty-class-analytics"] });
     },
-    onError: (err: any) => {
+    onError: (err) => {
       showToast(err?.message || "Failed to schedule intervention", false);
     },
   });
@@ -139,7 +92,7 @@ export function ClassAnalyticsModule({ role: _role }: { role?: Role }) {
       showToast("Intervention status updated!");
       void qc.invalidateQueries({ queryKey: ["faculty-class-analytics"] });
     },
-    onError: (err: any) => {
+    onError: (err) => {
       showToast(err?.message || "Failed to update status", false);
     },
   });
@@ -151,14 +104,14 @@ export function ClassAnalyticsModule({ role: _role }: { role?: Role }) {
         method: "POST",
         body: payload,
       }),
-    onSuccess: (res: any) => {
+    onSuccess: (res) => {
       if (res?.worksheet) {
         setActiveWorksheet(res.worksheet);
         setIsAiWorksheetModalOpen(true);
       }
       setIsGeneratingWorksheet(false);
     },
-    onError: (err: any) => {
+    onError: (err) => {
       setIsGeneratingWorksheet(false);
       showToast(err?.message || "Failed to generate AI remedial plan", false);
     },
@@ -187,7 +140,7 @@ export function ClassAnalyticsModule({ role: _role }: { role?: Role }) {
     }
 
     return list;
-  }, [data?.students, studentSearch, riskFilter]);
+  }, [data, studentSearch, riskFilter]);
 
   /* ── Chart Specs ──────────────────────────────────────────────────────── */
   const topicMasteryChartSpec = useMemo(() => {
@@ -203,7 +156,7 @@ export function ClassAnalyticsModule({ role: _role }: { role?: Role }) {
         Target: t.benchmark,
       })),
     };
-  }, [data?.topics]);
+  }, [data]);
 
   const assessmentTrendChartSpec = useMemo(() => {
     if (!data?.assessmentTrends) return null;
@@ -218,7 +171,7 @@ export function ClassAnalyticsModule({ role: _role }: { role?: Role }) {
         PassRate: a.passPercentage,
       })),
     };
-  }, [data?.assessmentTrends]);
+  }, [data]);
 
   const scoreDistributionChartSpec = useMemo(() => {
     if (!data?.scoreDistribution) return null;
@@ -232,7 +185,7 @@ export function ClassAnalyticsModule({ role: _role }: { role?: Role }) {
         Students: b.count,
       })),
     };
-  }, [data?.scoreDistribution]);
+  }, [data]);
 
   /* ── Export Handlers ──────────────────────────────────────────────────── */
   const handleExportPerformanceCsv = () => {
@@ -1187,7 +1140,7 @@ export function ClassAnalyticsModule({ role: _role }: { role?: Role }) {
                   <label className="font-semibold text-ink">Pedagogical Strategy *</label>
                   <select
                     value={schedStrategy}
-                    onChange={(e) => setSchedStrategy(e.target.value as any)}
+                    onChange={(e) => setSchedStrategy(e.target.value as typeof schedStrategy)}
                     className={cn(inputClass, "mt-1")}
                   >
                     <option value="Remedial Lecture">Remedial Lecture</option>

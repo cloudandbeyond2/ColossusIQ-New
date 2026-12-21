@@ -281,7 +281,7 @@ export function DepartmentFacultyModule({ role }: { role: Role }) {
       setShowAdd(false);
       showToast("Faculty member added successfully");
     },
-    onError: (err: any) => {
+    onError: (err) => {
       const msg = err?.message || "Failed to add faculty";
       showToast(msg, false);
     },
@@ -296,7 +296,7 @@ export function DepartmentFacultyModule({ role }: { role: Role }) {
       setEditing(null);
       showToast("Faculty member updated successfully");
     },
-    onError: (err: any) => {
+    onError: (err) => {
       const msg = err?.message || "Failed to update faculty";
       showToast(msg, false);
     },
@@ -311,7 +311,7 @@ export function DepartmentFacultyModule({ role }: { role: Role }) {
       setDeleting(null);
       showToast("Faculty member removed");
     },
-    onError: (err: any) => {
+    onError: (err) => {
       const msg = err?.message || "Failed to delete faculty";
       showToast(msg, false);
     },

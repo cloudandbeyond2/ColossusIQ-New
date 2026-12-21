@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { dataBackend } from "@/lib/data";
-import type { SessionPayload } from "@/lib/auth/session";
+
 import type {
   AlumniMemberItem,
   CreateAlumniBody,

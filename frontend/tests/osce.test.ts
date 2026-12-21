@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 
 import { dispatch } from "@/lib/api/mock/router";
 import type { SessionPayload } from "@/lib/auth/session";
-import type { OsceOverview } from "@/lib/api/osce-schemas";
+import type { OsceOverview, OsceStation, OsceSession, StudentOsceResult, SkillsLabEquipment, SkillsLabBooking } from "@/lib/api/osce-schemas";
 
 const hodSession: SessionPayload = {
   sub: "hod-med-1",
@@ -32,16 +32,6 @@ const studentSession: SessionPayload = {
   name: "Sneha Varma",
   tenant: "TNTU",
   college: "COL-1001",
-  mfa: true,
-  exp: 9999999999,
-};
-
-const adminSession: SessionPayload = {
-  sub: "admin-1",
-  role: "admin",
-  name: "Super Admin",
-  tenant: "TNTU",
-  college: "all",
   mfa: true,
   exp: 9999999999,
 };
@@ -85,7 +75,7 @@ describe("OSCE & Skills Simulation Lab API", () => {
       q
     );
     expect(bookingRes.status).toBe(200);
-    const booking = bookingRes.body as any;
+    const booking = bookingRes.body as SkillsLabBooking;
     // a student books as themselves, whatever name the form sent
     expect(booking.applicantName).toBe("Sneha Varma");
     expect(booking.applicantRole).toBe("Student");
@@ -119,7 +109,7 @@ describe("OSCE & Skills Simulation Lab API", () => {
       q
     );
     expect(createRes.status).toBe(200);
-    const station = createRes.body as any;
+    const station = createRes.body as OsceStation;
     expect(station.title).toBe("Pediatric Lumbar Puncture on Simulator");
     expect(station.checklist.length).toBe(4);
   });
@@ -142,7 +132,7 @@ describe("OSCE & Skills Simulation Lab API", () => {
       q
     );
     expect(sessRes.status).toBe(200);
-    const session = sessRes.body as any;
+    const session = sessRes.body as OsceSession;
     expect(session.title).toBe("Phase 3 Part 2 Comprehensive Clinical OSCE Circuit");
     expect(session.status).toBe("Scheduled");
   });
@@ -165,7 +155,7 @@ describe("OSCE & Skills Simulation Lab API", () => {
       q
     );
     expect(gradeRes.status).toBe(200);
-    const res = gradeRes.body as any;
+    const res = gradeRes.body as StudentOsceResult;
     expect(res.studentName).toBe("Mohamed Tariq");
     expect(res.grade).toBe("Distinction");
     expect(res.cbmeCertified).toBe(true);
@@ -182,7 +172,7 @@ describe("OSCE & Skills Simulation Lab API", () => {
       q
     );
     expect(approveRes.status).toBe(200);
-    const booking = approveRes.body as any;
+    const booking = approveRes.body as SkillsLabBooking;
     expect(booking.status).toBe("Approved");
   });
 
@@ -222,7 +212,7 @@ describe("OSCE & Skills Simulation Lab API", () => {
       q,
     );
     expect(res.status).toBe(200);
-    const graded = res.body as any;
+    const graded = res.body as StudentOsceResult;
     expect(graded.grade).toBe("Remediation Needed");
     expect(graded.cbmeCertified).toBe(false); // can't certify a failed station
     const after = await overview(hodSession);
@@ -254,21 +244,21 @@ describe("OSCE & Skills Simulation Lab API", () => {
     const body = { name: "Test Trainer", serialNo: "TT-0001", category: "Task Trainer", room: "Lab 9", status: "Operational", lastInspection: "2026-10-01", nextMaintenance: "2027-04-01", utilizationHoursWeek: 4 };
     const created = await dispatch("POST", ["osce", "equipment"], body, hodSession, q);
     expect(created.status).toBe(200);
-    expect((created.body as any).nmcComplianceStatus).toBe("Fully Compliant");
+    expect((created.body as SkillsLabEquipment).nmcComplianceStatus).toBe("Fully Compliant");
     expect((await dispatch("POST", ["osce", "equipment"], body, hodSession, q)).status).toBe(409);
     expect((await dispatch("POST", ["osce", "equipment"], body, studentSession, q)).status).toBe(403);
 
-    const id = (created.body as any).id as string;
+    const id = (created.body as SkillsLabEquipment).id as string;
     const patched = await dispatch("PATCH", ["osce", "equipment", id], { status: "Maintenance" }, hodSession, q);
     expect(patched.status).toBe(200);
-    expect((patched.body as any).nmcComplianceStatus).toBe("Action Needed");
+    expect((patched.body as SkillsLabEquipment).nmcComplianceStatus).toBe("Action Needed");
   });
 
   it("lets staff move a circuit through its statuses but not students", async () => {
     const exam = (await overview(hodSession)).sessions[0]!;
     const ok = await dispatch("PATCH", ["osce", "sessions", exam.id, "status"], { status: "In Progress" }, hodSession, q);
     expect(ok.status).toBe(200);
-    expect((ok.body as any).status).toBe("In Progress");
+    expect((ok.body as OsceSession).status).toBe("In Progress");
     expect((await dispatch("PATCH", ["osce", "sessions", exam.id, "status"], { status: "Completed" }, studentSession, q)).status).toBe(403);
   });
 });

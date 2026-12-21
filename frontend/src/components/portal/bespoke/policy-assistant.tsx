@@ -12,7 +12,7 @@ import { PolicyAnswer, PolicyOverview, POLICY_HISTORY_MAX, type PolicyTurn } fro
 import type { Role } from "@/lib/auth/roles";
 
 const KEY = ["policy", "overview"] as const;
-const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
+
 const time = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const problem = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong. Please try again.");
 
@@ -219,7 +219,7 @@ export function PolicyAssistantModule({ role }: { role: Role }) {
           {/* Responsive Header */}
           <div className="flex items-start justify-between gap-2.5 p-3 sm:p-5 border-b border-line/40 min-w-0">
             <div className="min-w-0 flex-1">
-              <h3 className="font-sans text-sm sm:text-base font-semibold tracking-tight text-ink">Ask about your college's policies</h3>
+              <h3 className="font-sans text-sm sm:text-base font-semibold tracking-tight text-ink">Ask about your college&apos;s policies</h3>
               <p className="mt-0.5 text-xs sm:text-sm text-ink-3 line-clamp-1 sm:line-clamp-none">
                 Answers come strictly from approved documents with verified citations.
               </p>

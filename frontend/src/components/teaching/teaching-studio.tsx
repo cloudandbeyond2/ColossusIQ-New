@@ -889,7 +889,7 @@ export function SharedSummariesHistory({ sources }: { sources?: TeachingSources 
       }
     }
     return Array.from(set).sort();
-  }, [sources?.courses, shared.data]);
+  }, [sources, shared.data]);
 
   const filtered = useMemo(() => {
     const data = shared.data ?? [];

@@ -1,30 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AlertCircle,
-  ArrowUpRight,
-  Bookmark,
-  BookmarkCheck,
-  Building2,
-  Calendar,
-  CheckCircle2,
-  ChevronRight,
-  Clock,
-  ExternalLink,
-  FileText,
-  Filter,
-  GraduationCap,
-  Layers,
-  MapPin,
-  Search,
-  Send,
-  Sparkles,
-  TrendingUp,
-  Undo2,
-  X,
-  Zap,
-} from "@/components/ui/fi-icons";
+import { AlertCircle, Bookmark, BookmarkCheck, Building2, Calendar, CheckCircle2, FileText, GraduationCap, MapPin, Search, Send, Sparkles, TrendingUp, Zap } from "@/components/ui/fi-icons";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { z } from "zod";
@@ -38,18 +15,7 @@ import {
   type WithdrawJobBody,
 } from "@/lib/api/jobs-schemas";
 import { TemplateSkeleton } from "@/components/modules/shared";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  EmptyState,
-  Progress,
-  Skeleton,
-  Spinner,
-  inputClass,
-} from "@/components/ui/primitives";
+import { Badge, Button, Card, EmptyState, Spinner, inputClass } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/lib/auth/roles";
 import { Modal } from "./assignments-shared";
@@ -68,7 +34,7 @@ export function JobsModule({ role }: { role: Role }) {
   return <StudentJobsView role={role} />;
 }
 
-function StudentJobsView({ role }: { role: Role }) {
+function StudentJobsView({}: { role: Role }) {
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: JOBS_KEY,
@@ -86,7 +52,6 @@ function StudentJobsView({ role }: { role: Role }) {
   const [applyJob, setApplyJob] = useState<JobItem | null>(null);
   const [coverNotes, setCoverNotes] = useState("");
   const [resumeChoice, setResumeChoice] = useState("Primary ATS Verified Resume");
-  const [withdrawingJobId, setWithdrawingJobId] = useState<string | null>(null);
 
   // Mutations
   const applyMutation = useMutation({
@@ -102,7 +67,7 @@ function StudentJobsView({ role }: { role: Role }) {
     mutationFn: (body: WithdrawJobBody) => apiFetch("/api/v1/jobs/withdraw", Ok, { method: "POST", body }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: JOBS_KEY });
-      setWithdrawingJobId(null);
+
     },
   });
 
@@ -347,7 +312,6 @@ function StudentJobsView({ role }: { role: Role }) {
       {activeTab === "applications" ? (
         <ApplicationsTrackerView
           applications={applications}
-          jobs={overview.jobs}
           onWithdraw={(jobId) => withdrawMutation.mutate({ jobId })}
           withdrawing={withdrawMutation.isPending}
         />
@@ -515,7 +479,6 @@ function JobCard({
   onOpenApply: () => void;
   onToggleSave: () => void;
 }) {
-  const matchTone = job.matchScore >= 85 ? "teal" : job.matchScore >= 70 ? "sky" : "amber";
 
   return (
     <Card className="group relative flex flex-col justify-between overflow-hidden border-line transition-all hover:border-brand/40 hover:shadow-md">
@@ -665,12 +628,10 @@ function JobCard({
 
 function ApplicationsTrackerView({
   applications,
-  jobs,
   onWithdraw,
   withdrawing,
 }: {
   applications: JobApplication[];
-  jobs: JobItem[];
   onWithdraw: (jobId: string) => void;
   withdrawing: boolean;
 }) {
@@ -696,7 +657,7 @@ function ApplicationsTrackerView({
 
       <div className="space-y-4">
         {applications.map((app) => {
-          const matchedJob = jobs.find((j) => j.id === app.jobId);
+
           const stageIdx = app.stage - 1;
 
           return (
@@ -961,7 +922,7 @@ function JobDetailDialog({
 
 function ApplyDialog({
   job,
-  student,
+
   resumeChoice,
   setResumeChoice,
   coverNotes,

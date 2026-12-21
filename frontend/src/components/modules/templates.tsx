@@ -1,8 +1,9 @@
 "use client";
 
+import { useKeyedState } from "@/components/ui/client-state";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CheckCircle2, ChevronLeft, ChevronRight, Circle, Clock, Copy, Download, Eye, Filter, History, Layers, Plus, Printer, RotateCw, Search, Sparkles, Trash2, X } from "@/components/ui/fi-icons";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import { ConfirmDelete } from "@/components/crud/confirm-delete";
 import type {
@@ -83,13 +84,9 @@ export function ListTemplate({ data, mod }: { data: ListData; mod: ModuleDef }) 
     });
   }, [data, q, filter]);
 
-  const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  // Reset page to 1 when search or filter changes
-  useEffect(() => {
-    setPage(1);
-  }, [q, filter]);
+  const [page, setPage] = useKeyedState(JSON.stringify([q, filter]), 1);
 
   const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
   const pagedRows = useMemo(() => {
@@ -500,14 +497,11 @@ const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 export function SettingsTemplate({ data, mod }: { data: SettingsData; mod?: ModuleDef }) {
   const qc = useQueryClient();
   const initial = useMemo(() => Object.fromEntries(data.sections.flatMap((s) => s.fields.map((f) => [f.id, f.value]))), [data]);
-  const [values, setValues] = useState<Record<string, string | boolean>>(initial);
+  const [values, setValues] = useKeyedState<Record<string, string | boolean>>(initial, initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setValues(initial);
-  }, [initial]);
 
   const dirty = JSON.stringify(values) !== JSON.stringify(initial);
 
@@ -779,7 +773,7 @@ export function GalleryTemplate({ data }: { data: GalleryData }) {
       {filteredItems.length === 0 ? (
         <Card className="p-8 text-center border-dashed border-line">
           <p className="text-sm font-medium text-ink">No labs match this department filter.</p>
-          <p className="mt-1 text-xs text-ink-3">Try choosing "All" or clearing the search query.</p>
+          <p className="mt-1 text-xs text-ink-3">Try choosing &quot;All&quot; or clearing the search query.</p>
           <Button
             size="sm"
             variant="secondary"
@@ -849,7 +843,7 @@ interface ParsedFlashcard {
 function extractFlashcards(md: string): ParsedFlashcard[] {
   if (!md || !/Flashcard\s+\d+/i.test(md)) return [];
   const cards: ParsedFlashcard[] = [];
-  const sections = md.split(/(?:#{1,4}\s*)?Flashcard\s+(\d+)[:\s-]*/i);
+  const sections = md.replace(/#{1,4}\s*(?=Flashcard\s+\d+)/gi, "").split(/Flashcard\s+(\d+)[:\s-]*/i);
   for (let i = 1; i < sections.length; i += 2) {
     const num = parseInt(sections[i] || "0", 10);
     const body = sections[i + 1] || "";
@@ -1421,9 +1415,6 @@ export function GeneratorTemplate({ data, mod }: { data: GeneratorData; mod: Mod
   const [topicRefreshTick, setTopicRefreshTick] = useState<number>(0);
   const [manualTopicMode, setManualTopicMode] = useState<boolean>(false);
   const [copied, setCopied] = useState(false);
-  const [activeCardIndex, setActiveCardIndex] = useState(0);
-  const [isFlipped, setIsFlipped] = useState(false);
-  const [viewMode, setViewMode] = useState<"interactive" | "all">("interactive");
   const [currentOutput, setCurrentOutput] = useState<{
     markdown: string;
     title: string;
@@ -1527,11 +1518,9 @@ export function GeneratorTemplate({ data, mod }: { data: GeneratorData; mod: Mod
     return activeMarkdown ? extractFlashcards(activeMarkdown) : [];
   }, [activeMarkdown]);
 
-  useEffect(() => {
-    setActiveCardIndex(0);
-    setIsFlipped(false);
-    setViewMode("interactive");
-  }, [activeMarkdown]);
+  const [activeCardIndex, setActiveCardIndex] = useKeyedState(activeMarkdown, 0);
+  const [isFlipped, setIsFlipped] = useKeyedState(activeMarkdown, false);
+  const [viewMode, setViewMode] = useKeyedState<"interactive" | "all">(activeMarkdown, "interactive");
 
   const downloadMarkdown = () => {
     if (!activeMarkdown) return;
@@ -1578,12 +1567,9 @@ export function GeneratorTemplate({ data, mod }: { data: GeneratorData; mod: Mod
     setActiveTab("generate");
   };
 
-  const [historyPage, setHistoryPage] = useState<number>(1);
   const [historyPageSize, setHistoryPageSize] = useState<number>(6);
 
-  useEffect(() => {
-    setHistoryPage(1);
-  }, [historySearch]);
+  const [historyPage, setHistoryPage] = useKeyedState(historySearch, 1);
 
   const historyList: DocumentHistoryItem[] = historyQuery.data?.history || [];
   const filteredHistory = historyList.filter((item: DocumentHistoryItem) => {

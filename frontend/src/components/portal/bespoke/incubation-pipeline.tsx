@@ -57,7 +57,7 @@ const VIEWS = [
   { id: "board", label: "Board view", icon: "square-kanban" },
 ] as const;
 
-export function IncubationPipelineModule({ role: _role }: { role?: Role }) {
+export function IncubationPipelineModule({}: { role?: Role }) {
   const qc = useQueryClient();
   const { toast, show, dismiss } = useToast();
   const [pickedCohort, setPickedCohort] = useState("");

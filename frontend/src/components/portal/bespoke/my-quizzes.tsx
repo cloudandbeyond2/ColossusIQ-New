@@ -19,7 +19,7 @@ export function MyQuizzesModule() {
   const [deptFilter, setDeptFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
 
-  const quizzes = list.data ?? [];
+  const quizzes = useMemo(() => list.data ?? [], [list.data]);
   const departments = useMemo(() => Array.from(new Set(quizzes.map((q) => q.department))).sort(), [quizzes]);
 
   const filteredQuizzes = useMemo(() => {

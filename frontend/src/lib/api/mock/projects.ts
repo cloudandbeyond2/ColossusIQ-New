@@ -1,5 +1,5 @@
 import "server-only";
-import type { SessionPayload } from "@/lib/auth/session";
+
 import type {
   CreateProjectInput,
   FacultyReviewInput,

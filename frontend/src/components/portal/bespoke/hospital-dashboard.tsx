@@ -30,7 +30,7 @@ import type { Role } from "@/lib/auth/roles";
 
 type TabKey = "overview" | "departments" | "rotations" | "nmc-compliance" | "census-log";
 
-export function HospitalDashboardModule({ role }: { role: Role }) {
+export function HospitalDashboardModule({}: { role: Role }) {
   const qc = useQueryClient();
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [selectedCategory, setSelectedCategory] = useState<string>("All Categories");

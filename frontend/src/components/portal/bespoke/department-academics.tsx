@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { z } from "zod";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -20,7 +20,7 @@ import {
 import { apiFetch } from "@/lib/api/client";
 import type { Role } from "@/lib/auth/roles";
 import { TemplateSkeleton } from "@/components/modules/shared";
-import { LoadError } from "@/components/ui/load-error";
+
 import { Badge, Button, Card } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
@@ -81,17 +81,17 @@ const DashboardDataSchema = z.object({
   if (raw.data) return raw.data;
   const kpis: z.infer<typeof DeptKpiSchema>[] = raw.kpis ?? [];
   return DeptAcademicsDataSchema.parse({
-    department: (raw as any).department ?? "Department",
-    batch: (raw as any).batch ?? "2024-25",
-    exam: (raw as any).exam ?? "End Semester",
-    overallPassRate: (raw as any).overallPassRate ?? 78,
-    totalStudents: (raw as any).totalStudents ?? 0,
-    atRiskCount: (raw as any).atRiskCount ?? 0,
-    avgMarks: (raw as any).avgMarks ?? 0,
+    department: raw.department ?? "Department",
+    batch: raw.batch ?? "2024-25",
+    exam: raw.exam ?? "End Semester",
+    overallPassRate: raw.overallPassRate ?? 78,
+    totalStudents: raw.totalStudents ?? 0,
+    atRiskCount: raw.atRiskCount ?? 0,
+    avgMarks: raw.avgMarks ?? 0,
     kpis,
-    subjects: (raw as any).subjects ?? [],
-    semesterSummary: (raw as any).semesterSummary ?? [],
-    insights: (raw as any).insights ?? [],
+    subjects: raw.subjects ?? [],
+    semesterSummary: raw.semesterSummary ?? [],
+    insights: raw.insights ?? [],
   });
 });
 
@@ -279,7 +279,7 @@ export function DepartmentAcademicsModule({ role }: { role: Role }) {
 
   const { data: raw, isPending, isError, refetch } = useQuery({
     queryKey: ["department-academics", role],
-    queryFn: () => apiFetch("/api/v1/modules/department-academics", DashboardDataSchema as any),
+    queryFn: () => apiFetch("/api/v1/modules/department-academics", DashboardDataSchema),
     staleTime: 60_000,
   });
 
@@ -294,7 +294,6 @@ export function DepartmentAcademicsModule({ role }: { role: Role }) {
   const bestSubjects = [...d.subjects].sort((a, b) => b.passRate - a.passRate).slice(0, 3);
 
   const overallMaxPassRate = d.semesterSummary.reduce((acc, s) => s.passRate > acc ? s.passRate : acc, 1);
-  const overallMaxEnrolled = d.semesterSummary.reduce((acc, s) => s.enrolled > acc ? s.enrolled : acc, 1);
 
   return (
     <div className="space-y-6 pb-10">

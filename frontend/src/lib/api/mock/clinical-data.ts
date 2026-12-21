@@ -89,7 +89,11 @@ export function resetClinicalMemory() {
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
-const strip = <T extends { college: string }>({ college: _c, ...rest }: T) => structuredClone(rest);
+const strip = <T extends { college: string }>(row: T) => {
+  const copy: Omit<T, "college"> & { college?: string } = structuredClone(row);
+  delete copy.college;
+  return copy;
+};
 
 const memoryClinical: ClinicalData = {
   async cases(college, studentSub) {

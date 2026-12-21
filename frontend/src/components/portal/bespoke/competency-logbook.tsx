@@ -397,7 +397,7 @@ export function CompetencyLogbookModule() {
                 <span className="font-semibold text-[var(--ink)]">Student:</span> {certifying.studentName} {certifying.rollNo ? `(${certifying.rollNo})` : ""}
                 {certifying.notes && (
                   <div className="mt-1 text-[11px] text-[var(--ink-3)] italic">
-                    "{certifying.notes}"
+                    &quot;{certifying.notes}&quot;
                   </div>
                 )}
               </div>

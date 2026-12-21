@@ -118,8 +118,6 @@ const ENGINEERING_DOMAINS = [
   "Cybersecurity & Blockchain",
 ];
 
-const POPULAR_DOMAINS = ENGINEERING_DOMAINS;
-
 const MEDICAL_MENTORS = [
   "Dr. K. Senthil Kumar, MD (Anatomy)",
   "Dr. S. Meenakshi Sundaram, MBBS, MD",
@@ -135,8 +133,6 @@ const ENGINEERING_MENTORS = [
   "Dr. P. Vasanthi",
   "Prof. A. Senthilkumar",
 ];
-
-const DEFAULT_MENTORS = ENGINEERING_MENTORS;
 
 const StaffMemberSimple = z.object({
   name: z.string(),
@@ -1011,30 +1007,22 @@ function CreateProjectModal({
   const [domain, setDomain] = useState(domainsList[0]!);
   const [customDomain, setCustomDomain] = useState("");
   const [mentor, setMentor] = useState(mentorsList[0]!);
-  const [selectedTeammates, setSelectedTeammates] = useState<string[]>(["Lead Student (You)"]);
+
   const [description, setDescription] = useState("");
   const [repoUrl, setRepoUrl] = useState("");
-  const [docUrl, setDocUrl] = useState("");
-
-  const toggleTeammate = (name: string) => {
-    setSelectedTeammates((prev) =>
-      prev.includes(name) ? prev.filter((m) => m !== name) : [...prev, name]
-    );
-  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    const finalTeam = selectedTeammates.map((t) => (t.startsWith("Lead Student") ? "Lead Student" : t));
 
     onSubmit({
       title: title.trim(),
       domain: domain === "Other" && customDomain ? customDomain.trim() : domain,
       mentor,
-      team: finalTeam.length ? finalTeam : ["Lead Student"],
+      team: ["Lead Student"],
       description,
       repoUrl: repoUrl.trim() || undefined,
-      docUrl: docUrl.trim() || undefined,
+
     });
   };
 
@@ -1191,7 +1179,7 @@ function StageDeliverableModal({
   onClose,
   onSubmit,
   isSubmitting,
-  isMedical: _isMedical,
+
 }: {
   project: Project;
   onClose: () => void;
@@ -1341,7 +1329,7 @@ function FacultyReviewModal({
   onClose,
   onSubmit,
   isSubmitting,
-  isMedical: _isMedical,
+
 }: {
   project: Project;
   onClose: () => void;

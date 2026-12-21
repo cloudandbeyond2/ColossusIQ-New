@@ -7,10 +7,10 @@ const prisma = new PrismaClient();
 
 async function main() {
   try {
-    const colleges: any[] = await prisma.$queryRawUnsafe(`SELECT id, public_id, name FROM colleges ORDER BY public_id ASC`);
+    const colleges: { id: string; public_id: string; name: string }[] = await prisma.$queryRawUnsafe(`SELECT id, public_id, name FROM colleges ORDER BY public_id ASC`);
     console.log("Found colleges in PostgreSQL:", colleges.map(c => `${c.public_id}: ${c.name} (${c.id})`));
 
-    const existingDrives: any[] = await prisma.$queryRawUnsafe(`SELECT count(*) as count FROM placement_drives`);
+    const existingDrives: { count: bigint }[] = await prisma.$queryRawUnsafe(`SELECT count(*) as count FROM placement_drives`);
     console.log("Current placement_drives count:", existingDrives[0]?.count);
 
     if (colleges.length === 0) {
@@ -18,11 +18,11 @@ async function main() {
       return;
     }
 
-    const col1001 = colleges.find(c => c.public_id === "COL-1001") || colleges[0];
+    const col1001 = colleges.find(c => c.public_id === "COL-1001") || colleges[0]!;
     console.log(`Seeding sample placement drives for ${col1001.name} (${col1001.public_id})...`);
 
     // Let's check how many drives exist for this college
-    const collegeDrives: any[] = await prisma.$queryRawUnsafe(`SELECT count(*) as count FROM placement_drives WHERE college_id = $1::uuid`, col1001.id);
+    const collegeDrives: { count: bigint }[] = await prisma.$queryRawUnsafe(`SELECT count(*) as count FROM placement_drives WHERE college_id = $1::uuid`, col1001.id);
     console.log(`Drives for ${col1001.public_id}:`, collegeDrives[0]?.count);
 
     const drivesToSeed = [
@@ -150,7 +150,7 @@ async function main() {
 
     for (const d of drivesToSeed) {
       // Check duplicate
-      const dup: any[] = await prisma.$queryRawUnsafe(
+      const dup: { id: string }[] = await prisma.$queryRawUnsafe(
         `SELECT id FROM placement_drives WHERE college_id = $1::uuid AND lower(company) = lower($2) AND lower(role_title) = lower($3) AND drive_date = $4`,
         col1001.id, d.company, d.role_title, d.drive_date
       );
@@ -176,11 +176,11 @@ async function main() {
       console.log(`Inserted drive: ${d.company} - ${d.role_title} (${d.status})`);
     }
 
-    const afterCount: any[] = await prisma.$queryRawUnsafe(`SELECT count(*) as count FROM placement_drives WHERE college_id = $1::uuid`, col1001.id);
+    const afterCount: { count: bigint }[] = await prisma.$queryRawUnsafe(`SELECT count(*) as count FROM placement_drives WHERE college_id = $1::uuid`, col1001.id);
     console.log(`Total placement_drives for ${col1001.public_id} now:`, afterCount[0]?.count);
 
-  } catch (err: any) {
-    console.error("Database error:", err.message || err);
+  } catch (err) {
+    console.error("Database error:", err instanceof Error ? err.message : err);
   } finally {
     await prisma.$disconnect();
   }

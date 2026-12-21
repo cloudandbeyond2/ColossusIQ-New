@@ -61,6 +61,11 @@ interface Course {
   version?: number;
 }
 
+function courseHours(type: CourseType, credits: number) {
+  if (type === "Lab" || type === "Practical / skills lab" || type === "Clinical posting") return credits * 30;
+  return credits * (type === "Theory + Lab" ? 20 : 15);
+}
+
 const RawCourseItemSchema = z.object({
   id: z.string(),
   code: z.string(),
@@ -101,10 +106,7 @@ const RawCourseItemSchema = z.object({
     "Theory";
 
   const numCredits = r.credits ?? 3;
-  const multiplier =
-    mappedType === "Lab" || mappedType === "Practical / skills lab" || mappedType === "Clinical posting" ? 30 :
-    mappedType === "Theory + Lab" ? 20 : 15;
-  const calculatedHours = r.hours || numCredits * multiplier;
+  const calculatedHours = r.hours ?? courseHours(mappedType, numCredits);
 
   return {
     id: r.id,
@@ -289,10 +291,7 @@ function CourseModal({
               value={form.type}
               onChange={(e) => {
                 const newType = e.target.value as CourseType;
-                const multiplier =
-                  newType === "Lab" || newType === "Practical / skills lab" || newType === "Clinical posting" ? 30 :
-                  newType === "Theory + Lab" ? 20 : 15;
-                setForm((p) => ({ ...p, type: newType, hours: p.credits * multiplier }));
+                setForm((p) => ({ ...p, type: newType, hours: courseHours(newType, p.credits) }));
               }}
             >
               {COURSE_TYPES.map((t) => <option key={t}>{t}</option>)}
@@ -318,22 +317,20 @@ function CourseModal({
               value={form.credits}
               onChange={(e) => {
                 const c = Math.min(Math.max(Number(e.target.value) || 1, 1), 6);
-                const multiplier =
-                  form.type === "Lab" || form.type === "Practical / skills lab" || form.type === "Clinical posting" ? 30 :
-                  form.type === "Theory + Lab" ? 20 : 15;
-                setForm((p) => ({ ...p, credits: c, hours: c * multiplier }));
+                setForm((p) => ({ ...p, credits: c, hours: courseHours(p.type, c) }));
               }}
             />
           </Field>
-          <Field label={`Hours / ${def.termLabel}`} htmlFor="course-hours">
+          <Field label={`Hours / ${def.termLabel} (calculated)`} htmlFor="course-hours">
             <input
               id="course-hours"
               className={inputClass}
               type="number"
-              min={0}
+              readOnly
               value={form.hours}
-              onChange={(e) => set("hours", Number(e.target.value))}
+              aria-describedby="course-hours-note"
             />
+            <p id="course-hours-note" className="text-xs text-ink-3">Based on course type and credits.</p>
           </Field>
           <Field label={def.termLabel} htmlFor="course-sem">
             <select
@@ -431,7 +428,7 @@ export function CourseManagementModule({ role }: { role: Role }) {
     staleTime: 30_000,
   });
 
-  const courses: Course[] = data ?? [];
+  const courses: Course[] = useMemo(() => data ?? [], [data]);
 
   const saveMutation = useMutation({
     mutationFn: async (payload: CourseForm & { id?: string; version?: number }) => {

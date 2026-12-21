@@ -7,31 +7,8 @@ import { apiFetch } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { z } from "zod";
 import type { Role } from "@/lib/auth/roles";
-import {
-  OsceOverviewSchema,
-  OsceOverview,
-  OsceStation,
-  OsceSession,
-  SkillsLabBooking,
-  StudentOsceResult,
-  SkillsLabEquipment,
-  CreateOsceStationInput,
-  CreateOsceSessionInput,
-  CreateSkillsLabBookingInput,
-  UpdateBookingStatusInput,
-  GradeStudentOsceInput,
-} from "@/lib/api/osce-schemas";
-import {
-  Card,
-  CardHeader,
-  CardBody,
-  Badge,
-  Button,
-  Progress,
-  inputClass,
-  EmptyState,
-  toneForStatus,
-} from "@/components/ui/primitives";
+import { OsceOverviewSchema, OsceOverview, OsceStation, CreateOsceStationInput, CreateOsceSessionInput, CreateSkillsLabBookingInput, GradeStudentOsceInput } from "@/lib/api/osce-schemas";
+import { Card, CardBody, Badge, Button, Progress, inputClass, EmptyState, toneForStatus } from "@/components/ui/primitives";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { Fi } from "@/components/ui/icon";
 import { toCsv } from "@/lib/csv";
@@ -65,7 +42,7 @@ export function OsceModule({ role }: { role: Role }) {
   const [stationNmcCode, setStationNmcCode] = useState("IM-12.1");
   const [stationRoom, setStationRoom] = useState("Skills Cubicle 2");
   const [stationManikin, setStationManikin] = useState("Adult Simulator Arm");
-  const [stationCriticalReq, setStationCriticalReq] = useState(true);
+  const stationCriticalReq = true;
   const [stationCriticalDesc, setStationCriticalDesc] = useState("Verify patient identity and ensure sterile technique throughout.");
   const [checklistSteps, setChecklistSteps] = useState<Array<{ step: string; maxMarks: number; isCritical: boolean; category: "Preparation" | "Execution" | "Patient Safety" | "Communication" }>>([
     { step: "Patient introduction, consent and hand hygiene", maxMarks: 4, isCritical: false, category: "Preparation" },

@@ -51,7 +51,7 @@ const shortDate = (iso: string) => {
   return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 };
 
-export function ShortlistsModule({ role: _role }: { role?: Role }) {
+export function ShortlistsModule({}: { role?: Role }) {
   const qc = useQueryClient();
   const { toast, show, dismiss } = useToast();
   const [search, setSearch] = useState("");

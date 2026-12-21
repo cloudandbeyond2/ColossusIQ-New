@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { DRIVE_TYPES } from "./drive-schemas";
 
 export const JOB_TYPES = [
   "On-campus",

@@ -83,7 +83,7 @@ function downloadCandidates(job: PlacementJobItem) {
   ]);
 }
 
-export function PlacementJobsModule({ role: _role }: { role: Role }) {
+export function PlacementJobsModule({}: { role: Role }) {
   const qc = useQueryClient();
   const { toast, show, dismiss } = useToast();
   const q = useQuery({ queryKey: JOBS_KEY, queryFn: () => apiFetch("/api/v1/jobs", PlacementJobsOverview), refetchInterval: 30_000 });

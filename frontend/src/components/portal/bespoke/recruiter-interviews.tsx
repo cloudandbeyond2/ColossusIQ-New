@@ -47,7 +47,7 @@ const isToday = (i: InterviewScheduleItem) => i.status === "Scheduled" && i.date
 const awaitingFeedback = (i: InterviewScheduleItem) => i.status === "Completed" && i.recommendation === "Pending Evaluation";
 const canJoin = (i: InterviewScheduleItem) => !!i.meetingLink && (i.status === "Scheduled" || i.status === "In Progress" || i.status === "Rescheduled");
 
-export function RecruiterInterviewsModule({ role: _role }: { role?: Role }) {
+export function RecruiterInterviewsModule({}: { role?: Role }) {
   const qc = useQueryClient();
   const { toast, show, dismiss } = useToast();
   const [status, setStatus] = useState<"All" | InterviewStatus>("All");

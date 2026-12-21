@@ -1,8 +1,9 @@
 "use client";
 
+import { useKeyedState } from "@/components/ui/client-state";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import { Fi } from "@/components/ui/icon";
 import { LoadError } from "@/components/ui/load-error";
@@ -26,19 +27,15 @@ export function CourseRoadmapModule({ role }: { role?: Role }) {
   const isPrincipal = role === "institution";
   const params = useSearchParams();
   const q = useQuery({ queryKey: KEY, queryFn: () => apiFetch("/api/v1/course-roadmap", RoadmapBoard) });
-  const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(() => !isPrincipal && !!params.get("course"));
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "behind" | "completed">("all");
 
   const targetCourse = params.get("course");
 
-  useEffect(() => {
-    if (targetCourse && q.data?.roadmaps?.length && !openId) {
-      const match = q.data.roadmaps.find((r) => r.courseCode?.toUpperCase() === targetCourse.toUpperCase());
-      if (match) setOpenId(match.id);
-    }
-  }, [targetCourse, q.data?.roadmaps, openId]);
+  const matchingId = targetCourse ? q.data?.roadmaps.find((r) =>
+    r.courseCode?.toUpperCase() === targetCourse.toUpperCase())?.id : null;
+  const [openId, setOpenId] = useKeyedState<string | null>(matchingId, matchingId ?? null);
 
   const filteredRoadmaps = useMemo(() => {
     const list = q.data?.roadmaps ?? [];
@@ -223,7 +220,7 @@ function NewRoadmap({ board, preset, onCreated }: { board: RoadmapBoard; preset:
   const source = board.sources.find((s) => s.curriculumId === curriculumId);
   const course = source?.courses.find((c) => c.code === courseCode);
 
-  const { myClassOptions, otherRoadmapOptions } = useMemo(() => {
+  function sectionOptions() {
     const normalizeSection = (raw: string) =>
       raw
         .replace(/·\s*Term\s+/i, "· ")
@@ -242,7 +239,7 @@ function NewRoadmap({ board, preset, onCreated }: { board: RoadmapBoard; preset:
       mySet.add(label);
       const matchesCourseOrSem =
         s.courseCode === courseCode ||
-        (selectedSem ? new RegExp(`\\b${selectedSem}\\b`).test(label) : false);
+        (selectedSem ? label.split(/\b/).includes(String(selectedSem)) : false);
       if (matchesCourseOrSem) matchedCourseSections.push(label);
       else otherAssignedSections.push(label);
     }
@@ -258,7 +255,8 @@ function NewRoadmap({ board, preset, onCreated }: { board: RoadmapBoard; preset:
       myClassOptions: myOrdered,
       otherRoadmapOptions: Array.from(otherSet).sort((a, b) => a.localeCompare(b)),
     };
-  }, [allocQuery.data, board.roadmaps, course?.semester, courseCode]);
+  }
+  const { myClassOptions, otherRoadmapOptions } = sectionOptions();
 
   const hasAnySectionOption = myClassOptions.length > 0 || otherRoadmapOptions.length > 0;
   const create = useMutation({

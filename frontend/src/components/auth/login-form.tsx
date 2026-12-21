@@ -99,7 +99,7 @@ export function LoginForm({ fixedCollege }: { fixedCollege?: { id: string; name:
     return () => {
       alive = false;
     };
-  }, [fixedCollege]);
+  }, [fixedCollege, role]);
 
   const reason = REASONS[params.get("reason") ?? ""];
 

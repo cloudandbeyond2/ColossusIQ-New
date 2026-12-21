@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useKeyedState } from "@/components/ui/client-state";
+import { useState, useMemo, useRef } from "react";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -27,16 +28,7 @@ import { apiFetch } from "@/lib/api/client";
 import type { Role } from "@/lib/auth/roles";
 import { streamOfType, streamOptions } from "@/config/streams";
 import * as XLSX from "xlsx";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  Field,
-  Spinner,
-  inputClass,
-  selectFilterClass,
-} from "@/components/ui/primitives";
+import { Badge, Button, Card, Field, Spinner, inputClass, selectFilterClass } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { DialogShell } from "./portal-kit";
 
@@ -111,24 +103,13 @@ export function StudentsModule({ role }: { role: Role }) {
 
   // Filters & Search
   const [q, setQ] = useState("");
-  const [collegeFilter, setCollegeFilter] = useState("all");
+  const [selectedCollegeFilter, setCollegeFilter] = useKeyedState(session?.college, sessionCollegeId || "all");
+  const collegeFilter = !isSuperAdmin && sessionCollegeId ? sessionCollegeId : selectedCollegeFilter;
   const [deptFilter, setDeptFilter] = useState("all");
   const [sectionFilter, setSectionFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [unmasked, setUnmasked] = useState<Record<string, boolean>>({});
-  const lastSessionCollege = useRef<string | undefined>(undefined);
-
-  // Sync collegeFilter when session college loads or changes (including Super Admin college switching)
-  useEffect(() => {
-    if (!session?.college) return;
-    if (!isSuperAdmin && sessionCollegeId && collegeFilter !== sessionCollegeId) {
-      setCollegeFilter(sessionCollegeId);
-    } else if (lastSessionCollege.current !== session.college) {
-      lastSessionCollege.current = session.college;
-      setCollegeFilter(sessionCollegeId || "all");
-    }
-  }, [isSuperAdmin, session?.college, sessionCollegeId, collegeFilter]);
 
   // Query Colleges for Dropdown Filter & Creation
   const { data: colleges = [] } = useQuery({
@@ -204,7 +185,7 @@ export function StudentsModule({ role }: { role: Role }) {
     },
   });
 
-  const students = queryData ?? [];
+  const students = useMemo(() => queryData ?? [], [queryData]);
 
   /* ── Mutations ───────────────────────────────────── */
 
@@ -234,7 +215,7 @@ export function StudentsModule({ role }: { role: Role }) {
       });
       showToast("Student created and saved successfully!");
     },
-    onError: (err: any) => {
+    onError: (err) => {
       showToast(err?.message || "Failed to create student.");
     },
   });
@@ -251,7 +232,7 @@ export function StudentsModule({ role }: { role: Role }) {
         },
       });
     },
-    onSuccess: (res: any) => {
+    onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ["students-list"] });
       qc.invalidateQueries({ queryKey: ["module", "students"] });
       setIsImportModalOpen(false);
@@ -259,7 +240,7 @@ export function StudentsModule({ role }: { role: Role }) {
       setUploadFileName(null);
       showToast(`Successfully imported ${res?.imported ?? parsedRows.length} students!`);
     },
-    onError: (err: any) => {
+    onError: (err) => {
       showToast(err?.message || "Failed to import students.");
     },
   });
@@ -280,7 +261,7 @@ export function StudentsModule({ role }: { role: Role }) {
       setEditingStudent(null);
       showToast("Student record updated successfully!");
     },
-    onError: (err: any) => {
+    onError: (err) => {
       showToast(err?.message || "Failed to update student.");
     },
   });
@@ -298,7 +279,7 @@ export function StudentsModule({ role }: { role: Role }) {
       setDeletingStudent(null);
       showToast("Student deleted successfully!");
     },
-    onError: (err: any) => {
+    onError: (err) => {
       showToast(err?.message || "Failed to delete student.");
     },
   });
@@ -401,7 +382,7 @@ export function StudentsModule({ role }: { role: Role }) {
     });
 
     return Array.from(depts);
-  }, [editSelectedStream, editActiveCollegeId, editingStudent?.department, students]);
+  }, [editSelectedStream, editActiveCollegeId, editingStudent, students]);
 
   const departmentsList = useMemo(() => {
     const set = new Set<string>();
@@ -420,16 +401,6 @@ export function StudentsModule({ role }: { role: Role }) {
     });
     return Array.from(set).sort();
   }, [students, collegeFilter, colleges, isSuperAdmin, sessionCollegeId]);
-
-  const _legacyDepts = useMemo(() => {
-
-
-    const set = new Set<string>();
-    students.forEach((s) => {
-      if (s.department) set.add(s.department);
-    });
-    return Array.from(set).sort();
-  }, [students]);
 
   const sectionsList = useMemo(() => {
     const set = new Set<string>();
@@ -490,7 +461,6 @@ export function StudentsModule({ role }: { role: Role }) {
     const emailIdx = header.findIndex((h) => h.includes("email"));
     const phoneIdx = header.findIndex((h) => h.includes("phone") || h.includes("mobile"));
     const deptIdx = header.findIndex((h) => h.includes("dept") || h.includes("department"));
-    const collegeIdx = header.findIndex((h) => h.includes("college") || h.includes("institution"));
 
     const parsed: StudentItem[] = [];
 
@@ -564,8 +534,8 @@ export function StudentsModule({ role }: { role: Role }) {
           }
           const csvText = XLSX.utils.sheet_to_csv(sheet);
           parseCsvText(csvText);
-        } catch (err: any) {
-          setUploadError("Could not read Excel file: " + (err?.message || "Invalid workbook format."));
+        } catch (err) {
+          setUploadError("Could not read Excel file: " + (err instanceof Error ? err.message : "Invalid workbook format."));
         }
       };
       reader.readAsArrayBuffer(file);
@@ -634,7 +604,6 @@ export function StudentsModule({ role }: { role: Role }) {
             "Pooja Venkatesh,21CS1181,Information Technology,CSE-B,6.80,45,Review suggested,pooja.v@campus.edu,9876543211",
             "Rohan Deshmukh,21CS1182,Artificial Intelligence & Data Science,AI&DS,9.20,92,High performer,rohan.d@campus.edu,9876543212",
           ]),
-
 
     ].join("\r\n");
 
@@ -831,7 +800,7 @@ export function StudentsModule({ role }: { role: Role }) {
           <div className="p-12 text-center text-ink-3 space-y-2">
             <AlertCircle className="size-8 mx-auto text-rose-500" />
             <p className="text-sm font-medium text-ink">Failed to load students directory</p>
-            <p className="text-xs text-ink-3">{(error as any)?.message || "Please refresh the page or try again later."}</p>
+            <p className="text-xs text-ink-3">{error?.message || "Please refresh the page or try again later."}</p>
           </div>
         ) : students.length === 0 ? (
           /* Empty Directory State */

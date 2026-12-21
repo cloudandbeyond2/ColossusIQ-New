@@ -7,13 +7,7 @@ import type { SessionPayload } from "@/lib/auth/session";
 import { getStore } from "@/lib/data";
 import { formatNumber } from "@/lib/utils";
 import { getCollege } from "./records";
-import {
-  departmentChart,
-  offersChart,
-  placementInsights,
-  placementSnapshot,
-  type PlacementSnapshot,
-} from "./placement-stats";
+import { departmentChart, offersChart, placementInsights, placementSnapshot } from "./placement-stats";
 
 type QueueItem = RoleHome["queue"][number];
 

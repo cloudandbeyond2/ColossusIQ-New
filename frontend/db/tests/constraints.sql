@@ -7,6 +7,32 @@
 SET client_encoding = 'UTF8';   -- files contain non-ASCII text (en dashes, curly quotes)
 BEGIN;
 
+-- The application seed no longer includes student data. Keep prerequisites local to this transaction.
+INSERT INTO admissions (college_id, full_name, dob, gender, email, phone, board, hsc_percent,
+                        programme_id, quota, category, guardian_name, guardian_phone)
+SELECT c.id, 'Constraint Applicant', '2006-01-01', 'Male', c.public_id || '@constraints.test',
+       '9876543210', 'State Board', 80, (SELECT id FROM programmes WHERE stream_key = college_stream(c.id) ORDER BY id LIMIT 1),
+       'Government', 'BC', 'Guardian', '9876543211'
+FROM colleges c WHERE c.public_id IN ('COL-1001', 'COL-1002');
+
+DO $$
+DECLARE
+  col uuid := (SELECT id FROM colleges WHERE public_id = 'COL-1001');
+  uid uuid; sid uuid; aid uuid;
+  qid uuid := (SELECT id FROM quizzes WHERE college_id = col LIMIT 1);
+BEGIN
+  INSERT INTO users (university_id, email, full_name, status)
+  SELECT university_id, 'learner@constraints.test', 'Constraint Student', 'Active' FROM colleges WHERE id = col RETURNING id INTO uid;
+  INSERT INTO students (user_id, college_id, roll_no, department_id, programme_id, batch_year)
+  VALUES (uid, col, 'TESTSQL01', (SELECT id FROM departments WHERE stream_key = 'engineering' LIMIT 1),
+          (SELECT id FROM programmes WHERE stream_key = 'engineering' LIMIT 1), 2025) RETURNING id INTO sid;
+  INSERT INTO quiz_attempts (quiz_id, student_id, college_id, submitted_at, score, total, percentage)
+  VALUES (qid, sid, col, now(), 3, 3, 100) RETURNING id INTO aid;
+  INSERT INTO certificates (kind, quiz_id, attempt_id, student_id, college_id, student_name, title, course,
+                            department_name, marks, total, percentage, grade, grade_label, signature)
+  VALUES ('quiz', qid, aid, sid, col, 'Constraint Student', 'Quiz', 'Course', 'Engineering', 3, 3, 100, 'O', 'Outstanding', repeat('a', 43));
+END $$;
+
 CREATE FUNCTION pg_temp.expect_fail(label text, stmt text) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
   BEGIN
@@ -31,7 +57,7 @@ SELECT pg_temp.expect_fail('entrance score above stream maximum (engineering 200
 
 SELECT pg_temp.expect_fail('clinical rotation in an engineering college', $q$
   INSERT INTO clinical_rotations (college_id, student_name, reg_no, phase, department, unit, start_date, end_date, supervisor_name, attendance, competencies_signed, status)
-  VALUES ((SELECT id FROM colleges WHERE public_id = 'COL-1001'), 'X', 'MB1', 'Phase II', 'General Medicine', 'Unit 1', '2026-09-01', '2026-10-01', 'Dr. Y', 90, 1, 'Ongoing') $q$);
+  VALUES ((SELECT id FROM colleges WHERE public_id = 'COL-1001'), 'Test Student', 'MB1001', 'Phase II', 'General Medicine', 'Unit 1', '2026-09-01', '2026-10-01', 'Dr. Y', 90, 1, 'Ongoing') $q$);
 
 -- identity
 SELECT pg_temp.expect_fail('duplicate user email (case-insensitive)', $q$
@@ -45,7 +71,8 @@ SELECT pg_temp.expect_fail('bad phone number', $q$
   UPDATE staff SET phone = '12345' WHERE email = 'staff1@ait.edu.in' $q$);
 
 SELECT pg_temp.expect_fail('end_date before start_date', $q$
-  UPDATE clinical_rotations SET end_date = start_date - 1 WHERE id = (SELECT id FROM clinical_rotations LIMIT 1) $q$);
+  INSERT INTO clinical_rotations (college_id, student_name, reg_no, phase, department, unit, start_date, end_date, supervisor_name)
+  VALUES ((SELECT id FROM colleges WHERE public_id = 'COL-1006'), 'Test Student', 'MB1001', 'Phase II', 'General Medicine', 'Unit 1', '2026-09-01', '2026-08-31', 'Dr. Y') $q$);
 
 SELECT pg_temp.expect_fail('bad course code format', $q$
   UPDATE courses SET code = 'dbms' WHERE code = 'CS3492' AND college_id = (SELECT id FROM colleges WHERE public_id = 'COL-1001') $q$);
@@ -62,7 +89,7 @@ SELECT pg_temp.expect_fail('pass mark outside 30–90', $q$
   UPDATE quizzes SET pass_mark = 95 WHERE id = (SELECT id FROM quizzes LIMIT 1) $q$);
 
 SELECT pg_temp.expect_fail('second active certificate for the same quiz and student (new attempt)', $q$
-  WITH c AS (SELECT * FROM certificates LIMIT 1),
+  WITH c AS (SELECT * FROM certificates WHERE student_id IN (SELECT id FROM students WHERE roll_no = 'TESTSQL01')),
   a AS (INSERT INTO quiz_attempts (quiz_id, student_id, college_id, submitted_at, score, total, percentage)
         SELECT quiz_id, student_id, college_id, now(), marks, total, percentage FROM c RETURNING id)
   INSERT INTO certificates (kind, quiz_id, attempt_id, student_id, college_id, student_name, title, course, department_name, marks, total, percentage, grade, grade_label, signature)
@@ -70,7 +97,7 @@ SELECT pg_temp.expect_fail('second active certificate for the same quiz and stud
 
 SELECT pg_temp.expect_fail('fourth attempt at the same quiz (one at a time)', $q$
   DO $d$ DECLARE a record; BEGIN
-    SELECT quiz_id, student_id, college_id INTO a FROM quiz_attempts ORDER BY started_at LIMIT 1;
+    SELECT quiz_id, student_id, college_id INTO a FROM quiz_attempts WHERE student_id IN (SELECT id FROM students WHERE roll_no = 'TESTSQL01');
     FOR i IN 1..3 LOOP
       INSERT INTO quiz_attempts (quiz_id, student_id, college_id) VALUES (a.quiz_id, a.student_id, a.college_id);
     END LOOP;
@@ -78,7 +105,8 @@ SELECT pg_temp.expect_fail('fourth attempt at the same quiz (one at a time)', $q
 
 SELECT pg_temp.expect_fail('extra attempts inserted in one statement', $q$
   INSERT INTO quiz_attempts (quiz_id, student_id, college_id)
-  SELECT a.quiz_id, a.student_id, a.college_id FROM (SELECT * FROM quiz_attempts ORDER BY started_at LIMIT 1) a, generate_series(1, 3) $q$);
+  SELECT a.quiz_id, a.student_id, a.college_id FROM quiz_attempts a, generate_series(1, 3)
+  WHERE a.student_id IN (SELECT id FROM students WHERE roll_no = 'TESTSQL01') $q$);
 
 -- append-only
 SELECT pg_temp.expect_fail('UPDATE on audit_log', $q$ UPDATE audit_log SET action = 'tampered' $q$);

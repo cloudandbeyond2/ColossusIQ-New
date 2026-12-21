@@ -51,7 +51,33 @@ describe.skipIf(!url)("PostgreSQL backend", { timeout: 30_000 }, () => {
     ]);
     m = { dispatch: router.dispatch, withRequestContext: data.withRequestContext, publicCertificate: learning.publicCertificate, accounts, prisma: db.prisma, store: data.getStore, totp };
     expect(m.store().kind).toBe("postgres");
-  });
+    // The base seed intentionally leaves students and admissions empty.
+    await m.prisma().$executeRaw`
+      WITH added AS (
+        INSERT INTO users (university_id, email, full_name, status)
+        SELECT university_id, 'student' || n || '@ait.edu.in', 'Integration Student ' || n, 'Active'
+        FROM colleges CROSS JOIN generate_series(1, 3) n WHERE public_id = 'COL-1001'
+        ON CONFLICT (email) DO NOTHING RETURNING id, email
+      ), assigned AS (
+        INSERT INTO role_assignments (user_id, role, college_id)
+        SELECT added.id, 'student', c.id FROM added CROSS JOIN colleges c WHERE c.public_id = 'COL-1001'
+        RETURNING user_id, college_id
+      )
+      INSERT INTO students (user_id, college_id, roll_no, department_id, programme_id, batch_year)
+      SELECT user_id, college_id, 'ITEST' || substring(email::text, 8, 1),
+        (SELECT id FROM departments WHERE stream_key = 'engineering' AND name = 'Computer Science & Engineering'),
+        (SELECT id FROM programmes WHERE stream_key = 'engineering' ORDER BY id LIMIT 1), 2025
+      FROM assigned JOIN added ON added.id = user_id`;
+    await m.prisma().$executeRaw`
+      INSERT INTO admissions (college_id, full_name, dob, gender, email, phone, board, hsc_percent,
+        programme_id, quota, category, guardian_name, guardian_phone)
+      SELECT c.id, 'Isolation Applicant', DATE '2006-05-04', 'Female', c.public_id || '@example.test',
+        '9876501234', 'State Board', 91,
+        (SELECT id FROM programmes WHERE stream_key = college_stream(c.id) ORDER BY id LIMIT 1),
+        'Government', 'BC', 'Test Guardian', '9876501235'
+      FROM colleges c WHERE c.status = 'Active' AND NOT EXISTS
+        (SELECT 1 FROM admissions a WHERE a.college_id = c.id)`;
+  }, 60000);
   afterAll(async () => {
     await m?.prisma().$disconnect();
   });
@@ -110,8 +136,9 @@ describe.skipIf(!url)("PostgreSQL backend", { timeout: 30_000 }, () => {
       expect((await call("POST", "records/admissions", principal, { data: { ...application, entranceScore: 650 } })).status).toBe(409);
       // A fresh code per run: the suite can be re-run on the same database.
       const code = `CS9${String(Date.now() % 1000).padStart(3, "0")}`;
-      const course = { code, title: "Integration Course", department: "Computer Science & Engineering", semester: "4", credits: 3, courseType: "Theory", faculty: "Dr. Test", status: "Draft", description: "" };
-      expect((await call("POST", "records/courses", principal, { data: course })).status).toBe(201);
+      const course = { code, title: "Integration Course", department: "Computer Science & Engineering", semester: "4", credits: 3, courseType: "Theory", faculty: "Dr. Test", createdBy: principal.name, status: "Draft", description: "" };
+      const created = await call("POST", "records/courses", principal, { data: course });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
       expect((await call("POST", "records/courses", principal, { data: course })).status).toBe(409);
     });
 
@@ -148,7 +175,7 @@ describe.skipIf(!url)("PostgreSQL backend", { timeout: 30_000 }, () => {
       const kaveri = await as("principal@kaveri.ac.in", "institution", "COL-1002");
       expect((await call("GET", `records/departments/${cse.id}`, kaveri)).status).toBe(404);
       // One row per department; the stream rule also holds in the database.
-      const dup = await call("POST", "records/departments", ait, { data: { department: "Computer Science & Engineering", head: "", established: null, status: "Active", email: "", phone: "", notes: "" } });
+      const dup = await call("POST", "records/departments", ait, { data: { department: "Computer Science & Engineering", head: "Dr. Test", established: 2001, status: "Active", email: "duplicate@ait.edu.in", phone: "9876543210", notes: "" } });
       expect(dup.status).toBe(409);
       const { version } = ((await call("GET", `records/departments/${cse.id}`, ait)).body as { record: { version: number } }).record;
       const edited = await call("PUT", `records/departments/${cse.id}`, ait, { data: { department: "Computer Science & Engineering", head: "Dr. S. Venkatesh", established: 2001, status: "Active", email: "cse@ait.edu.in", phone: "9876543210", notes: "Integration" }, version });

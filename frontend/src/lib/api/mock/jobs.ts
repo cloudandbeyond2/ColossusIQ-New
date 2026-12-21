@@ -1,11 +1,11 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
+
 import { ALL_COLLEGES } from "@/config/tenancy";
 import type { SessionPayload } from "@/lib/auth/session";
 import { getStore } from "@/lib/data";
 import { cleanText } from "@/lib/security/sanitize";
-import { meetsDrive, packageText } from "@/lib/api/drive-schemas";
+import { packageText } from "@/lib/api/drive-schemas";
 import {
   ApplyJobBody,
   CreateJobBody,
@@ -18,7 +18,7 @@ import {
   ToggleSaveJobBody,
   WithdrawJobBody,
 } from "@/lib/api/jobs-schemas";
-import { computeReadiness, READINESS_RULES, type Readiness } from "./learning";
+import { computeReadiness, type Readiness } from "./learning";
 import { getStudentAcademicProfile } from "./student-profile";
 import { driveStore } from "./drive-store";
 import { employerStore } from "./employer-store";
@@ -428,7 +428,7 @@ export async function dispatchJobs(
   segs: string[],
   rawBody: unknown,
   s: SessionPayload,
-  query: URLSearchParams
+
 ): Promise<MockResult> {
   // ── Placement Officer & Management Staff Perspective ──────────────────
   if (s.role === "placement" || s.role === "admin" || s.role === "institution") {
@@ -545,7 +545,7 @@ export async function dispatchJobs(
           type: j.type,
           category: j.category,
           location: j.location,
-          venue: (j as any).venue,
+          venue: j.venue,
           packageMin: j.packageMin,
           packageMax: j.packageMax,
           packageText: j.packageText || packageText(j.packageMin, j.packageMax),
@@ -560,7 +560,7 @@ export async function dispatchJobs(
           skills: j.skills || [],
           status: j.status,
           isDrive: j.isDrive,
-          driveId: (j as any).driveId,
+          driveId: j.driveId,
           eligibleCount: matching.length,
           candidates,
         };

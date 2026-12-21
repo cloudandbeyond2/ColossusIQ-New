@@ -1,3 +1,5 @@
+import type { StudentRecord } from "@/lib/api/mock/students-store";
+import type { FacultyRecord } from "@/lib/api/mock/faculty-store";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -84,7 +86,7 @@ describe.skipIf(!url)("PostgreSQL Comprehensive CRUD & Zero-Dummy Data Integrati
       )
     );
     expect(postRes.status).toBe(201);
-    const created = postRes.body as any;
+    const created = postRes.body as StudentRecord;
     expect(created.roll).toBe(testRoll);
     expect(created.name).toBe("PostgreSQL Student");
 
@@ -93,10 +95,10 @@ describe.skipIf(!url)("PostgreSQL Comprehensive CRUD & Zero-Dummy Data Integrati
       dispatch("GET", ["students"], undefined, hodSession, q)
     );
     expect(getRes.status).toBe(200);
-    const body = getRes.body as { students: any[]; total: number };
-    expect(body.students.some((s: any) => s.roll === testRoll)).toBe(true);
+    const body = getRes.body as { students: StudentRecord[]; total: number };
+    expect(body.students.some((s) => s.roll === testRoll)).toBe(true);
     // Verified: default students (Anand Kumar, Divya Ramesh, Karthik Raja) are NOT in active directory
-    expect(body.students.some((s: any) => s.name === "Anand Kumar" || s.name === "Divya Ramesh")).toBe(false);
+    expect(body.students.some((s) => s.name === "Anand Kumar" || s.name === "Divya Ramesh")).toBe(false);
 
     // PUT
     const putRes = await withRequestContext({ scope: "COL-1001", sub: hodSession.sub }, () =>
@@ -113,7 +115,7 @@ describe.skipIf(!url)("PostgreSQL Comprehensive CRUD & Zero-Dummy Data Integrati
       )
     );
     expect(putRes.status).toBe(200);
-    const updated = putRes.body as any;
+    const updated = putRes.body as StudentRecord;
     expect(updated.name).toBe("PostgreSQL Student Renamed");
 
     // DELETE
@@ -132,8 +134,8 @@ describe.skipIf(!url)("PostgreSQL Comprehensive CRUD & Zero-Dummy Data Integrati
     const getAfter = await withRequestContext({ scope: "COL-1001", sub: hodSession.sub }, () =>
       dispatch("GET", ["students"], undefined, hodSession, q)
     );
-    const afterList = (getAfter.body as any).students;
-    expect(afterList.some((s: any) => s.roll === testRoll)).toBe(false);
+    const afterList = (getAfter.body as { students: StudentRecord[] }).students;
+    expect(afterList.some((s) => s.roll === testRoll)).toBe(false);
   });
 
   it("2. Faculty: GET, POST, PUT, DELETE against PostgreSQL", async () => {
@@ -158,7 +160,7 @@ describe.skipIf(!url)("PostgreSQL Comprehensive CRUD & Zero-Dummy Data Integrati
       )
     );
     expect(postRes.status).toBe(201);
-    const created = postRes.body as any;
+    const created = postRes.body as FacultyRecord;
     expect(created.name).toBe("Dr. Postgres Faculty");
 
     // GET
@@ -166,7 +168,7 @@ describe.skipIf(!url)("PostgreSQL Comprehensive CRUD & Zero-Dummy Data Integrati
       dispatch("GET", ["faculty"], undefined, hodSession, q)
     );
     expect(getRes.status).toBe(200);
-    const body = getRes.body as { faculty: any[]; total: number };
+    const body = getRes.body as { faculty: FacultyRecord[]; total: number };
     expect(body.faculty.length).toBeGreaterThan(0);
 
     // PUT
@@ -183,7 +185,7 @@ describe.skipIf(!url)("PostgreSQL Comprehensive CRUD & Zero-Dummy Data Integrati
       )
     );
     expect(putRes.status).toBe(200);
-    const updated = putRes.body as any;
+    const updated = putRes.body as FacultyRecord;
     expect(updated.name).toBe("Dr. Postgres Faculty Updated");
 
     // DELETE
@@ -199,7 +201,7 @@ describe.skipIf(!url)("PostgreSQL Comprehensive CRUD & Zero-Dummy Data Integrati
       dispatch("GET", ["academic-calendar"], undefined, hodSession, q)
     );
     expect(getRes.status).toBe(200);
-    const overview = getRes.body as any;
+    const overview = getRes.body as { kpis: unknown; items: unknown };
     expect(overview.kpis).toBeDefined();
     expect(overview.items).toBeDefined();
 
@@ -223,7 +225,7 @@ describe.skipIf(!url)("PostgreSQL Comprehensive CRUD & Zero-Dummy Data Integrati
       )
     );
     expect([200, 201]).toContain(postRes.status);
-    const created = postRes.body as any;
+    const created = postRes.body as { id: string; title: string };
     expect(created.title).toBe(testTitle);
 
     // DELETE event
@@ -239,9 +241,9 @@ describe.skipIf(!url)("PostgreSQL Comprehensive CRUD & Zero-Dummy Data Integrati
     );
     expect(data).not.toBeNull();
     expect(data?.template).toBe("list");
-    const list = data as { template: "list"; rows: any[] };
+    if (data?.template !== "list") throw new Error("Expected the early warning list");
     // Default dummy students must NOT be present
-    const names = list.rows.map((r) => r.student);
+    const names = data.rows.map((r) => r.student);
     expect(names.includes("Anand Kumar") || names.includes("Divya Ramesh")).toBe(false);
   });
 
@@ -250,8 +252,7 @@ describe.skipIf(!url)("PostgreSQL Comprehensive CRUD & Zero-Dummy Data Integrati
       dispatch("GET", ["teaching", "booster"], undefined, hodSession, q)
     );
     expect(getRes.status).toBe(200);
-    const booster = getRes.body as any;
-    console.log("BOOSTER DATA FOR HOD:", JSON.stringify({ points: booster.points, level: booster.level, tasks: booster.tasks.map((t: any) => ({ title: t.title, count: t.count, complete: t.complete })) }));
+    expect(getRes.body).toMatchObject({ tasks: expect.any(Array) });
 
     // Record a smartboard event (POST)
     const postRes = await withRequestContext({ scope: "COL-1001", sub: hodSession.sub }, () =>
@@ -290,11 +291,16 @@ describe.skipIf(!url)("PostgreSQL Comprehensive CRUD & Zero-Dummy Data Integrati
     );
     expect(labsData).not.toBeNull();
     expect(labsData?.template).toBe("gallery");
-    const gallery = labsData as { template: "gallery"; items: Array<{ title: string; tag: string; meta: string }> };
+    const gallery = labsData as { template: "gallery"; items: Array<{ title: string; tag: string; description: string; meta: string }> };
     console.log("GALLERY ITEMS:", gallery.items.map((i) => ({ title: i.title, tag: i.tag, meta: i.meta })));
     expect(gallery.items.length).toBeGreaterThan(0);
     // Verified that items are connected to PostgreSQL
-    expect(gallery.items.some((i) => i.meta.includes("PostgreSQL"))).toBe(true);
+    const activeCourses = courses.filter((c) => c.status === "Active");
+    expect(activeCourses.length).toBeGreaterThan(0);
+    for (const course of activeCourses) {
+      expect(gallery.items.some((i) => i.title.startsWith(course.title) &&
+        i.tag === course.department.name && i.description.includes(course.code) && i.meta === "Active")).toBe(true);
+    }
     // Verified that real departments from COL-1001 are present
     expect(gallery.items.some((i) => i.tag.includes("Computer Science"))).toBe(true);
   });

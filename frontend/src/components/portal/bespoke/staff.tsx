@@ -3,28 +3,14 @@
 import { useState, useMemo } from "react";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Search,
-  UserPlus,
-  Trash2,
-  Edit3,
-  X,
-  Users,
-  Shield,
-  Phone,
-  Mail,
-  CheckCircle2,
-  AlertCircle,
-  ChevronDown,
-  Download,
-} from "@/components/ui/fi-icons";
+import { Search, UserPlus, Trash2, Edit3, X, Phone, Mail, CheckCircle2, AlertCircle, Download } from "@/components/ui/fi-icons";
 import { apiFetch } from "@/lib/api/client";
 import { CollegeOptions } from "@/lib/api/schemas";
 import type { Role } from "@/lib/auth/roles";
 import { Badge, Button, Card, Field, IconChip, Spinner, inputClass } from "@/components/ui/primitives";
 import { Fi } from "@/components/ui/icon";
 import { TemplateSkeleton } from "@/components/modules/shared";
-import { LoadError } from "@/components/ui/load-error";
+
 import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 
@@ -381,12 +367,12 @@ export function StaffModule({ role }: { role: Role }) {
 
   const { data, isPending, isError } = useQuery({
     queryKey: ["staff", role],
-    queryFn: () => apiFetch("/api/v1/modules/staff", StaffListSchema as any),
+    queryFn: () => apiFetch("/api/v1/modules/staff", StaffListSchema),
     staleTime: 60_000,
   });
 
   const [localStaff, setLocalStaff] = useState<StaffMember[]>(DEMO_STAFF);
-  const staff: StaffMember[] = data ? ((data as any).staff ?? []) : (isError ? localStaff : []);
+  const staff: StaffMember[] = useMemo(() => data ? (data.staff ?? []) : (isError ? localStaff : []), [data, isError, localStaff]);
   const nextStaffId = useMemo(() => generateNextStaffId(staff), [staff]);
 
   const saveMutation = useMutation({
@@ -395,7 +381,7 @@ export function StaffModule({ role }: { role: Role }) {
         method: payload.id ? "PUT" : "POST",
         body: payload,
       }),
-    onSuccess: (res: any, payload) => {
+    onSuccess: (res, payload) => {
       setLocalStaff((prev) => {
         if (payload.id) {
           return prev.map((s) => (s.id === payload.id ? { ...s, ...payload } : s));

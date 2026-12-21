@@ -1,7 +1,8 @@
 "use client";
 
 import { Info, ShieldCheck, Sparkles, X } from "@/components/ui/fi-icons";
-import { useEffect, useState, type ReactNode } from "react";
+import { useKeyedState, useStoredValue } from "@/components/ui/client-state";
+import { type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export function Notice({
@@ -17,20 +18,9 @@ export function Notice({
   dismissible?: boolean;
   dismissKey?: string;
 }) {
-  const [dismissed, setDismissed] = useState(false);
-
-  useEffect(() => {
-    if (!dismissKey) return;
-    try {
-      if (window.sessionStorage.getItem(dismissKey) === "1") {
-        setDismissed(true);
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, [dismissKey]);
-
-  if (dismissed) return null;
+  const [dismissed, setDismissed] = useKeyedState(dismissKey, false);
+  const stored = useStoredValue("sessionStorage", dismissKey);
+  if (dismissed || stored === "1") return null;
 
   const styles = {
     sky: "border-sky/30 bg-sky-soft text-ink",

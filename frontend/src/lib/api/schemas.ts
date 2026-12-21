@@ -1060,14 +1060,14 @@ export const UpdateAicteCommitteeInput = z.object({
   chairperson: z.string().trim().min(2, "Chairperson is required").max(120),
   membersCount: z.number().int().min(0).max(60),
   /** YYYY-MM-DD of the last meeting, or empty when none has been held. */
-  lastMeetingDate: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/, "Use a date like 2026-09-30"),
+  lastMeetingDate: z.string().regex(/^(?:$|\d{4}-\d{2}-\d{2}$)/, "Use a date like 2026-09-30"),
   momStatus: z.enum(AICTE_MOM_STATUSES),
 });
 export type UpdateAicteCommitteeInput = z.infer<typeof UpdateAicteCommitteeInput>;
 
 export const UpdateAicteProfileInput = z.object({
   /** AICTE permanent id (for example 1-9321458921). Empty goes back to the reference derived from the college code. */
-  pid: z.string().trim().max(40).regex(/^([A-Za-z0-9][A-Za-z0-9\-/. ]{2,39})?$/, "Use letters, digits, - / . only"),
+  pid: z.string().trim().max(40).regex(/^(?:$|[A-Za-z0-9][A-Za-z0-9\-/. ]{2,39}$)/, "Use letters, digits, - / . only"),
 });
 export type UpdateAicteProfileInput = z.infer<typeof UpdateAicteProfileInput>;
 

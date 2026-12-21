@@ -13,7 +13,7 @@ import { TOPIC_EXTRA } from "./course-library-extra";
 import type { CourseUnit, LearningCourse } from "./course-state";
 import { eventCounts, recordFacultyEvent, type FacultyEvent } from "./faculty-activity";
 import { getStore, dataBackend } from "@/lib/data";
-import { db } from "@/lib/data/postgres/db";
+
 import { memoryState } from "@/lib/data/memory";
 import { collegeIndex, collegeStream } from "./records";
 import type { MockResult } from "./router";

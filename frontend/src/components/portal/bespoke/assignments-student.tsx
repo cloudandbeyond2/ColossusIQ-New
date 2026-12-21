@@ -2,7 +2,9 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Search, Send } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useKeyedState } from "@/components/ui/client-state";
+import { useSearchParams } from "next/navigation";
+import { useState } from "react";
 import { apiFetch } from "@/lib/api/client";
 import { MAX_ANSWER, Submission, type AssignmentItem } from "@/lib/api/assignments-schemas";
 import { Badge, Button, Card, EmptyState, Field, Spinner, inputClass } from "@/components/ui/primitives";
@@ -20,32 +22,18 @@ function standing(a: AssignmentItem) {
 }
 
 export function StudentAssignments({ items }: { items: AssignmentItem[] }) {
-  const [tab, setTab] = useState<Tab>("todo");
   const [search, setSearch] = useState("");
-  const [handing, setHanding] = useState<AssignmentItem | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(6);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const sp = new URLSearchParams(window.location.search);
-    const t = sp.get("tab");
-    if (t === "todo" || t === "done" || t === "all") {
-      setTab(t);
-    }
-    const targetId = sp.get("id");
-    if (targetId) {
-      const match = items.find((x) => x.id === targetId);
-      if (match) {
-        if (standing(match) === "todo") {
-          setTab("todo");
-          setHanding(match);
-        } else {
-          setTab("done");
-        }
-      }
-    }
-  }, [items]);
+  const params = useSearchParams();
+  const target = items.find((item) => item.id === params.get("id"));
+  const requested = params.get("tab");
+  const initial: Tab = target ? (standing(target) === "todo" ? "todo" : "done")
+    : requested === "done" || requested === "all" ? requested : "todo";
+  const key = JSON.stringify([target?.id, initial]);
+  const [tab, setTab] = useKeyedState<Tab>(key, initial);
+  const [handing, setHanding] = useKeyedState<AssignmentItem | null>(key, initial === "todo" && target ? target : null);
 
   const todo = items.filter((a) => standing(a) === "todo");
   const done = items.filter((a) => ["handed", "marked"].includes(standing(a)));

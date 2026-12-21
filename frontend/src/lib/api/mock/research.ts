@@ -33,7 +33,7 @@ import type { ChatReply } from "@/lib/api/schemas";
 import { chatReply, looksLikeInjection } from "./ai";
 import { stillActive } from "./ai-guard";
 import { rateLimit } from "./rate-limit";
-import { getStudentAcademicProfile } from "./student-profile";
+
 import { studentStateStore } from "./student-state-store";
 import { collegeStream } from "./records";
 import { resolveUserDepartment } from "@/lib/auth/department";

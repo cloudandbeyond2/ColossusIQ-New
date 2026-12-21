@@ -10,7 +10,8 @@
  * Set CIQ_KEY_PASSPHRASE before `init` and before `issue` to keep the private key encrypted on disk.
  */
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, type KeyObject } from "node:crypto";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
+import { licenseFiles } from "../src/lib/license/files";
 import os from "node:os";
 import path from "node:path";
 import { LICENSE_PREFIX, b64u, decodeRequestCode, parseLicenseKey, publicKeyFromRaw, type LicensePayload } from "../src/lib/license/format";
@@ -18,7 +19,7 @@ import { PUBLIC_KEY_B64 } from "../src/lib/license/public-key";
 
 const vault = process.env.CIQ_LICENSE_VAULT ?? path.join(os.homedir(), ".colossusiq-license");
 const privateFile = path.join(vault, "private.pem");
-const ledgerFile = path.join(vault, "ledger.jsonl");
+const storage = licenseFiles(vault);
 const publicKeySource = path.resolve(__dirname, "..", "src", "lib", "license", "public-key.ts");
 const passphrase = process.env.CIQ_KEY_PASSPHRASE || undefined;
 
@@ -50,16 +51,10 @@ function rawPublic(pub: KeyObject): string {
 }
 
 function init(force: boolean) {
-  if (existsSync(privateFile) && !force) fail(`A private key already exists at ${privateFile}. Re-initialising would invalidate every key already issued. Use --force only if you really mean it.`);
+  if (storage.exists("private.pem") && !force) fail(`A private key already exists at ${privateFile}. Re-initialising would invalidate every key already issued. Use --force only if you really mean it.`);
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-  mkdirSync(vault, { recursive: true });
   const pem = privateKey.export(passphrase ? { format: "pem", type: "pkcs8", cipher: "aes-256-cbc", passphrase } : { format: "pem", type: "pkcs8" });
-  writeFileSync(privateFile, pem, { mode: 0o600 });
-  try {
-    chmodSync(privateFile, 0o600);
-  } catch {
-    /* Windows: rely on the user profile ACL */
-  }
+  storage.savePrivateKey(pem, force);
   const raw = rawPublic(publicKey);
   writeFileSync(
     publicKeySource,
@@ -69,9 +64,9 @@ function init(force: boolean) {
 }
 
 function loadPrivate(): KeyObject {
-  if (!existsSync(privateFile)) fail(`No private key at ${privateFile}. Run "init" first, or set CIQ_LICENSE_VAULT.`);
+  if (!storage.exists("private.pem")) fail(`No private key at ${privateFile}. Run "init" first, or set CIQ_LICENSE_VAULT.`);
   try {
-    const key = createPrivateKey({ key: readFileSync(privateFile, "utf8"), format: "pem", passphrase });
+    const key = createPrivateKey({ key: storage.read("private.pem"), format: "pem", passphrase });
     if (rawPublic(createPublicKey(key)) !== PUBLIC_KEY_B64) fail("The private key does not match the public key embedded in the app. Rebuild the app, or use the matching vault.");
     return key;
   } catch (e) {
@@ -117,7 +112,7 @@ function issue(flags: Record<string, string>) {
   };
   const body = `${LICENSE_PREFIX}.${b64u(JSON.stringify(payload))}`;
   const key = `${body}.${b64u(sign(null, Buffer.from(body, "utf8"), loadPrivate()))}`;
-  appendFileSync(ledgerFile, `${JSON.stringify({ at: now.toISOString(), ...payload })}\n`);
+  storage.appendIssue(`${JSON.stringify({ at: now.toISOString(), ...payload })}\n`);
 
   console.log(`\nLicence ${payload.id} for ${college}: valid until ${expires}, ${payload.maxStudents} students, ${payload.maxStaff} staff, modules: ${modules.join(", ")}, ${payload.graceDays}-day grace.\n\nACTIVATION KEY (send to the college):\n\n${key}\n`);
 }
@@ -129,8 +124,8 @@ function inspect(key: string) {
 }
 
 function ledger() {
-  if (!existsSync(ledgerFile)) return console.log("\nNo licences issued yet.\n");
-  const rows = readFileSync(ledgerFile, "utf8").trim().split("\n").map((l) => JSON.parse(l) as LicensePayload & { at: string });
+  if (!storage.exists("ledger.jsonl")) return console.log("\nNo licences issued yet.\n");
+  const rows = storage.read("ledger.jsonl").trim().split("\n").map((l) => JSON.parse(l) as LicensePayload & { at: string });
   console.table(rows.map((r) => ({ id: r.id, college: r.college, issued: r.issued, expires: r.expires, students: r.maxStudents, staff: r.maxStaff })));
 }
 

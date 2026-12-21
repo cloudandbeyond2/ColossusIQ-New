@@ -1,11 +1,6 @@
 import "server-only";
-import { Prisma } from "@prisma/client";
-import type {
-  AlumniMemberItem,
-  CreateAlumniBody,
-  MentorshipRequestItem,
-  UpdateMentorshipRequestBody,
-} from "@/lib/api/alumni-schemas";
+
+import type { AlumniMemberItem, MentorshipRequestItem } from "@/lib/api/alumni-schemas";
 import type { AlumniStore } from "@/lib/api/mock/alumni-store";
 import { db, isUuid } from "./db";
 import { collegeUuid } from "./lookups";
@@ -89,9 +84,9 @@ const toRequestItem = (r: MentorshipRequestDbRow): MentorshipRequestItem => ({
   studentRollNo: r.student_roll_no,
   studentDept: r.student_dept,
   topic: r.topic,
-  preferredMode: r.preferred_mode as any,
+  preferredMode: r.preferred_mode as MentorshipRequestItem["preferredMode"],
   message: r.message,
-  status: r.status as any,
+  status: r.status as MentorshipRequestItem["status"],
   responseNote: r.response_note || "",
   meetingLink: r.meeting_link || "",
   scheduledAt: r.scheduled_at instanceof Date ? r.scheduled_at.toISOString() : r.scheduled_at,
@@ -116,11 +111,11 @@ export const postgresAlumni: AlumniStore = {
 
     const rows = cId
       ? await t.$queryRaw<AlumniMemberDbRow[]>`
-          SELECT * FROM alumni_members 
+          SELECT * FROM alumni_members
           WHERE college_id = ${cId}::uuid
           ORDER BY name ASC`
       : await t.$queryRaw<AlumniMemberDbRow[]>`
-          SELECT * FROM alumni_members 
+          SELECT * FROM alumni_members
           ORDER BY name ASC`;
 
     return rows.map(toMemberItem);
@@ -164,7 +159,7 @@ export const postgresAlumni: AlumniStore = {
     let rows: MentorshipRequestDbRow[];
     if (studentId) {
       rows = await t.$queryRaw<MentorshipRequestDbRow[]>`
-        SELECT 
+        SELECT
           r.*,
           m.name as alumni_name,
           m.company as alumni_company,
@@ -175,7 +170,7 @@ export const postgresAlumni: AlumniStore = {
         ORDER BY r.created_at DESC`;
     } else if (cId) {
       rows = await t.$queryRaw<MentorshipRequestDbRow[]>`
-        SELECT 
+        SELECT
           r.*,
           m.name as alumni_name,
           m.company as alumni_company,
@@ -186,7 +181,7 @@ export const postgresAlumni: AlumniStore = {
         ORDER BY r.created_at DESC`;
     } else {
       rows = await t.$queryRaw<MentorshipRequestDbRow[]>`
-        SELECT 
+        SELECT
           r.*,
           m.name as alumni_name,
           m.company as alumni_company,
@@ -218,8 +213,8 @@ export const postgresAlumni: AlumniStore = {
 
     // Increment active mentees on alumni member
     await t.$executeRaw`
-      UPDATE alumni_members 
-      SET active_mentees = active_mentees + 1 
+      UPDATE alumni_members
+      SET active_mentees = active_mentees + 1
       WHERE id = ${data.alumniId}::uuid`;
 
     return toRequestItem(rows[0]!);
@@ -233,7 +228,7 @@ export const postgresAlumni: AlumniStore = {
 
     const rows = await t.$queryRaw<MentorshipRequestDbRow[]>`
       UPDATE alumni_mentorship_requests
-      SET 
+      SET
         status = COALESCE(${data.status}, status),
         response_note = COALESCE(${data.responseNote}, response_note),
         meeting_link = COALESCE(${data.meetingLink}, meeting_link),

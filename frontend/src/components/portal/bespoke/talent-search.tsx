@@ -57,7 +57,7 @@ const PAGE_SIZE = 8;
 
 const shortDept = (d: string) => d.replace(/\s*Engineering$/i, "").replace(/^Department of\s+/i, "");
 
-export function TalentSearchModule({ role: _role }: { role?: Role }) {
+export function TalentSearchModule({}: { role?: Role }) {
   const qc = useQueryClient();
   const { toast, show, dismiss } = useToast();
   const [search, setSearch] = useState("");

@@ -147,7 +147,7 @@ function DonutMini({ data }: { data: { name: string; value: number }[] }) {
   );
 }
 
-export function AdmissionInsightsModule({ role: _role }: { role?: Role }) {
+export function AdmissionInsightsModule({}: { role?: Role }) {
   const [activeStage, setActiveStage] = useState<string | null>(null);
 
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({

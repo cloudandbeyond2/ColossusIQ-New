@@ -63,7 +63,7 @@ const VIEWS = [
   { id: "cards", label: "Card view", icon: "apps" },
 ] as const;
 
-export function StartupsPortfolioModule({ role: _role }: { role?: Role }) {
+export function StartupsPortfolioModule({}: { role?: Role }) {
   const qc = useQueryClient();
   const { toast, show, dismiss } = useToast();
   const [search, setSearch] = useState("");

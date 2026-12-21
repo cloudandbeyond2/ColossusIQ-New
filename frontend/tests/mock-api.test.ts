@@ -1,3 +1,5 @@
+import type { FacultyRecord } from "@/lib/api/mock/faculty-store";
+import type { StudentRecord } from "@/lib/api/mock/students-store";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -907,7 +909,7 @@ describe("students CRUD and import/export API", () => {
     };
     const res = await dispatch("POST", ["students", "import"], importPayload, hodSession, new URLSearchParams());
     expect(res.status).toBe(201);
-    const body = res.body as { imported: number; students: any[] };
+    const body = res.body as { imported: number; students: StudentRecord[] };
     expect(body.imported).toBe(2);
     expect(body.students.some((s) => s.roll === "BULK001")).toBe(true);
   });
@@ -924,7 +926,7 @@ describe("faculty CRUD API", () => {
     const hodSession = session("hod");
     const res = await dispatch("GET", ["faculty"], undefined, hodSession, new URLSearchParams());
     expect(res.status).toBe(200);
-    const body = res.body as { faculty: any[]; total: number };
+    const body = res.body as { faculty: FacultyRecord[]; total: number };
     expect(Array.isArray(body.faculty)).toBe(true);
     expect(body.faculty.length).toBeGreaterThan(0);
     expect(body.total).toBe(body.faculty.length);
@@ -943,8 +945,8 @@ describe("faculty CRUD API", () => {
     const q = new URLSearchParams({ q: "Joseph" });
     const res = await dispatch("GET", ["faculty"], undefined, hodSession, q);
     expect(res.status).toBe(200);
-    const body = res.body as { faculty: any[] };
-    expect(body.faculty.every((f: any) => f.name.toLowerCase().includes("joseph"))).toBe(true);
+    const body = res.body as { faculty: FacultyRecord[] };
+    expect(body.faculty.every((f) => f.name.toLowerCase().includes("joseph"))).toBe(true);
   });
 
   it("supports designation filter for faculty", async () => {
@@ -952,8 +954,8 @@ describe("faculty CRUD API", () => {
     const q = new URLSearchParams({ designation: "Assistant Professor" });
     const res = await dispatch("GET", ["faculty"], undefined, hodSession, q);
     expect(res.status).toBe(200);
-    const body = res.body as { faculty: any[] };
-    expect(body.faculty.every((f: any) => f.designation === "Assistant Professor")).toBe(true);
+    const body = res.body as { faculty: FacultyRecord[] };
+    expect(body.faculty.every((f) => f.designation === "Assistant Professor")).toBe(true);
   });
 
   it("supports full lifecycle: POST, PUT, DELETE", async () => {
@@ -993,8 +995,8 @@ describe("faculty CRUD API", () => {
 
     // Verify removed from list
     const listRes = await dispatch("GET", ["faculty"], undefined, hodSession, new URLSearchParams());
-    const listBody = listRes.body as { faculty: any[] };
-    expect(listBody.faculty.every((f: any) => f.id !== created.id)).toBe(true);
+    const listBody = listRes.body as { faculty: FacultyRecord[] };
+    expect(listBody.faculty.every((f) => f.id !== created.id)).toBe(true);
   });
 
   it("returns 404 for PUT / DELETE on non-existent faculty", async () => {
@@ -1015,9 +1017,9 @@ describe("Student Success & Early Warning API", () => {
     const body = res.body as {
       college: { id: string; name: string };
       kpis: Array<{ label: string; value: string }>;
-      students: Array<{ id: string; studentName: string; rollNo: string; riskLevel: string; signals: any[] }>;
-      riskDistribution: { title: string; data: any[] };
-      signalsBreakdown: { title: string; data: any[] };
+      students: Array<{ id: string; studentName: string; rollNo: string; riskLevel: string; signals: unknown[] }>;
+      riskDistribution: { title: string; data: unknown[] };
+      signalsBreakdown: { title: string; data: unknown[] };
       insights: Array<{ title: string; body: string }>;
     };
     expect(body.college.name).toBeTruthy();
@@ -1202,8 +1204,8 @@ describe("Teaching Hospital Management (/institution/hospital-dashboard)", () =>
     const dup = await dispatch("POST", ["hospital", "departments"], { name: "general medicine", category: "Medicine & Allied", teachingBeds: 10 }, medicalSession, new URLSearchParams());
     expect(dup.status).toBe(409);
 
-    const fresh = (await dispatch("GET", ["hospital", "overview"], undefined, medicalSession, new URLSearchParams())).body as any;
-    expect(fresh.departments[0].status).toBe("Awaiting Census");
+    const fresh = HospitalOverviewSchema.parse((await dispatch("GET", ["hospital", "overview"], undefined, medicalSession, new URLSearchParams())).body);
+    expect(fresh.departments[0]?.status).toBe("Awaiting Census");
 
     const tooMany = await dispatch("POST", ["hospital", "census"], { department: "General Medicine", occupiedBeds: 151, opd: 1, ipdAdmissions: 1 }, medicalSession, new URLSearchParams());
     expect(tooMany.status).toBe(400);
@@ -1216,7 +1218,7 @@ describe("Teaching Hospital Management (/institution/hospital-dashboard)", () =>
       new URLSearchParams(),
     );
     expect(census.status).toBe(200);
-    const d = census.body as any;
+    const d = HospitalOverviewSchema.parse(census.body);
     expect(d.kpis.totalBeds).toBe(150);
     expect(d.kpis.occupiedBeds).toBe(135);
     expect(d.kpis.occupancyRate).toBe(90);
@@ -1224,10 +1226,10 @@ describe("Teaching Hospital Management (/institution/hospital-dashboard)", () =>
     expect(d.kpis.icuOccupiedBeds).toBe(12);
     expect(d.kpis.dailyDischarges).toBe(18);
     expect(d.kpis.monthlySurgeries).toBe(4);
-    expect(d.departments[0].status).toBe("Optimal");
-    expect(d.nmcNorms.find((n: any) => n.id === "norm-occupancy").status).toBe("Pass");
+    expect(d.departments[0]?.status).toBe("Optimal");
+    expect(d.nmcNorms.find((n) => n.id === "norm-occupancy")?.status).toBe("Pass");
     expect(d.monthlyTrends.length).toBe(1);
-    expect(d.recentLogs[0].notes).toBe("census check");
+    expect(d.recentLogs[0]?.notes).toBe("census check");
 
     const profile = await dispatch(
       "PUT",
@@ -1237,10 +1239,10 @@ describe("Teaching Hospital Management (/institution/hospital-dashboard)", () =>
       new URLSearchParams(),
     );
     expect(profile.status).toBe(200);
-    const p = profile.body as any;
+    const p = HospitalOverviewSchema.parse(profile.body);
     expect(p.hospitalName).toBe("Test Hospital");
-    expect(p.nmcNorms.find((n: any) => n.id === "norm-lab").status).toBe("Pass");
-    expect(p.nmcNorms.find((n: any) => n.id === "norm-bloodbank").status).toBe("Pass");
+    expect(p.nmcNorms.find((n) => n.id === "norm-lab")?.status).toBe("Pass");
+    expect(p.nmcNorms.find((n) => n.id === "norm-bloodbank")?.status).toBe("Pass");
   });
 
   it("records ward census, updates occupancy and adds to audit log", async () => {
@@ -1256,16 +1258,16 @@ describe("Teaching Hospital Management (/institution/hospital-dashboard)", () =>
 
     const overviewRes = await dispatch("GET", ["hospital", "overview"], undefined, medicalSession, new URLSearchParams());
     expect(overviewRes.status).toBe(200);
-    const data = overviewRes.body as any;
-    const gm = data.departments.find((d: any) => d.name === "General Medicine");
+    const data = HospitalOverviewSchema.parse(overviewRes.body);
+    const gm = data.departments.find((d) => d.name === "General Medicine");
     expect(gm).toBeDefined();
-    expect(gm.occupiedBeds).toBe(120);
-    expect(gm.opdDaily).toBe(270);
+    expect(gm?.occupiedBeds).toBe(120);
+    expect(gm?.opdDaily).toBe(270);
 
     // Verify census log entry
-    const log = data.recentLogs.find((l: any) => l.department === "General Medicine");
+    const log = data.recentLogs.find((l) => l.department === "General Medicine");
     expect(log).toBeDefined();
-    expect(log.notes).toBe("Post-monsoon seasonal viral fever ward surge.");
+    expect(log?.notes).toBe("Post-monsoon seasonal viral fever ward surge.");
   });
 
   it("prevents unauthorized roles from submitting census", async () => {
@@ -1276,8 +1278,8 @@ describe("Teaching Hospital Management (/institution/hospital-dashboard)", () =>
 
   it("certifies CBME clinical rotation competency and updates attendance", async () => {
     const overviewRes = await dispatch("GET", ["hospital", "overview"], undefined, medicalSession, new URLSearchParams());
-    const data = overviewRes.body as any;
-    const targetRotation = data.activeRotations[0];
+    const data = HospitalOverviewSchema.parse(overviewRes.body);
+    const targetRotation = data.activeRotations[0]!;
     expect(targetRotation).toBeDefined();
 
     const certifyRes = await dispatch(
@@ -1296,19 +1298,19 @@ describe("Teaching Hospital Management (/institution/hospital-dashboard)", () =>
 
     // Re-fetch overview and check updated rotation
     const updatedOverview = await dispatch("GET", ["hospital", "overview"], undefined, medicalSession, new URLSearchParams());
-    const updatedData = updatedOverview.body as any;
-    const updatedRot = updatedData.activeRotations.find((r: any) => r.id === targetRotation.id);
-    expect(updatedRot.competenciesSigned).toBe(7);
-    expect(updatedRot.attendance).toBe(95);
+    const updatedData = HospitalOverviewSchema.parse(updatedOverview.body);
+    const updatedRot = updatedData.activeRotations.find((r) => r.id === targetRotation.id);
+    expect(updatedRot?.competenciesSigned).toBe(7);
+    expect(updatedRot?.attendance).toBe(95);
   });
 
   it("provides dynamic module-data for backwards-compatibility", async () => {
     const data = await moduleData("hospital-dashboard");
     expect(data).toBeDefined();
-    if (data && "kpis" in data && Array.isArray((data as any).kpis)) {
-      const kpis = (data as any).kpis;
+    if (data && "kpis" in data && Array.isArray(data.kpis)) {
+      const kpis = data.kpis;
       expect(kpis.length).toBeGreaterThan(0);
-      const occupancyKpi = kpis.find((k: any) => k.label === "Bed Occupancy Rate");
+      const occupancyKpi = kpis.find((k) => k.label === "Bed Occupancy Rate");
       expect(occupancyKpi).toBeDefined();
     }
   });
@@ -1526,16 +1528,6 @@ describe("CBCS & Electives (/institution/cbcs-electives)", () => {
     exp: 9e9,
   };
 
-  const studentSession: SessionPayload = {
-    sub: "demo-student",
-    role: "student",
-    name: "Pooja V",
-    tenant: "t",
-    college: "COL-1002",
-    mfa: true,
-    exp: 9e9,
-  };
-
   it("returns 200 and valid schema for Arts & Science CBCS overview", async () => {
     const res = await dispatch("GET", ["cbcs-electives"], undefined, artsSession, new URLSearchParams());
     expect(res.status).toBe(200);
@@ -1669,16 +1661,11 @@ describe("CBCS & Electives (/institution/cbcs-electives)", () => {
   it("provides dynamic module-data for fallback and list data views", async () => {
     const data = await moduleData("cbcs-electives");
     expect(data).toBeDefined();
-    if (data && "items" in data) {
-      expect(Array.isArray((data as any).items)).toBe(true);
-      expect((data as any).items.length).toBeGreaterThan(0);
-      expect((data as any).columns.length).toBeGreaterThan(0);
+    if (data?.template === "list") {
+      expect(Array.isArray(data.rows)).toBe(true);
+      expect(data.rows.length).toBeGreaterThan(0);
+      expect(data.columns.length).toBeGreaterThan(0);
     }
   });
 });
-
-
-
-
-
 

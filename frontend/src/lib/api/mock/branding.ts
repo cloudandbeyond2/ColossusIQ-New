@@ -220,7 +220,13 @@ export function brandStyle(b: Brand): string | null {
 
 /* ── saving ──────────────────────────────────────────────────────────────────────────────────── */
 
-const DOMAIN = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+function validDomain(domain: string) {
+  if (domain.length < 4 || domain.length > 253) return false;
+  const labels = domain.split(".");
+  const suffix = labels.pop();
+  return labels.length > 0 && /^[a-z]{2,63}$/.test(suffix ?? "") &&
+    labels.every((label) => /^[a-z0-9-]{1,63}$/.test(label) && !label.startsWith("-") && !label.endsWith("-"));
+}
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** Field-level problems with a branding save, keyed by field id (empty = fine). */
@@ -228,7 +234,7 @@ export function validateBranding(values: Values): Record<string, string> {
   const bad: Record<string, string> = {};
   for (const k of ["primary", "accent", "secondary", "emailHeaderColor"]) if (k in values && !HEX.test(String(values[k]))) bad[k] = "Use a colour like #1e2a5a";
   for (const k of ["logoUrl", "faviconUrl"]) if (str(values[k]) && !safeImageUrl(values[k])) bad[k] = "Use a public https:// link";
-  if (str(values.customDomain) && !DOMAIN.test(str(values.customDomain).toLowerCase())) bad.customDomain = "Enter a domain like portal.example.edu.in";
+  if (str(values.customDomain) && !validDomain(str(values.customDomain).toLowerCase())) bad.customDomain = "Enter a domain like portal.example.edu.in";
   for (const k of ["emailSenderAddress", "emailReplyTo"]) if (str(values[k]) && !EMAIL.test(str(values[k]))) bad[k] = "Enter a valid email address";
   if (!str(values.name)) bad.name = "The display name cannot be empty";
   return bad;
@@ -285,7 +291,7 @@ function certificate(ip: string, domain: string): Promise<string> {
 export async function verifyDomain(session: SessionPayload, raw: string): Promise<DomainCheck> {
   const domain = raw.trim().toLowerCase();
   const base = { domain, cname: CNAME_TARGET, verifiedAt: new Date().toISOString(), address: "", ssl: NOT_CHECKED, latency: "-" };
-  if (!DOMAIN.test(domain)) return { ...base, ok: false, status: "failed", message: "Enter a valid domain such as portal.example.edu.in." };
+  if (!validDomain(domain)) return { ...base, ok: false, status: "failed", message: "Enter a valid domain such as portal.example.edu.in." };
 
   const t0 = Date.now();
   const cnames = (await dns.resolveCname(domain).catch(() => [] as string[])).map(dropDot);

@@ -52,7 +52,7 @@ export async function dispatchEmployers(
   segs: string[],
   rawBody: unknown,
   s: SessionPayload,
-  _query?: URLSearchParams
+
 ): Promise<MockResult> {
   if (!READERS.includes(s.role)) {
     return err(403, "forbidden", "Recruiter relationships are managed by the placement office.");

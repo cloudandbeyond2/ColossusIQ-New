@@ -23,7 +23,7 @@ import { ConfirmDialog, errorText, PersonAvatar, SearchField, StatTile, Toast, u
 type Tab = "scorecard" | "diligence" | "notes";
 const DILIGENCE_CATEGORIES = ["Legal & Corporate", "Financials", "Product & IP", "Commercial Traction"] as const;
 
-export function FundingReadinessModule({ role: _role }: { role?: Role }) {
+export function FundingReadinessModule({}: { role?: Role }) {
   const qc = useQueryClient();
   const { toast, show, dismiss } = useToast();
   const [selected, setSelected] = useState("");

@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { licenseFiles } from "./files";
 import path from "node:path";
 
 /** Where the licence and the clock marker live. The installer sets LICENSE_DIR (default: C:\ProgramData\ColossusIQ\license). */
@@ -9,25 +9,17 @@ export function licenseDir(): string {
   return path.resolve(process.cwd(), ".data", "license");
 }
 
-const keyFile = () => path.join(licenseDir(), "license.key");
-const clockFile = () => path.join(licenseDir(), "clock.json");
-
-async function atomicWrite(file: string, data: string): Promise<void> {
-  await mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  await writeFile(tmp, data, { encoding: "utf8", mode: 0o600 });
-  await rename(tmp, file);
-}
+const storage = () => licenseFiles(licenseDir());
 
 export async function readLicenseKey(): Promise<string | null> {
   try {
-    return (await readFile(keyFile(), "utf8")).trim() || null;
+    return (await storage().readAsync("license.key")).trim() || null;
   } catch {
     return null;
   }
 }
 
-export const writeLicenseKey = (key: string) => atomicWrite(keyFile(), key.replace(/\s+/g, ""));
+export const writeLicenseKey = (key: string) => storage().write("license.key", key.replace(/\s+/g, ""));
 
 /* The "last seen" marker is MAC'd with a key derived from this machine, so copying clock.json from another server
    or editing it by hand is detected (and an unreadable marker is treated as absent, never as a free pass). */
@@ -36,7 +28,7 @@ const mac = (components: readonly string[], t: number) => createHmac("sha256", m
 
 export async function readLastSeen(components: readonly string[]): Promise<number | null> {
   try {
-    const j = JSON.parse(await readFile(clockFile(), "utf8")) as { t?: unknown; m?: unknown };
+    const j = JSON.parse(await storage().readAsync("clock.json")) as { t?: unknown; m?: unknown };
     if (typeof j.t !== "number" || typeof j.m !== "string") return null;
     const a = Buffer.from(mac(components, j.t));
     const b = Buffer.from(j.m);
@@ -47,5 +39,5 @@ export async function readLastSeen(components: readonly string[]): Promise<numbe
 }
 
 export async function writeLastSeen(components: readonly string[], t: number): Promise<void> {
-  await atomicWrite(clockFile(), JSON.stringify({ t, m: mac(components, t) }));
+  await storage().write("clock.json", JSON.stringify({ t, m: mac(components, t) }));
 }

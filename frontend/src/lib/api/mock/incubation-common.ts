@@ -29,7 +29,7 @@ export async function incubationAudit(session: SessionPayload, college: string, 
 
 /** First rupee amount in free text such as "₹5,50,000 (TANSIM + Seed)"; 0 when there is none. */
 export function parseInr(text: string): number {
-  const m = /₹\s*([0-9][0-9,]*(?:\.[0-9]+)?)/.exec(text);
+  const m = /₹\s*([0-9][0-9,]*\.[0-9]+|[0-9][0-9,]*)/.exec(text);
   if (!m?.[1]) return 0;
   const n = Number(m[1].replace(/,/g, ""));
   return Number.isFinite(n) ? n : 0;

@@ -1,27 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AlertTriangle,
-  Check,
-  CheckCircle2,
-  Clock,
-  EyeOff,
-  GraduationCap,
-  KeyRound,
-  LineChart,
-  Lock,
-  RefreshCw,
-  RotateCcw,
-  Search,
-  Shield,
-  ShieldAlert,
-  ShieldCheck,
-  Sparkles,
-  UserCheck,
-  Users,
-  X,
-} from "@/components/ui/fi-icons";
+import { AlertTriangle, Check, CheckCircle2, Clock, EyeOff, GraduationCap, KeyRound, LineChart, Lock, RotateCcw, ShieldCheck, UserCheck, X } from "@/components/ui/fi-icons";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { apiFetch, ApiError } from "@/lib/api/client";
@@ -29,20 +9,10 @@ import {
   SettingsData,
   UpdateSettingsReply,
 } from "@/lib/api/schemas";
-import type { Role } from "@/lib/auth/roles";
+
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { LoadError } from "@/components/ui/load-error";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  Field,
-  inputClass,
-  Progress,
-  Spinner,
-} from "@/components/ui/primitives";
+import { Badge, Button, Card, CardBody, CardHeader, Field, inputClass, Spinner } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
 const AuditItemSchema = z.object({

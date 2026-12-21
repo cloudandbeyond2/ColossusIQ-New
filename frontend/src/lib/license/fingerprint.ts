@@ -33,10 +33,10 @@ async function powershell(script: string): Promise<string | null> {
   }
 }
 
-async function readFirst(paths: string[]): Promise<string | null> {
-  for (const p of paths) {
+async function readFirst(...sources: (() => Promise<string>)[]): Promise<string | null> {
+  for (const read of sources) {
     try {
-      const v = (await readFile(p, "utf8")).trim();
+      const v = (await read()).trim();
       if (v) return v;
     } catch {
       /* try the next one */
@@ -57,7 +57,11 @@ async function rawComponents(): Promise<(string | null)[]> {
     return [guid, uuid, disk];
   }
   // Development / CI hosts only: the product target is Windows Server.
-  return [await readFirst(["/etc/machine-id", "/var/lib/dbus/machine-id"]), await readFirst(["/sys/class/dmi/id/product_uuid"]), await readFirst(["/sys/class/block/sda/device/serial"])];
+  return [
+    await readFirst(() => readFile("/etc/machine-id", "utf8"), () => readFile("/var/lib/dbus/machine-id", "utf8")),
+    await readFirst(() => readFile("/sys/class/dmi/id/product_uuid", "utf8")),
+    await readFirst(() => readFile("/sys/class/block/sda/device/serial", "utf8")),
+  ];
 }
 
 const LABELS = ["os", "hw", "disk"] as const;

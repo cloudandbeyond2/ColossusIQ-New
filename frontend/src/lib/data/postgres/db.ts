@@ -51,7 +51,7 @@ export async function runInTransaction<T>(ctx: RequestContext, fn: () => Promise
         const role = ctx.sub.split("-")[1];
         if (role) {
           const match = await tx.roleAssignment.findFirst({
-            where: { role: role as any, collegeId: collegeUuid },
+            where: { role: role as import("@prisma/client").AppRole, collegeId: collegeUuid },
             select: { userId: true },
           });
           if (match) userUuid = match.userId;

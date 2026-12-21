@@ -151,7 +151,7 @@ export async function getStudentsList(opts?: {
     });
 
     let list: StudentRecord[] = studentRows.map((s, idx) => {
-      let meta: Record<string, any> = {};
+      let meta: Partial<StudentInput> = {};
       try {
         if (s.user.notes) meta = JSON.parse(s.user.notes);
       } catch {}
@@ -444,7 +444,7 @@ export async function createStudent(
       departmentCode: dept.streamKey,
       cgpa: meta.cgpa,
       readiness: meta.readiness,
-      signal: meta.signal as any,
+      signal: meta.signal,
       email: student.user.email,
       phone: input.phone ? cleanText(input.phone, 20).trim() : undefined,
       collegeId: student.college.publicId,
@@ -584,7 +584,7 @@ export async function updateStudent(
       });
     }
 
-    let meta: Record<string, any> = {};
+    let meta: Partial<StudentInput> = {};
     try {
       if (student.user.notes) meta = JSON.parse(student.user.notes);
     } catch {}

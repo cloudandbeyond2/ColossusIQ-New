@@ -73,7 +73,7 @@ const EXPERTISE_SUGGESTIONS = [
 
 const DURATIONS = [30, 45, 60, 90, 120] as const;
 
-export function MentorNetworkModule({ role: _role }: { role?: Role }) {
+export function MentorNetworkModule({}: { role?: Role }) {
   const qc = useQueryClient();
   const { toast, show, dismiss } = useToast();
   const [search, setSearch] = useState("");

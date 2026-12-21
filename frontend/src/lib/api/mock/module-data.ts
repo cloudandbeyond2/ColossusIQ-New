@@ -76,13 +76,7 @@ interface ScopeData {
   session?: SessionPayload;
 }
 import { getAicteComplianceOverview } from "./aicte-compliance";
-import {
-  cbcsElectives,
-  hospitalDashboard,
-  nmcCompliance,
-  osceStations,
-  relabelSubjects,
-} from "./stream-content";
+import { osceStations, relabelSubjects } from "./stream-content";
 import { dynamicNaacReadiness } from "./naac-readiness";
 import { dynamicHospitalDashboardData } from "./teaching-hospital";
 import { dynamicNmcComplianceData } from "./nmc-compliance";
@@ -93,26 +87,7 @@ type Tone = Kpi["tone"];
 const k = (label: string, value: string, delta?: string, tone: Tone = "brand", hint?: string): Kpi => ({ label, value, delta, tone, hint });
 const ins = (title: string, body: string, evidence: string, tone: Tone = "brand"): Insight => ({ title, body, evidence, tone });
 const col = (key: string, label: string, kind: Column["kind"] = "text"): Column => ({ key, label, kind });
-const MONTHS = ["Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
 
-function trend(seed: string, series: string[], base = 60, spread = 20, labels = MONTHS) {
-  const rnd = seeded(hashString(seed));
-  return labels.map((name, i) => {
-    const row: Record<string, string | number> = { name };
-    series.forEach((s, j) => {
-      row[s] = Math.round(base + i * 2 + (rnd() - 0.5) * spread - j * 6);
-    });
-    return row;
-  });
-}
-function cats(seed: string, names: string[], series: string[], base = 60, spread = 30) {
-  const rnd = seeded(hashString(seed));
-  return names.map((name) => {
-    const row: Record<string, string | number> = { name };
-    series.forEach((s) => (row[s] = Math.round(base + (rnd() - 0.5) * spread)));
-    return row;
-  });
-}
 const chart = (type: ChartSpec["type"], title: string, data: ChartSpec["data"], series: string[]): ChartSpec => ({ type, title, data, series, xKey: "name" });
 
 const dashboard = (kpis: Kpi[], charts: ChartSpec[], insights: Insight[]): DashboardData => ({ template: "dashboard", kpis, charts, insights });
@@ -236,20 +211,13 @@ const DATA: Record<string, (collegeScope: string, live: ScopeData) => ModuleData
 
         if (college) {
           const facultyName = live.session?.name || "Meena Raghavan";
-          const [courses, activeStudents, attempts, openAssignments, learningCourses] = await Promise.all([
+          const [courses, attempts, openAssignments, learningCourses] = await Promise.all([
             t.course.findMany({
               where: {
                 collegeId: college.id,
                 status: "Active",
               },
               include: { department: true },
-            }),
-            t.student.findMany({
-              where: {
-                collegeId: college.id,
-                status: "Active",
-              },
-              include: { user: true },
             }),
             t.quizAttempt.findMany({
               where: {
@@ -625,7 +593,7 @@ const DATA: Record<string, (collegeScope: string, live: ScopeData) => ModuleData
       "Register",
     );
   },
-  experience: (scope, live) => generateDynamicExperience(live.session ?? { college: scope, sub: "demo-student" }),
+  experience: () => generateDynamicExperience(),
   alumni: (scope, live) => generateDynamicAlumni(live.session ?? { college: scope, sub: "demo-student" }),
   "my-classes": async (scope, live) => {
     const alloc = await getFacultyAllocationProfile(live.session ?? { college: scope, sub: "demo-faculty" });
@@ -807,7 +775,7 @@ const DATA: Record<string, (collegeScope: string, live: ScopeData) => ModuleData
       "status",
       "Schedule drive",
     ),
-  jobs: (scope, live) => generateDynamicJobs(live.session ?? { college: scope, sub: "demo-student" }),
+  jobs: () => generateDynamicJobs(),
   employers: () =>
     list(
       [col("company", "Employer"), col("sector", "Sector", "badge"), col("hires", "Hires (3 yrs)", "number"), col("contact", "Contact"), col("status", "Relationship", "badge")],
@@ -1054,7 +1022,7 @@ const DATA: Record<string, (collegeScope: string, live: ScopeData) => ModuleData
   communication: (scope, live) => generateDynamicCommunication(live.session ?? { college: scope, sub: "demo-student" }),
   "group-discussion": (scope, live) => buildGdModuleData(scope, live.session),
   "project-review": async (scope, live) => {
-    let projects: any[] = [];
+    let projects: Awaited<ReturnType<typeof listProjects>> = [];
     try {
       projects = await listProjects(live.session ?? { college: scope, sub: "demo-faculty", role: "faculty" });
     } catch {}

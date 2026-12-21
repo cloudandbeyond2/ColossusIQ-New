@@ -55,22 +55,17 @@ const INITIAL_HISTORY: DocumentHistoryRecord[] = [
   },
 ];
 
-function getStoragePath(): string {
-  const base = process.cwd();
-  if (fs.existsSync(path.join(base, "frontend"))) {
-    return path.join(base, "frontend", ".document-history-data.json");
-  }
-  return path.join(base, ".document-history-data.json");
-}
+const localFile = path.join(process.cwd(), ".document-history-data.json");
+const nestedFile = path.join(process.cwd(), "frontend", ".document-history-data.json");
+const nested = fs.existsSync(path.join(process.cwd(), "frontend"));
 
 let inMemoryHistory: DocumentHistoryRecord[] | null = null;
 
 function loadHistory(): DocumentHistoryRecord[] {
   if (inMemoryHistory !== null) return inMemoryHistory;
   try {
-    const p = getStoragePath();
-    if (fs.existsSync(p)) {
-      const data = fs.readFileSync(p, "utf-8");
+    if (nested ? fs.existsSync(nestedFile) : fs.existsSync(localFile)) {
+      const data = nested ? fs.readFileSync(nestedFile, "utf-8") : fs.readFileSync(localFile, "utf-8");
       const parsed = JSON.parse(data);
       if (Array.isArray(parsed)) {
         inMemoryHistory = parsed;
@@ -87,8 +82,9 @@ function loadHistory(): DocumentHistoryRecord[] {
 
 function persistHistory(records: DocumentHistoryRecord[]): void {
   try {
-    const p = getStoragePath();
-    fs.writeFileSync(p, JSON.stringify(records, null, 2), "utf-8");
+    const json = JSON.stringify(records, null, 2);
+    if (nested) fs.writeFileSync(nestedFile, json, "utf-8");
+    else fs.writeFileSync(localFile, json, "utf-8");
   } catch (err) {
     console.warn("[document-history] Failed to write to disk:", err);
   }
@@ -109,9 +105,9 @@ export async function listDocumentHistory(options: ListDocumentHistoryOptions = 
 
   if (dataBackend() === "postgres") {
     try {
-      const t = db() as any;
+      const t = db();
       if (typeof t?.documentHistory?.findMany === "function") {
-        const where: any = {
+        const where: import("@prisma/client").Prisma.DocumentHistoryWhereInput = {
           module: targetModule,
         };
         if (task && task !== "ALL") {
@@ -134,7 +130,7 @@ export async function listDocumentHistory(options: ListDocumentHistoryOptions = 
           take: 50,
         });
 
-        return rows.map((r: any) => ({
+        return rows.map((r) => ({
           id: r.publicId || r.id,
           collegeId: r.collegeId,
           module: r.module,
@@ -210,7 +206,7 @@ export async function saveDocumentHistory(data: {
 
   if (dataBackend() === "postgres") {
     try {
-      const t = db() as any;
+      const t = db();
       if (typeof t?.documentHistory?.create === "function") {
         let resolvedCollegeId: string | null = null;
         if (collegeId && collegeId !== "all") {
@@ -259,9 +255,9 @@ export async function deleteDocumentHistory(
   let deleted = false;
   if (dataBackend() === "postgres") {
     try {
-      const t = db() as any;
+      const t = db();
       if (typeof t?.documentHistory?.deleteMany === "function") {
-        const where: any = {
+        const where: import("@prisma/client").Prisma.DocumentHistoryWhereInput = {
           OR: [{ publicId: id }, { id: /^[0-9a-f-]{36}$/i.test(id) ? id : undefined }].filter(Boolean),
         };
         // If not admin/institution, ensure the requester owns the record
@@ -317,7 +313,7 @@ export async function dispatchDocumentAiHistory(
 
   // POST /api/v1/document-ai/history
   if (method === "POST") {
-    const body = (rawBody || {}) as any;
+    const body = (rawBody || {}) as Partial<DocumentHistoryRecord>;
     if (!body?.markdown) {
       return { status: 400, body: { error: { code: "invalid_body", message: "markdown is required" } } };
     }

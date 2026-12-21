@@ -173,7 +173,7 @@ export async function postgresGetHackathonsOverview(
   session: SessionPayload,
 ): Promise<HackathonsOverview> {
   const teams = await postgresListHackathonTeams(session);
-  const userSub = requestUser() || session.sub;
+
   const isStaff = ["incubation", "admin", "institution", "hod"].includes(session.role);
 
   const myTeams = teams.filter((t) => isStaff || t.isMine || t.teamLeadName === session.name);

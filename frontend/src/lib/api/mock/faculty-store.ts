@@ -230,7 +230,7 @@ export async function createFaculty(
     return {
       id: rec.id,
       name: String(rec.fullName),
-      designation: (rec.designation as any) || "Assistant Professor",
+      designation: (rec.designation as FacultyRecord["designation"]) || "Assistant Professor",
       department: String(rec.department),
       email: rec.email ? String(rec.email) : undefined,
       phone: rec.phone ? String(rec.phone) : undefined,
@@ -246,11 +246,11 @@ export async function createFaculty(
   const now = new Date().toISOString();
   const id = `fac-${Date.now()}-${nextFacultySeq++}`;
   const validDesignations = ["Professor", "Associate Professor", "Assistant Professor"] as const;
-  const designation = validDesignations.includes(input.designation as any)
+  const designation = validDesignations.includes(input.designation as FacultyRecord["designation"])
     ? (input.designation as FacultyRecord["designation"])
     : "Assistant Professor";
   const validAi = ["High", "Medium", "Starting"] as const;
-  const ai = validAi.includes((input.ai ?? "") as any)
+  const ai = validAi.includes((input.ai ?? "") as FacultyRecord["ai"])
     ? (input.ai as FacultyRecord["ai"])
     : "Starting";
 
@@ -283,7 +283,7 @@ export async function updateFaculty(
     const existing = await getStore().records.get(RESOURCES.staff!, id);
     if (!existing) return null;
 
-    const patch: Record<string, any> = { ...existing };
+    const patch: Record<string, import("@/config/resources").RecordValue> = { ...existing };
     if (data.name !== undefined) patch.fullName = cleanText(data.name, 120).trim();
     if (data.email !== undefined) patch.email = cleanText(data.email, 120).trim();
     if (data.phone !== undefined) {
@@ -302,7 +302,7 @@ export async function updateFaculty(
     return {
       id: updated.id,
       name: String(updated.fullName),
-      designation: (updated.designation as any) || "Assistant Professor",
+      designation: (updated.designation as FacultyRecord["designation"]) || "Assistant Professor",
       department: String(updated.department),
       email: updated.email ? String(updated.email) : undefined,
       phone: updated.phone ? String(updated.phone) : undefined,
@@ -326,7 +326,7 @@ export async function updateFaculty(
     ...current,
     name: data.name !== undefined ? cleanText(data.name, 120).trim() : current.name,
     designation:
-      data.designation !== undefined && validDesignations.includes(data.designation as any)
+      data.designation !== undefined && validDesignations.includes(data.designation as FacultyRecord["designation"])
         ? (data.designation as FacultyRecord["designation"])
         : current.designation,
     department:
@@ -342,7 +342,7 @@ export async function updateFaculty(
         ? Math.min(100, Math.max(0, Math.round(Number(data.development))))
         : current.development,
     ai:
-      data.ai !== undefined && validAi.includes(data.ai as any)
+      data.ai !== undefined && validAi.includes(data.ai as FacultyRecord["ai"])
         ? (data.ai as FacultyRecord["ai"])
         : current.ai,
     updatedAt: new Date().toISOString(),

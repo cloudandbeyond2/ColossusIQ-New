@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fieldLabel, type FieldDef, type RecordValue } from "@/config/resources";
 import { streamOptions, type Stream } from "@/config/streams";
@@ -276,13 +276,9 @@ function FacultyField({
   const hasFaculty = facultyList.length > 0;
   const isKnownFaculty = facultyList.some((f) => f.name === value);
 
-  useEffect(() => {
-    if (value && facultyQuery.isSuccess && hasFaculty && !isKnownFaculty) {
-      setCustomMode(true);
-    }
-  }, [value, facultyQuery.isSuccess, hasFaculty, isKnownFaculty]);
+  const unknownFaculty = value && facultyQuery.isSuccess && hasFaculty && !isKnownFaculty;
 
-  if (customMode || (!facultyQuery.isLoading && !hasFaculty)) {
+  if (customMode || unknownFaculty || (!facultyQuery.isLoading && !hasFaculty)) {
     return (
       <div className="space-y-1.5">
         <div className="flex gap-2">

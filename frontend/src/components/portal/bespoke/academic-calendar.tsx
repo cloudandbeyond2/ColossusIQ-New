@@ -470,7 +470,7 @@ export function AcademicCalendarModule({ role }: { role: Role }) {
   });
 
   const canEdit = data?.canManage ?? canRoleEdit;
-  const items: AcademicCalendarItem[] = data?.items ?? [];
+  const items: AcademicCalendarItem[] = useMemo(() => data?.items ?? [], [data]);
   const departments: string[] = data?.departments ?? ["All Departments"];
   const kpis = data?.kpis;
   const semester = data?.semester;
@@ -515,7 +515,7 @@ export function AcademicCalendarModule({ role }: { role: Role }) {
   const syncMutation = useMutation({
     mutationFn: () =>
       apiFetch("/api/v1/academic-calendar/sync-events", z.any(), { method: "POST" }),
-    onSuccess: (res: any) => {
+    onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ["academic-calendar"] });
       showToast(`Synced ${res?.imported ?? 0} campus events.`);
     },

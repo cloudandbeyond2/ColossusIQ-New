@@ -1,26 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AlertCircle,
-  Building2,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  ExternalLink,
-  GraduationCap,
-  Mail,
-  MapPin,
-  MessageSquare,
-  Plus,
-  Search,
-  Send,
-  Sparkles,
-  UserCheck,
-  Users,
-  Video,
-  X,
-} from "@/components/ui/fi-icons";
+import { Building2, ExternalLink, MessageSquare, Plus, Search, UserCheck, Users, Video } from "@/components/ui/fi-icons";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { apiFetch, ApiError } from "@/lib/api/client";
@@ -34,18 +15,7 @@ import {
   RequestMentorshipBody,
 } from "@/lib/api/alumni-schemas";
 import { TemplateSkeleton } from "@/components/modules/shared";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  EmptyState,
-  Progress,
-  Skeleton,
-  Spinner,
-  inputClass,
-} from "@/components/ui/primitives";
+import { Badge, Button, Card, EmptyState, Progress, Spinner, inputClass } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/lib/auth/roles";
 import { Modal } from "./assignments-shared";

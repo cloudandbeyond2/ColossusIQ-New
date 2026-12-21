@@ -1,5 +1,5 @@
 import "server-only";
-import { RESOURCES, type RecordValue } from "@/config/resources";
+import { RESOURCES } from "@/config/resources";
 import { ALL_COLLEGES } from "@/config/tenancy";
 import type { BiAnalyticsData, ChartSpec, Insight, Kpi } from "@/lib/api/schemas";
 import type { SessionPayload } from "@/lib/auth/session";

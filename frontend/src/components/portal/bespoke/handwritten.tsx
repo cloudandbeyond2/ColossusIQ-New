@@ -1,32 +1,8 @@
 "use client";
 
+import { useKeyedState } from "@/components/ui/client-state";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowRight,
-  Award,
-  Calendar,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Edit3,
-  Eye,
-  FileCheck,
-  FileImage,
-  FileText,
-  Filter,
-  GraduationCap,
-  History,
-  LayoutGrid,
-  List,
-  Loader2,
-  RotateCcw,
-  Search,
-  Sparkles,
-  Trash2,
-  Upload,
-  User,
-  X,
-} from "@/components/ui/fi-icons";
+import { ArrowRight, Award, Check, ChevronLeft, ChevronRight, Edit3, Eye, FileCheck, FileImage, FileText, GraduationCap, History, LayoutGrid, List, Loader2, RotateCcw, Search, Sparkles, Trash2, Upload, User, X } from "@/components/ui/fi-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { apiFetch, ApiError } from "@/lib/api/client";
@@ -87,7 +63,6 @@ const MEDICAL_SAMPLE_SHEET = {
 };
 
 // Fallback for legacy references
-const SAMPLE_SHEET = ENGINEERING_SAMPLE_SHEET;
 
 const HandwrittenStudentSchema = z.object({
   students: z.array(
@@ -174,8 +149,6 @@ export function HandwrittenModule({ role = "faculty" }: { role?: Role } = {}) {
   const [stage, setStage] = useState(-1);
 
   // Dynamic fields — starts empty with clean placeholders
-  const [studentName, setStudentName] = useState("");
-  const [rollNo, setRollNo] = useState("");
   const [question, setQuestion] = useState("");
   const [maxMarks, setMaxMarks] = useState(10);
   const [ocrText, setOcrText] = useState("");
@@ -212,12 +185,9 @@ export function HandwrittenModule({ role = "faculty" }: { role?: Role } = {}) {
     enabled: role === "student",
   });
 
-  useEffect(() => {
-    if (role === "student" && studentProfileQuery.data) {
-      if (studentProfileQuery.data.name) setStudentName(studentProfileQuery.data.name);
-      if (studentProfileQuery.data.rollNo) setRollNo(studentProfileQuery.data.rollNo);
-    }
-  }, [role, studentProfileQuery.data]);
+  const profile = role === "student" ? studentProfileQuery.data : undefined;
+  const [studentName, setStudentName] = useKeyedState(profile?.name, profile?.name ?? "");
+  const [rollNo, setRollNo] = useKeyedState(profile?.rollNo, profile?.rollNo ?? "");
 
   const allStudents = useMemo(() => studentsQuery.data?.students || [], [studentsQuery.data]);
 
@@ -419,7 +389,6 @@ export function HandwrittenModule({ role = "faculty" }: { role?: Role } = {}) {
   const [selectedStudentFilter, setSelectedStudentFilter] = useState("all");
   const [selectedStatusFilter, setSelectedStatusFilter] = useState("all");
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState("all");
-  const [historyPage, setHistoryPage] = useState(1);
   const [historyPageSize, setHistoryPageSize] = useState(6);
   const [historyView, setHistoryView] = useState<"list" | "grid">("list");
   const [inspectedItem, setInspectedItem] = useState<EvaluationQueueItem | null>(null);
@@ -569,7 +538,7 @@ export function HandwrittenModule({ role = "faculty" }: { role?: Role } = {}) {
         } finally {
           setIsTranscribing(false);
         }
-      } catch (err) {
+      } catch {
         setIsTranscribing(false);
         setOcrText(`[Transcribed from ${f.name}]:\nHandwritten sheet loaded.`);
       }
@@ -693,9 +662,8 @@ export function HandwrittenModule({ role = "faculty" }: { role?: Role } = {}) {
     });
   }, [historyQuery.data, searchQuery, selectedStudentFilter, selectedStatusFilter, selectedSubjectFilter]);
 
-  useEffect(() => {
-    setHistoryPage(1);
-  }, [searchQuery, selectedStudentFilter, selectedStatusFilter, selectedSubjectFilter]);
+  const [historyPage, setHistoryPage] = useKeyedState(
+    JSON.stringify([searchQuery, selectedStudentFilter, selectedStatusFilter, selectedSubjectFilter]), 1);
 
   const historyTotalPages = Math.max(1, Math.ceil(filteredHistory.length / historyPageSize));
   const historyCurrentPage = Math.min(historyPage, historyTotalPages);
@@ -730,8 +698,6 @@ export function HandwrittenModule({ role = "faculty" }: { role?: Role } = {}) {
     setSelectedStatusFilter("all");
     setSelectedSubjectFilter("all");
   };
-
-
 
   /* ─────────────────────────────────────────────────────────────
      FACULTY VIEW: EVALUATE & CLASS EVALUATION HISTORY

@@ -7,7 +7,7 @@ import { StoredResume, resumeText } from "@/lib/api/resume-schemas";
 import { dataBackend, getStore } from "@/lib/data";
 import { db, isUuid, requestUser } from "@/lib/data/postgres/db";
 import { collegeStream } from "./records";
-import { personName, seeded, hashString } from "./fixtures";
+
 import { alumniStore } from "./alumni-store";
 import { analyzeResume } from "./ai";
 import { getCommunicationOverview } from "./communication";
@@ -2146,10 +2146,7 @@ export async function generateDynamicHackathons(
   };
 }
 
-export async function generateDynamicExperience(
-  session: SessionPayload | { sub: string; name?: string; college: string }
-): Promise<ListData> {
-  const profile = await getStudentAcademicProfile(session);
+export async function generateDynamicExperience(): Promise<ListData> {
   return {
     template: "list",
     columns: [
@@ -2202,10 +2199,7 @@ export async function generateDynamicAchievements(
   };
 }
 
-export async function generateDynamicJobs(
-  session: SessionPayload | { sub: string; name?: string; college: string }
-): Promise<ListData> {
-  const profile = await getStudentAcademicProfile(session);
+export async function generateDynamicJobs(): Promise<ListData> {
   return {
     template: "list",
     columns: [
@@ -2354,5 +2348,4 @@ export async function generateDynamicExamPrep(
     ],
   };
 }
-
 

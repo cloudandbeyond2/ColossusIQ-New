@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, ExternalLink, Pencil, Plus, Sparkles, Trash2, X } from "@/components/ui/fi-icons";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { ConfirmDelete } from "@/components/crud/confirm-delete";
 import { LoadError } from "@/components/ui/load-error";
@@ -315,7 +315,9 @@ function Editor({ draft, exams, errors, busy, isNew, onChange, onCancel, onSave 
   const [manualEdit, setManualEdit] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const draftRef = useRef(draft);
-  draftRef.current = draft;
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
 
   const autofill = useMutation({
     mutationFn: (vars: { category: CaCategory; date: string }) =>

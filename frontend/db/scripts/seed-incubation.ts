@@ -134,8 +134,8 @@ async function main() {
     console.log(`Password: ${password}`);
     console.log("MFA Code: 246810");
     console.log("==========================================\n");
-  } catch (err: any) {
-    console.error("Error creating incubation login:", err.message);
+  } catch (err) {
+    console.error("Error creating incubation login:", err instanceof Error ? err.message : err);
   } finally {
     await db.$disconnect();
   }

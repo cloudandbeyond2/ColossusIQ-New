@@ -247,22 +247,17 @@ A state health portal deploys an automated triage system to prioritize ICU bed a
   },
 ];
 
-function getStoragePath(): string {
-  const base = process.cwd();
-  if (fs.existsSync(path.join(base, "frontend"))) {
-    return path.join(base, "frontend", ".question-papers-data.json");
-  }
-  return path.join(base, ".question-papers-data.json");
-}
+const localFile = path.join(process.cwd(), ".question-papers-data.json");
+const nestedFile = path.join(process.cwd(), "frontend", ".question-papers-data.json");
+const nested = fs.existsSync(path.join(process.cwd(), "frontend"));
 
 let inMemoryPapers: QuestionPaperRecord[] | null = null;
 
 function loadPapers(): QuestionPaperRecord[] {
   if (inMemoryPapers !== null) return inMemoryPapers;
   try {
-    const p = getStoragePath();
-    if (fs.existsSync(p)) {
-      const data = fs.readFileSync(p, "utf-8");
+    if (nested ? fs.existsSync(nestedFile) : fs.existsSync(localFile)) {
+      const data = nested ? fs.readFileSync(nestedFile, "utf-8") : fs.readFileSync(localFile, "utf-8");
       const parsed = JSON.parse(data);
       if (Array.isArray(parsed) && parsed.length > 0) {
         inMemoryPapers = parsed;
@@ -279,8 +274,9 @@ function loadPapers(): QuestionPaperRecord[] {
 
 function persistPapers(records: QuestionPaperRecord[]): void {
   try {
-    const p = getStoragePath();
-    fs.writeFileSync(p, JSON.stringify(records, null, 2), "utf-8");
+    const json = JSON.stringify(records, null, 2);
+    if (nested) fs.writeFileSync(nestedFile, json, "utf-8");
+    else fs.writeFileSync(localFile, json, "utf-8");
   } catch (err) {
     console.warn("[question-papers] Failed to write to disk:", err);
   }
@@ -339,7 +335,7 @@ export async function listQuestionPapers(
             OR: [
               { publicId: collegeId },
               { id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(collegeId) ? collegeId : undefined },
-            ].filter(Boolean) as any,
+            ],
           },
           select: { id: true },
         });
@@ -353,7 +349,7 @@ export async function listQuestionPapers(
       const statusFilter = (status || "").trim();
 
       const whereClauses: string[] = ["1=1"];
-      const params: any[] = [];
+      const params: unknown[] = [];
 
       if (collegeUuid) {
         params.push(collegeUuid);
@@ -403,7 +399,7 @@ export async function listQuestionPapers(
       params.push(offset);
       const offsetParamIdx = params.length;
 
-      const rows = await t.$queryRawUnsafe<any[]>(
+      const rows = await t.$queryRawUnsafe<QuestionPaperRecord[]>(
         `SELECT 
           public_id as id,
           college_id as "collegeId",
@@ -431,7 +427,7 @@ export async function listQuestionPapers(
         ...params
       );
 
-      const papers: QuestionPaperRecord[] = (rows || []).map((r: any) => ({
+      const papers: QuestionPaperRecord[] = (rows || []).map((r) => ({
         id: r.id,
         collegeId: r.collegeId || "COL-001",
         courseCode: r.courseCode,
@@ -507,7 +503,7 @@ export async function getQuestionPaperById(id: string): Promise<QuestionPaperRec
   if (dataBackend() === "postgres") {
     try {
       const t = db();
-      const rows = await t.$queryRawUnsafe<any[]>(
+      const rows = await t.$queryRawUnsafe<QuestionPaperRecord[]>(
         `SELECT 
           public_id as id,
           college_id as "collegeId",
@@ -534,7 +530,7 @@ export async function getQuestionPaperById(id: string): Promise<QuestionPaperRec
         id
       );
       if (rows && rows.length > 0) {
-        const r = rows[0];
+        const r = rows[0]!;
         return {
           id: r.id,
           collegeId: r.collegeId || "COL-001",
@@ -624,7 +620,7 @@ export async function createQuestionPaper(data: {
             OR: [
               { publicId: record.collegeId },
               { id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(record.collegeId) ? record.collegeId : undefined },
-            ].filter(Boolean) as any,
+            ],
           },
           select: { id: true },
         });
@@ -729,7 +725,7 @@ export async function updateQuestionPaper(id: string, updates: Partial<QuestionP
     try {
       const t = db();
       const setClauses: string[] = ["updated_at = now()"];
-      const params: any[] = [];
+      const params: unknown[] = [];
 
       if (updates.status) {
         params.push(updates.status);

@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Circle, CircleAlert, CircleX, FileDown, FileText, FileType2, Plus, RotateCcw, Save, ScanSearch, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { LoadError } from "@/components/ui/load-error";
 import { AiLabel } from "@/components/ui/notices";
@@ -16,7 +16,7 @@ import { Modal, problemOf } from "./assignments-shared";
 import { PRINT_CSS, ResumePaper } from "./resume-preview";
 
 const KEY = ["resume"] as const;
-const ROLES = ["Software Engineer", "Data Analyst", "Data Scientist"];
+
 const Saved = z.object({ doc: ResumeDoc, updatedAt: z.string() });
 const TABS = ["Basics", "Education", "Skills", "Projects", "Experience", "More"] as const;
 type Tab = (typeof TABS)[number];
@@ -60,13 +60,8 @@ function Builder({ data }: { data: ResumeOverview }) {
     return ["Software Engineer", "Data Analyst", "Data Scientist", "Full Stack Developer"];
   }, [data.roles, data.stream, data.doc.education, data.doc.headline]);
 
-  const [role, setRole] = useState(streamRoles[0] || "Software Engineer");
-
-  useEffect(() => {
-    if (streamRoles.length > 0 && !streamRoles.includes(role)) {
-      setRole(streamRoles[0]!);
-    }
-  }, [streamRoles, role]);
+  const [selectedRole, setRole] = useState(streamRoles[0] || "Software Engineer");
+  const role = streamRoles.includes(selectedRole) ? selectedRole : streamRoles[0] ?? selectedRole;
 
   const [confirmSeed, setConfirmSeed] = useState(false);
   const [justSaved, setJustSaved] = useState(false);

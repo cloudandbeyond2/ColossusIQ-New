@@ -1,38 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useKeyedState } from "@/components/ui/client-state";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { z } from "zod";
-import {
-  ArrowLeft,
-  ArrowRight,
-  BookOpen,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Clock,
-  Copy,
-  Edit3,
-  ExternalLink,
-  FileQuestion,
-  Filter,
-  Folder,
-  FolderOpen,
-  HelpCircle,
-  Layers,
-  LayoutGrid,
-  List,
-  Plus,
-  RefreshCw,
-  Search,
-  Sparkles,
-  Tag,
-  Trash2,
-  X,
-} from "@/components/ui/fi-icons";
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, ChevronRight, Clock, Copy, Edit3, FileQuestion, Folder, FolderOpen, HelpCircle, Layers, LayoutGrid, List, Plus, RefreshCw, Search, Sparkles, Trash2, X } from "@/components/ui/fi-icons";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import {
   BLOOM_LEVELS,
@@ -40,25 +14,11 @@ import {
   DIFFICULTY_OPTIONS,
   QUESTION_STATUSES,
 } from "@/config/resources";
-import {
-  QuestionBankItem,
-  QuestionBankOverview,
-  QuestionBankOverviewSchema,
-  QuestionFolder,
-} from "@/lib/api/question-ai-schemas";
+import { QuestionBankItem, QuestionBankOverviewSchema, QuestionFolder } from "@/lib/api/question-ai-schemas";
 import type { Role } from "@/lib/auth/roles";
 import { QuestionAiDialog } from "@/components/crud/question-ai-dialog";
 import { TemplateSkeleton } from "@/components/modules/shared";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  EmptyState,
-  Field,
-  inputClass,
-  Spinner,
-} from "@/components/ui/primitives";
+import { Badge, Button, Card, CardBody, EmptyState, inputClass, Spinner } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
 function difficultyTone(diff: string): "teal" | "amber" | "rose" | "brand" {
@@ -126,9 +86,7 @@ export function QuestionBankModule({ role }: { role?: Role }) {
   const [newQuestionTopic, setNewQuestionTopic] = useState("");
   const [questionToDelete, setQuestionToDelete] = useState<QuestionBankItem | null>(null);
   const [folderToDelete, setFolderToDelete] = useState<QuestionFolder | null>(null);
-  const [foldersPage, setFoldersPage] = useState(1);
   const [foldersPerPage] = useState(6);
-  const [questionsPage, setQuestionsPage] = useState(1);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedAnswers, setExpandedAnswers] = useState<Record<string, boolean>>({});
   const [expandedAccordion, setExpandedAccordion] = useState<Record<string, boolean>>({});
@@ -139,13 +97,8 @@ export function QuestionBankModule({ role }: { role?: Role }) {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  useEffect(() => {
-    setFoldersPage(1);
-  }, [search, difficultyFilter, bloomFilter, statusFilter, sortOrder]);
-
-  useEffect(() => {
-    setQuestionsPage(1);
-  }, [selectedTopic]);
+  const [foldersPage, setFoldersPage] = useKeyedState(JSON.stringify([search, difficultyFilter, bloomFilter, statusFilter, sortOrder]), 1);
+  const [questionsPage, setQuestionsPage] = useKeyedState(selectedTopic, 1);
 
   // Fetch all questions grouped into folders
   const { data, isLoading, isFetching, error, refetch } = useQuery({
@@ -246,7 +199,7 @@ export function QuestionBankModule({ role }: { role?: Role }) {
       };
       return getLatest(b) - getLatest(a) || a.topic.localeCompare(b.topic);
     });
-  }, [data?.folders, search, difficultyFilter, bloomFilter, statusFilter, sortOrder]);
+  }, [data, search, difficultyFilter, bloomFilter, statusFilter, sortOrder]);
 
   // Current active folder (if one is clicked)
   const currentFolder: FolderWithFiltered | null = useMemo(() => {
@@ -256,13 +209,13 @@ export function QuestionBankModule({ role }: { role?: Role }) {
     const raw = data.folders.find((f) => f.topic === selectedTopic);
     if (raw) return { ...raw, filteredQuestions: raw.questions, matchesFilter: true };
     return null;
-  }, [selectedTopic, processedFolders, data?.folders]);
+  }, [selectedTopic, processedFolders, data]);
 
   // All existing topic names for quick creation dropdown
   const existingTopics = useMemo(() => {
     if (!data?.folders) return [];
     return data.folders.map((f) => f.topic);
-  }, [data?.folders]);
+  }, [data]);
 
   const toggleAnswer = (id: string) => {
     setExpandedAnswers((prev) => ({ ...prev, [id]: !prev[id] }));

@@ -4,7 +4,7 @@ import type { DocPatch, KbChunkRow, KbDocRow, KbStore, NewChunk, NewDoc, SearchC
 import { db, requestUser } from "./db";
 import { collegePublic, collegeUuid } from "./lookups";
 
-const pdb = () => db() as any;
+const pdb = () => db();
 
 /*
  * Knowledge Base on PostgreSQL. Row-level security (db/migrations/0005_knowledge_base.sql) already limits every
@@ -13,7 +13,7 @@ const pdb = () => db() as any;
 
 const MAX_SEARCH_CHUNKS = 4000;
 
-async function toRow(r: any): Promise<KbDocRow> {
+async function toRow(r: import("@prisma/client").KnowledgeDocument): Promise<KbDocRow> {
   return {
     id: r.publicId,
     collegeId: await collegePublic(r.collegeId),
@@ -66,7 +66,7 @@ export const postgresKnowledge: KbStore = {
         status: doc.status,
         embedModel: doc.embedModel,
         chunkCount: chunks.length,
-        embeddedCount: chunks.filter((c: any) => c.embedding).length,
+        embeddedCount: chunks.filter((c) => c.embedding).length,
         uploadedById: requestUser(),
         uploadedBy: doc.uploadedBy,
         approvedBy: doc.approvedBy,
@@ -75,7 +75,7 @@ export const postgresKnowledge: KbStore = {
     });
     for (let i = 0; i < chunks.length; i += 200) {
       await pdb().knowledgeChunk.createMany({
-        data: chunks.slice(i, i + 200).map((c: any, j: number) => ({
+        data: chunks.slice(i, i + 200).map((c, j: number) => ({
           documentId: row.id,
           collegeId: college,
           chunkIndex: i + j,
@@ -121,7 +121,7 @@ export const postgresKnowledge: KbStore = {
       take: limit,
       select: { id: true, chunkIndex: true, section: true, content: true, tokens: true, page: true, embedding: true },
     });
-    return rows.map((c: any) => ({ id: c.id, index: c.chunkIndex + 1, section: c.section, content: c.content, tokens: c.tokens, page: c.page, embedded: c.embedding.length > 0 }));
+    return rows.map((c) => ({ id: c.id, index: c.chunkIndex + 1, section: c.section, content: c.content, tokens: c.tokens, page: c.page, embedded: c.embedding.length > 0 }));
   },
   async chunkTexts(_scope, id) {
     const d = await pdb().knowledgeDocument.findUnique({ where: { publicId: id }, select: { id: true, title: true } });
@@ -145,6 +145,6 @@ export const postgresKnowledge: KbStore = {
       take: MAX_SEARCH_CHUNKS,
       select: { section: true, content: true, page: true, embedding: true, document: { select: { publicId: true, title: true } } },
     });
-    return rows.map((c: any) => ({ docId: c.document.publicId, docTitle: c.document.title, section: c.section, content: c.content, page: c.page, embedding: c.embedding.length > 0 ? c.embedding : null }));
+    return rows.map((c) => ({ docId: c.document.publicId, docTitle: c.document.title, section: c.section, content: c.content, page: c.page, embedding: c.embedding.length > 0 ? c.embedding : null }));
   },
 };

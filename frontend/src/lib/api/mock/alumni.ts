@@ -1,5 +1,5 @@
 import "server-only";
-import { z } from "zod";
+
 import type { SessionPayload } from "@/lib/auth/session";
 import { cleanText } from "@/lib/security/sanitize";
 import {
@@ -23,7 +23,7 @@ export async function dispatchAlumni(
   segs: string[],
   rawBody: unknown,
   s: SessionPayload,
-  query: URLSearchParams
+
 ): Promise<MockResult> {
   const store = alumniStore();
   const isStaff = ["placement", "incubation", "hod", "faculty", "institution", "admin"].includes(s.role);

@@ -1,24 +1,9 @@
 "use client";
 
+import { useKeyedState } from "@/components/ui/client-state";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Check,
-  CheckCircle2,
-  Clock,
-  Copy,
-  Eye,
-  FileText,
-  Plus,
-  Printer,
-  Search,
-  Sparkles,
-  Trash2,
-  X,
-  ChevronLeft,
-  ChevronRight,
-  Filter,
-} from "@/components/ui/fi-icons";
-import { useEffect, useMemo, useState } from "react";
+import { Check, Copy, Eye, FileText, Printer, Search, Sparkles, Trash2, X } from "@/components/ui/fi-icons";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { RecordList } from "@/lib/api/schemas";
@@ -61,7 +46,7 @@ const PATTERN_OPTIONS = [
   "Descriptive only",
 ];
 
-export function QuestionGeneratorModule({ role }: { role?: string }) {
+export function QuestionGeneratorModule({}: { role?: string }) {
   const qc = useQueryClient();
   const [activeTab, setActiveTab] = useState<"generate" | "history">("generate");
 
@@ -91,8 +76,8 @@ export function QuestionGeneratorModule({ role }: { role?: string }) {
   const [examTypeFilter, setExamTypeFilter] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [page, setPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
+  const [page, setPage] = useKeyedState(JSON.stringify([courseFilter, examTypeFilter, statusFilter, searchQuery, pageSize]), 1);
 
   // ── 2. Fetch Question Paper History (with Server-side Pagination & Filtering) ──
   const papersQuery = useQuery({
@@ -123,23 +108,16 @@ export function QuestionGeneratorModule({ role }: { role?: string }) {
   const totalPages: number = papersData?.totalPages ?? Math.max(1, Math.ceil(totalPapers / pageSize));
 
   // Reset page when filters change
-  useEffect(() => {
-    setPage(1);
-  }, [courseFilter, examTypeFilter, statusFilter, searchQuery, pageSize]);
 
   // ── Form State (matches original GeneratorTemplate) ──
-  const [course, setCourse] = useState<string>(() => courseList[0] || FALLBACK_COURSES[0]!);
+  const [selectedCourse, setCourse] = useState("");
+  const course = selectedCourse || courseList[0] || FALLBACK_COURSES[0]!;
   const [examType, setExamType] = useState<string>("Internal Assessment I");
   const [units, setUnits] = useState<string>(UNITS_OPTIONS[0]!);
   const [marks, setMarks] = useState<string>("50");
   const [pattern, setPattern] = useState<string>(PATTERN_OPTIONS[0]!);
 
   // Sync default course once courses load
-  useEffect(() => {
-    if (courseList.length > 0 && !course) {
-      setCourse(courseList[0]!);
-    }
-  }, [courseList, course]);
 
   // Output State
   const [currentMarkdown, setCurrentMarkdown] = useState<string | null>(null);

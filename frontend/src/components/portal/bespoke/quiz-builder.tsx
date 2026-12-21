@@ -79,7 +79,7 @@ function QuizList({ onNew, onEdit, onResults }: { onNew: () => void; onEdit: (id
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const rows = list.data ?? [];
+  const rows = useMemo(() => list.data ?? [], [list.data]);
 
   const departments = useMemo(() => Array.from(new Set(rows.map((r) => r.department))).sort(), [rows]);
 

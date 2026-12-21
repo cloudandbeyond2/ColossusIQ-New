@@ -411,7 +411,7 @@ function SubmissionsDialog({ assignment, onClose }: { assignment: AssignmentItem
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const submissions = q.data ?? [];
+  const submissions = useMemo(() => q.data ?? [], [q.data]);
 
   const counts = useMemo(() => {
     return {

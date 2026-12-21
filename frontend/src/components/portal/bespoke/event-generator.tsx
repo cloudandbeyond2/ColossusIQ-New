@@ -428,7 +428,7 @@ export function EventGeneratorModule({ role }: { role: Role }) {
         if (typeof published === "number") return published;
       }
     }
-    const publishedList = eventItems.filter((i: any) => i.status === "Published");
+    const publishedList = eventItems.filter((i: { status: string }) => i.status === "Published");
     return publishedList.length > 0 ? publishedList.length : totalEvents;
   }, [campusEventsQuery.data, eventItems, totalEvents]);
 

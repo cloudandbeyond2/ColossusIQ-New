@@ -12,7 +12,7 @@ import { useOrigin } from "./certificate-authority";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { LoadError } from "@/components/ui/load-error";
 import { Fi } from "@/components/ui/icon";
-import { Badge, Button, Card, CardBody, CardHeader, EmptyState, inputClass } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardBody, EmptyState, inputClass } from "@/components/ui/primitives";
 import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 import { GradeScale } from "./my-quizzes";
