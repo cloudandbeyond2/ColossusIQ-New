@@ -26,6 +26,24 @@ export type AssignmentInput = z.infer<typeof AssignmentInput>;
 export const AssignmentPatch = z.object(shape).partial().strict();
 export type AssignmentPatch = z.infer<typeof AssignmentPatch>;
 
+export const AssignmentAutofillInput = z
+  .object({
+    topic: z.string().trim().min(2, "Enter a topic or title first").max(120),
+    course: z.string().trim().max(40).optional(),
+  })
+  .strict();
+export type AssignmentAutofillInput = z.infer<typeof AssignmentAutofillInput>;
+
+export const AssignmentAutofillOutput = z.object({
+  title: z.string().trim().min(2).max(120),
+  course: z.string().trim().min(1).max(40),
+  maxMarks: z.number().int().min(1).max(1000),
+  description: z.string().trim().min(10).max(3000),
+  dueDays: z.number().int().min(1).max(60),
+  status: AssignmentStatus,
+});
+export type AssignmentAutofillOutput = z.infer<typeof AssignmentAutofillOutput>;
+
 export const SubmitBody = z
   .object({
     text: z.string().trim().max(MAX_ANSWER, `Keep the answer under ${MAX_ANSWER} characters`).default(""),

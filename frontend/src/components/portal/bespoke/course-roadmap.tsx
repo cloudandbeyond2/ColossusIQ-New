@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { z } from "zod";
 import { Fi } from "@/components/ui/icon";
 import { LoadError } from "@/components/ui/load-error";
 import { ConfirmDelete } from "@/components/crud/confirm-delete";
@@ -197,7 +198,69 @@ function NewRoadmap({ board, preset, onCreated }: { board: RoadmapBoard; preset:
   const [weekdays, setWeekdays] = useState<number[]>([1, 3, 5]);
   const [withAssessments, setWithAssessments] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [customSection, setCustomSection] = useState(false);
+
+  const allocQuery = useQuery({
+    queryKey: ["faculty", "me", "allocations", "sections"],
+    queryFn: () =>
+      apiFetch(
+        "/api/v1/faculty/me/allocations",
+        z.object({
+          department: z.string().optional(),
+          assignedSections: z
+            .array(
+              z.object({
+                courseCode: z.string(),
+                section: z.string(),
+              }),
+            )
+            .default([]),
+        }),
+      ),
+    staleTime: 60_000,
+  });
+
   const source = board.sources.find((s) => s.curriculumId === curriculumId);
+  const course = source?.courses.find((c) => c.code === courseCode);
+
+  const { myClassOptions, otherRoadmapOptions } = useMemo(() => {
+    const normalizeSection = (raw: string) =>
+      raw
+        .replace(/·\s*Term\s+/i, "· ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 40);
+
+    const mySet = new Set<string>();
+    const selectedSem = course?.semester;
+    const matchedCourseSections: string[] = [];
+    const otherAssignedSections: string[] = [];
+
+    for (const s of allocQuery.data?.assignedSections ?? []) {
+      const label = normalizeSection(s.section);
+      if (!label || mySet.has(label)) continue;
+      mySet.add(label);
+      const matchesCourseOrSem =
+        s.courseCode === courseCode ||
+        (selectedSem ? new RegExp(`\\b${selectedSem}\\b`).test(label) : false);
+      if (matchesCourseOrSem) matchedCourseSections.push(label);
+      else otherAssignedSections.push(label);
+    }
+
+    const myOrdered = [...matchedCourseSections, ...otherAssignedSections];
+    const otherSet = new Set<string>();
+    for (const r of board.roadmaps) {
+      const sec = r.section?.trim();
+      if (sec && !mySet.has(sec)) otherSet.add(sec);
+    }
+
+    return {
+      myClassOptions: myOrdered,
+      otherRoadmapOptions: Array.from(otherSet).sort((a, b) => a.localeCompare(b)),
+    };
+  }, [allocQuery.data, board.roadmaps, course?.semester, courseCode]);
+
+  const hasAnySectionOption = myClassOptions.length > 0 || otherRoadmapOptions.length > 0;
   const create = useMutation({
     mutationFn: () => {
       const body: CreateRoadmap = from === "curriculum" ? { curriculumId, courseCode, custom: null, section, startDate, weekdays, withAssessments } : { curriculumId: null, courseCode: "", custom, section, startDate, weekdays, withAssessments };
@@ -210,7 +273,6 @@ function NewRoadmap({ board, preset, onCreated }: { board: RoadmapBoard; preset:
     },
     onError: (e) => setErrors(e instanceof ApiError ? { ...e.fields, _: e.message } : { _: "Could not create the roadmap." }),
   });
-  const course = source?.courses.find((c) => c.code === courseCode);
   return (
     <Card>
       <CardHeader title="New course roadmap" />
@@ -277,7 +339,58 @@ function NewRoadmap({ board, preset, onCreated }: { board: RoadmapBoard; preset:
           )}
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Class / section" htmlFor="rm-sec">
-              <input id="rm-sec" className={inputClass} maxLength={40} value={section} onChange={(e) => setSection(e.target.value)} placeholder="e.g. III CSE A" />
+              {!customSection && hasAnySectionOption ? (
+                <select
+                  id="rm-sec"
+                  className={inputClass}
+                  value={section}
+                  onChange={(e) => {
+                    if (e.target.value === "__custom__") {
+                      setCustomSection(true);
+                      setSection("");
+                    } else {
+                      setSection(e.target.value);
+                    }
+                  }}
+                >
+                  <option value="">Select class / section…</option>
+                  {myClassOptions.length > 0 ? (
+                    <optgroup label="My Assigned Classes (Dept · Sem)">
+                      {myClassOptions.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : null}
+                  {otherRoadmapOptions.length > 0 ? (
+                    <optgroup label="Saved Roadmaps">
+                      {otherRoadmapOptions.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : null}
+                  <option value="__custom__">Other (type custom)…</option>
+                </select>
+              ) : (
+                <div className="flex gap-2">
+                  <input id="rm-sec" className={inputClass} maxLength={40} value={section} onChange={(e) => setSection(e.target.value)} placeholder="e.g. III CSE A" />
+                  {hasAnySectionOption ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomSection(false);
+                        setSection("");
+                      }}
+                      className="shrink-0 rounded-xl border border-line px-2.5 text-xs font-medium text-ink-2 hover:bg-surface-2"
+                    >
+                      List
+                    </button>
+                  ) : null}
+                </div>
+              )}
             </Field>
             <Field label="First class on" htmlFor="rm-start" error={errors.startDate}>
               <input id="rm-start" type="date" className={inputClass} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
@@ -367,7 +480,7 @@ function RoadmapView({ id, onBack }: { id: string; onBack: () => void }) {
   const pct = r.sessions.length ? Math.round((done / r.sessions.length) * 100) : 0;
   const units = [...new Set(r.sessions.filter((s) => s.unit).map((s) => s.unit))];
   return (
-    <div className="space-y-5">
+    <div className="print-area space-y-5">
       <Card className="p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3">
