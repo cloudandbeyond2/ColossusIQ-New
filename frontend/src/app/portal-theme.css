@@ -137,6 +137,9 @@
   color: #fff;
   font-weight: 600;
 }
+[data-ui="pro"] .app-nav-link[aria-current="page"] .app-nav-icon {
+  color: var(--gold);
+}
 [data-ui="pro"] .app-nav-indicator {
   top: 0.55rem;
   bottom: 0.55rem;

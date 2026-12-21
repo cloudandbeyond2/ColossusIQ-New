@@ -61,7 +61,7 @@ export function Topbar({
     .join("");
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-md supports-[backdrop-filter]:bg-surface/80 print:hidden">
+    <header className="app-topbar sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-md supports-[backdrop-filter]:bg-surface/80 print:hidden">
       <div className="flex min-h-14 flex-wrap items-center gap-x-2 gap-y-0 px-3 py-1.5 sm:px-6 lg:px-8">
         {menuButton}
         <div className="mr-2 min-w-0 max-w-44 flex-1 lg:flex-none">
@@ -72,7 +72,7 @@ export function Topbar({
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
-          className="flex size-9 shrink-0 items-center justify-center gap-2.5 rounded-lg border border-line bg-surface-2/50 text-left text-xs text-ink-3 transition-all hover:border-ink-3/40 hover:bg-surface xl:ml-3 xl:h-9 xl:w-auto xl:min-w-0 xl:max-w-md xl:flex-1 xl:justify-start xl:px-3"
+          className="app-topbar-search flex size-9 shrink-0 items-center justify-center gap-2.5 rounded-lg border border-line bg-surface-2/50 text-left text-xs text-ink-3 transition-all hover:border-ink-3/40 hover:bg-surface xl:ml-3 xl:h-9 xl:w-auto xl:min-w-0 xl:max-w-md xl:flex-1 xl:justify-start xl:px-3"
           aria-label={t("nav.search")}
         >
           <Fi name="search" className="shrink-0 text-sm" />
@@ -82,7 +82,7 @@ export function Topbar({
 
         <div className="ml-auto flex items-center gap-1">
           {canChat ? (
-            <button onClick={onMentor} aria-label={t("nav.mentor")} className="hidden h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm font-medium text-brand hover:bg-brand-soft md:inline-flex">
+            <button onClick={onMentor} aria-label={t("nav.mentor")} className="app-icon-btn hidden h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm font-medium text-brand hover:bg-brand-soft md:inline-flex">
               <Fi name="sparkles" />
               <span className="hidden 2xl:inline">{t("nav.mentor")}</span>
             </button>
@@ -104,7 +104,7 @@ export function Topbar({
             ))}
           </select>
 
-          <button onClick={toggleTheme} className="flex size-10 items-center justify-center rounded-xl text-ink-2 hover:bg-surface-2" aria-label={t("nav.theme")}>
+          <button onClick={toggleTheme} className="app-icon-btn flex size-10 items-center justify-center rounded-xl text-ink-2 hover:bg-surface-2" aria-label={t("nav.theme")}>
             <Fi name={theme === "dark" ? "sun" : "moon"} className="text-lg" />
           </button>
 
@@ -239,7 +239,7 @@ function NotificationsMenu({ label, role }: { label: string; role: Role }) {
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen((o) => !o)}
-        className="relative flex size-10 items-center justify-center rounded-xl text-ink-2 hover:bg-surface-2 transition-colors"
+        className="app-icon-btn relative flex size-10 items-center justify-center rounded-xl text-ink-2 hover:bg-surface-2 transition-colors"
         aria-label={`${label} (${unread} unread)`}
         aria-expanded={open}
       >
@@ -251,7 +251,7 @@ function NotificationsMenu({ label, role }: { label: string; role: Role }) {
         ) : null}
       </button>
       {open ? (
-        <div className="absolute right-0 mt-2 w-84 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl z-50">
+        <div className="app-popover absolute right-0 mt-2 w-84 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl z-50">
           <div className="flex items-center justify-between border-b border-line px-4 py-3 bg-surface/90 backdrop-blur">
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold text-ink">{label}</span>
@@ -408,13 +408,13 @@ function UserMenu({ name, roleLabel, departmentName, initials, signOutLabel, rol
         type="button"
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "flex items-center gap-2 rounded-full border p-1 pr-2 transition-all duration-150",
+          "app-user-btn flex items-center gap-2 rounded-full border p-1 pr-2 transition-all duration-150",
           open ? "border-brand/40 bg-surface-2" : "border-transparent hover:border-line hover:bg-surface-2",
         )}
         aria-expanded={open}
         aria-label="Account menu"
       >
-        <span className="relative flex size-8 items-center justify-center overflow-hidden rounded-full bg-brand-gradient text-xs font-semibold text-white shadow-xs ring-2 ring-surface">
+        <span className="app-avatar relative flex size-8 items-center justify-center overflow-hidden rounded-full bg-brand-gradient text-xs font-semibold text-white shadow-xs ring-2 ring-surface">
           {avatarUrl ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img src={avatarUrl} alt={name} className="size-full object-cover" />
@@ -427,7 +427,7 @@ function UserMenu({ name, roleLabel, departmentName, initials, signOutLabel, rol
       </button>
 
       {open ? (
-        <div className="animate-fade-up absolute right-0 mt-2 w-80 overflow-hidden rounded-2xl border border-line bg-surface shadow-xl">
+        <div className="app-popover animate-fade-up absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-2xl border border-line bg-surface shadow-xl">
           {/* Identity Header */}
           <div className="border-b border-line bg-surface-2/45 p-4">
             <div className="flex items-start gap-3">

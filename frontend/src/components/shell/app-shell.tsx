@@ -16,6 +16,7 @@ import { IdleGuard } from "./idle-guard";
 import { MentorDrawer } from "./mentor-drawer";
 import { CollegeSwitcher } from "./college-switcher";
 import { useModuleAccessSync } from "./module-access-sync";
+import { usesProUi } from "@/lib/portal-theme";
 
 type NavItem = { slug: string; title: string; icon: IconName; phase: string };
 export interface NavGroup {
@@ -130,6 +131,17 @@ export function AppShell({
     mobileDialog.current?.close();
   }, [pathname]);
 
+  // Mirror the theme on <html> so dialogs portalled to <body> pick it up too.
+  const proUi = usesProUi(role);
+  useEffect(() => {
+    if (!proUi) return;
+    const root = document.documentElement;
+    root.dataset.ui = "pro";
+    return () => {
+      delete root.dataset.ui;
+    };
+  }, [proUi]);
+
   useEffect(() => {
     const dialog = mobileDialog.current;
     if (!dialog) return;
@@ -162,14 +174,14 @@ export function AppShell({
 
   return (
     <PortalNavigation.Provider value={nav}>
-      <div className="flex min-h-dvh bg-bg print:block print:min-h-0">
-        <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-white/[0.08] bg-[#23234d] text-white lg:flex xl:w-64 print:hidden" aria-label="Primary">
+      <div className="app-shell flex min-h-dvh bg-bg print:block print:min-h-0" data-ui={proUi ? "pro" : undefined}>
+        <aside className="app-sidebar sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-white/[0.08] bg-[#23234d] text-white lg:flex xl:w-64 print:hidden" aria-label="Primary">
           <SidebarContent {...sidebarProps} />
         </aside>
 
         <dialog
           ref={mobileDialog}
-          className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[85%] max-w-xs overflow-hidden bg-[#23234d] text-white backdrop:bg-black/60 print:hidden"
+          className="app-sidebar app-sidebar-mobile fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[85%] max-w-xs overflow-hidden bg-[#23234d] text-white backdrop:bg-black/60 print:hidden"
           aria-label="Navigation"
           onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
         >
@@ -209,10 +221,10 @@ export function AppShell({
               </button>
             }
           />
-          <main id="main" className="mx-auto w-full min-w-0 max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:px-8 print:max-w-none print:p-0">
+          <main id="main" className="app-main mx-auto w-full min-w-0 max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:px-8 print:max-w-none print:p-0">
             {children}
           </main>
-          <footer className="border-t border-line px-4 py-4 text-center text-xs text-ink-3 sm:px-6 print:hidden">
+          <footer className="app-footer border-t border-line px-4 py-4 text-center text-xs text-ink-3 sm:px-6 print:hidden">
             {universityName} · {collegeName} · Powered by ColossusIQ.ai · AI suggestions are reviewed by people for high-impact decisions
           </footer>
         </div>
@@ -256,11 +268,11 @@ function SidebarContent({
 
   return (
     <>
-      <div className="sidebar-scroll max-h-[55dvh] shrink-0 overflow-y-auto px-5 pb-4 pt-5">
+      <div className="app-sidebar-head sidebar-scroll max-h-[55dvh] shrink-0 overflow-y-auto px-5 pb-4 pt-5">
         <Link href={home} onNavigate={onNavigate} aria-label="ColossusIQ home">
           <Logo light />
         </Link>
-        <div className="mt-4 rounded-xl border border-white/15 bg-linear-to-br from-[#40417c] to-[#2d2e59] p-3.5 [overflow-wrap:anywhere]">
+        <div className="app-college-card mt-4 rounded-xl border border-white/15 bg-linear-to-br from-[#40417c] to-[#2d2e59] p-3.5 [overflow-wrap:anywhere]">
           <div className="flex items-center gap-2.5">
             {logoUrl ? (
               <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg bg-white p-1">
@@ -268,7 +280,7 @@ function SidebarContent({
                 <img src={logoUrl} alt="" className="size-full object-contain" referrerPolicy="no-referrer" />
               </span>
             ) : (
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/25">
+              <span className="app-college-mark grid size-9 shrink-0 place-items-center rounded-lg bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/25">
                 {collegeName === "All colleges" ? <Building2 aria-hidden className="size-4.5" /> : <Landmark aria-hidden className="size-4.5" />}
               </span>
             )}
@@ -291,7 +303,7 @@ function SidebarContent({
           </div>
         </div>
       </div>
-      <nav className="sidebar-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-6" aria-label="Modules">
+      <nav className="app-nav sidebar-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-6" aria-label="Modules">
         <NavLink href={home} active={pathname === home} icon="home" label={t("nav.home")} onNavigate={onNavigate} />
         {shortcuts.map(({ id, label, items }) => {
           if (items.length === 0) return null;
@@ -319,7 +331,7 @@ function SidebarContent({
                   </span>
                 </button>
               ) : (
-                <p className="px-3 pb-1 text-xs font-medium text-white/70">{label}</p>
+                <p className="app-nav-label px-3 pb-1 text-xs font-medium text-white/70">{label}</p>
               )}
               <ul className="space-y-0.5">
                 {items.map((item) => {
@@ -342,7 +354,7 @@ function SidebarContent({
             <div key={group.group} className="mt-4">
               <button
                 type="button"
-                className="flex min-h-10 w-full items-center justify-between rounded-lg px-3 text-left text-xs font-semibold text-white/75 hover:bg-white/[0.06] hover:text-white"
+                className="app-nav-group flex min-h-10 w-full items-center justify-between rounded-lg px-3 text-left text-xs font-semibold text-white/75 hover:bg-white/[0.06] hover:text-white"
                 onClick={() => setCollapsed((current) => ({ ...current, [group.group]: !isCollapsed }))}
                 aria-expanded={!isCollapsed}
                 aria-controls={id}
@@ -357,14 +369,14 @@ function SidebarContent({
                   const favorite = favoriteSlugs.has(item.slug);
                   const favoriteLabel = t("nav.favoriteModule", { module: label });
                   return (
-                    <li key={item.slug} className="flex items-center">
+                    <li key={item.slug} className="app-nav-row flex items-center">
                       <NavLink href={href} active={matches(href)} icon={item.icon} label={label} onNavigate={onNavigate} />
                       <button
                         type="button"
                         aria-label={favoriteLabel}
                         aria-pressed={favorite}
                         title={favoriteLabel}
-                        className={cn("grid size-10 shrink-0 place-items-center rounded-lg hover:bg-white/10", favorite ? "text-gold" : "text-white/65 hover:text-white")}
+                        className={cn("app-nav-fav grid size-10 shrink-0 place-items-center rounded-lg hover:bg-white/10", favorite ? "text-gold" : "text-white/65 hover:text-white")}
                         onClick={() => onToggleFavorite(item.slug)}
                       >
                         <Star className={cn("size-4", favorite && "fill-current")} aria-hidden />
@@ -389,13 +401,14 @@ function NavLink({ href, active, icon, label, onNavigate }: { href: string; acti
       title={label}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "group relative flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-all duration-150",
+        "app-nav-link group relative flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-all duration-150",
         active
           ? "bg-[#efb64d] font-semibold text-[#0f172a] shadow-xs"
           : "text-slate-300 hover:bg-white/[0.08] hover:text-white",
       )}
     >
-      <ModuleIcon name={icon} solid={active} className={cn("shrink-0 text-[15px]", active ? "text-[#0f172a]" : "text-slate-400 group-hover:text-white")} />
+      {active ? <span className="app-nav-indicator absolute" aria-hidden /> : null}
+      <ModuleIcon name={icon} solid={active} className={cn("app-nav-icon shrink-0 text-[15px]", active ? "text-[#0f172a]" : "text-slate-400 group-hover:text-white")} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
     </Link>
   );
