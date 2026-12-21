@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, History } from "@/components/ui/fi-icons";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, History, Search } from "@/components/ui/fi-icons";
 import { z } from "zod";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { EvaluationQueueItem } from "@/lib/api/schemas";
@@ -24,6 +24,10 @@ export function EvaluationReviewModule() {
   const [filterMode, setFilterMode] = useState<"evaluations" | "all">("evaluations");
   const [showAllAudit, setShowAllAudit] = useState(false);
   const [showFullAnswer, setShowFullAnswer] = useState(false);
+  const [queueSearch, setQueueSearch] = useState("");
+  const [queueStatus, setQueueStatus] = useState<"all" | "pending" | "approved" | "overridden">("all");
+  const [queuePage, setQueuePage] = useState(1);
+  const queuePageSize = 6;
 
   const isEvalAction = (action: string) => {
     const lower = action.toLowerCase();
@@ -66,39 +70,130 @@ export function EvaluationReviewModule() {
 
   if (queue.isLoading || !queue.data) return <TemplateSkeleton />;
   const items = queue.data;
-  const item = items.find((i) => i.id === selectedId) ?? items[0];
+  const qLower = queueSearch.trim().toLowerCase();
+  const filteredQueue = items.filter((i) => {
+    if (queueStatus !== "all" && i.status !== queueStatus) return false;
+    if (qLower && !`${i.student} ${i.rollNo} ${i.assessment}`.toLowerCase().includes(qLower)) return false;
+    return true;
+  });
+  const queueTotalPages = Math.max(1, Math.ceil(filteredQueue.length / queuePageSize));
+  const queueCurrentPage = Math.min(queuePage, queueTotalPages);
+  const queueStart = (queueCurrentPage - 1) * queuePageSize;
+  const shownQueue = filteredQueue.slice(queueStart, queueStart + queuePageSize);
+  const item = filteredQueue.find((i) => i.id === selectedId) ?? shownQueue[0] ?? items[0];
   const isLongAnswer = (item?.answer?.length ?? 0) > 140 || (item?.answer?.split("\n").length ?? 0) > 4;
 
   return (
     <div className="grid gap-6 xl:grid-cols-[340px_1fr]">
       <Card className="h-fit">
-        <CardHeader title="Review queue" subtitle={`${items.filter((i) => i.status === "pending").length} pending`} />
-        <ul className="p-2">
-          {items.map((i) => (
-            <li key={i.id}>
+        <CardHeader title="Review queue" subtitle={`${items.filter((i) => i.status === "pending").length} pending · ${items.length} total`} />
+        <div className="mt-2 space-y-2.5 border-b border-line px-4 pb-3.5">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" aria-hidden />
+            <input
+              type="search"
+              value={queueSearch}
+              onChange={(e) => {
+                setQueueSearch(e.target.value);
+                setQueuePage(1);
+              }}
+              placeholder="Search student or roll no…"
+              aria-label="Search review queue"
+              className={cn(inputClass, "h-8 pl-8 text-xs")}
+            />
+          </div>
+          <div className="flex flex-wrap gap-1" role="tablist" aria-label="Queue status">
+            {(
+              [
+                ["all", "All"],
+                ["pending", "Pending"],
+                ["approved", "Approved"],
+                ["overridden", "Overridden"],
+              ] as const
+            ).map(([k, label]) => (
               <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={queueStatus === k}
                 onClick={() => {
-                  setSelectedId(i.id);
-                  setFormError(null);
-                  setShowFullAnswer(false);
+                  setQueueStatus(k);
+                  setQueuePage(1);
                 }}
-                className={cn("w-full rounded-lg px-3 py-3 text-left", item?.id === i.id ? "bg-brand-soft" : "hover:bg-surface-2")}
+                className={cn(
+                  "rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors",
+                  queueStatus === k ? "bg-brand text-white" : "bg-surface-2 text-ink-3 hover:text-ink"
+                )}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-ink">{i.student}</span>
-                  <Badge tone={i.status === "pending" ? (i.result.reviewRequired ? "amber" : "brand") : "teal"}>
-                    {i.status === "pending" ? (i.result.reviewRequired ? "Low confidence" : "Pending") : i.status === "approved" ? "Approved" : "Overridden"}
-                  </Badge>
-                </div>
-                <p className="mt-0.5 font-mono text-xs text-ink-3">{mask(i.rollNo)}</p>
-                <p className="mt-1 text-xs text-ink-2">
-                  AI: {i.result.score}/{i.result.max} · conf. {i.result.confidence.toFixed(2)}
-                  {i.finalScore !== null ? ` · Final: ${i.finalScore}` : ""}
-                </p>
+                {label}
               </button>
-            </li>
-          ))}
-        </ul>
+            ))}
+          </div>
+        </div>
+        {!shownQueue.length ? (
+          <p className="p-4 text-center text-xs text-ink-3">No matching evaluations.</p>
+        ) : (
+          <ul className="p-2">
+            {shownQueue.map((i) => (
+              <li key={i.id}>
+                <button
+                  onClick={() => {
+                    setSelectedId(i.id);
+                    setFormError(null);
+                    setShowFullAnswer(false);
+                  }}
+                  className={cn("w-full rounded-lg px-3 py-3 text-left", item?.id === i.id ? "bg-brand-soft" : "hover:bg-surface-2")}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-ink">{i.student}</span>
+                    <Badge tone={i.status === "pending" ? (i.result.reviewRequired ? "amber" : "brand") : "teal"}>
+                      {i.status === "pending" ? (i.result.reviewRequired ? "Low confidence" : "Pending") : i.status === "approved" ? "Approved" : "Overridden"}
+                    </Badge>
+                  </div>
+                  <p className="mt-0.5 font-mono text-xs text-ink-3">{mask(i.rollNo)}</p>
+                  <p className="mt-1 text-xs text-ink-2">
+                    AI: {i.result.score}/{i.result.max} · conf. {i.result.confidence.toFixed(2)}
+                    {i.finalScore !== null ? ` · Final: ${i.finalScore}` : ""}
+                  </p>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {filteredQueue.length > queuePageSize ? (
+          <div className="flex items-center justify-between border-t border-line px-3 py-2.5 text-xs text-ink-3">
+            <span>
+              {queueStart + 1}–{Math.min(queueStart + queuePageSize, filteredQueue.length)} of {filteredQueue.length}
+            </span>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={queueCurrentPage <= 1}
+                onClick={() => setQueuePage((p) => Math.max(1, p - 1))}
+                aria-label="Previous queue page"
+                className="h-7 px-2 text-xs"
+              >
+                <ChevronLeft className="size-3.5" />
+              </Button>
+              <span className="px-1 font-mono text-[11px]">
+                {queueCurrentPage}/{queueTotalPages}
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={queueCurrentPage >= queueTotalPages}
+                onClick={() => setQueuePage((p) => Math.min(queueTotalPages, p + 1))}
+                aria-label="Next queue page"
+                className="h-7 px-2 text-xs"
+              >
+                <ChevronRight className="size-3.5" />
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </Card>
 
       {item ? (
