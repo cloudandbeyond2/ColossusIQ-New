@@ -14,6 +14,7 @@ import { formatNumber } from "@/lib/utils";
 import { analyzeResume, chatReply, evaluateDescriptive, generate, interviewTurn } from "./ai";
 import { addCopilotCustomTopic, getCopilotTopicSuggestions } from "./copilot-ai";
 import { geminiImageOcr } from "@/lib/ai/gemini";
+import { addLiveNotification } from "./fixtures";
 
 import { ROLE_HOMES } from "./homes";
 import { roleHomeFor, studentCourses } from "./stream-content";
@@ -30,7 +31,8 @@ import { SportError, canManageSports, createSport, deleteSport, getSportsOvervie
 import { deleteHackathonTeam, getHackathonsOverview, listHackathonTeams, registerHackathonTeam } from "./hackathons";
 import { RegisterHackathonTeamInput } from "@/lib/api/hackathon-schemas";
 import { createProject, deleteProject, listProjects, reviewProject, updateProjectStage } from "./projects";
-import { CreateProjectInput, FacultyReviewInput, UpdateProjectStageInput } from "@/lib/api/project-schemas";
+import { runGenerateProjectIdeas, runProjectAiReview } from "./project-ai";
+import { CreateProjectInput, FacultyReviewInput, GenerateProjectIdeasInput, UpdateProjectStageInput } from "@/lib/api/project-schemas";
 import { applyToTeamRequest, createTeamRequest, getTeamFinderOverview, inviteStudentToProject } from "./team-finder";
 import { AddTeammateInput, CreateTeamRequestInput } from "@/lib/api/team-finder-schemas";
 import {
@@ -509,7 +511,9 @@ export const PATTERNS = [
   "GET evaluations/mine",
   "GET projects",
   "POST projects",
+  "POST projects/ideas/generate",
   "PATCH projects/:id/stage",
+  "POST projects/:id/ai-review",
   "POST projects/:id/review",
   "DELETE projects/:id",
   "GET team-finder",
@@ -1751,7 +1755,17 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
       return ok(await createProject(session, parsed.data));
     }
 
+    case "POST projects/ideas/generate": {
+      if (session.role !== "student" && session.role !== "faculty" && session.role !== "hod" && session.role !== "admin") return forbidden();
+      const parsed = GenerateProjectIdeasInput.safeParse(rawBody);
+      if (!parsed.success) return err(422, "validation", parsed.error.issues[0]?.message ?? "Check your project idea inputs.");
+      const res = await runGenerateProjectIdeas(session, parsed.data);
+      if (!res.ok) return err(res.status, res.code, res.message);
+      return ok(res.concepts);
+    }
+
     case "PATCH projects/:id/stage": {
+      if (session.role !== "student" && session.role !== "faculty" && session.role !== "hod" && session.role !== "admin") return forbidden();
       if (!b) return notFound();
       let body = rawBody;
       if (typeof body === "string") {
@@ -1760,9 +1774,38 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
       const data = (body as { data?: unknown })?.data ?? body;
       const parsed = UpdateProjectStageInput.safeParse(data);
       if (!parsed.success) return err(400, "invalid_body", parsed.error.issues[0]?.message ?? "Invalid stage payload.");
+      if (session.role === "student" && (parsed.data.stage === "Demo" || parsed.data.stage === "Portfolio")) {
+        const current = (await listProjects(session)).find((p) => p.id === b || p.title.toLowerCase() === b.toLowerCase());
+        if (!current) return notFound();
+        if (!current.review.facultyApproved) {
+          return err(409, "faculty_approval_required", "Faculty approval is required before moving to Demo or Portfolio.");
+        }
+      }
       const updated = await updateProjectStage(session, b, parsed.data);
       if (!updated) return notFound();
+      if (session.role === "student" && parsed.data.stage === "Faculty Review") {
+        addLiveNotification(
+          {
+            id: `NOTIF-PRJ-${Date.now()}`,
+            title: `Project ready for review: ${updated.title}`,
+            body: `${session.name} submitted "${updated.title}" for Faculty Review (Mentor: ${updated.mentor}).`,
+            when: "Just now",
+            tone: "brand",
+            unread: true,
+            href: "/faculty/projects",
+          },
+          "faculty",
+        );
+      }
       return ok(updated);
+    }
+
+    case "POST projects/:id/ai-review": {
+      if (session.role !== "faculty" && session.role !== "hod" && session.role !== "admin") return forbidden();
+      if (!b) return notFound();
+      const res = await runProjectAiReview(session, b);
+      if (!res.ok) return err(res.status, res.code, res.message);
+      return ok(res.project);
     }
 
     case "POST projects/:id/review": {
@@ -1777,6 +1820,20 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
       if (!parsed.success) return err(400, "invalid_body", parsed.error.issues[0]?.message ?? "Invalid review payload.");
       const updated = await reviewProject(session, b, parsed.data);
       if (!updated) return notFound();
+      if (parsed.data.approve) {
+        addLiveNotification(
+          {
+            id: `NOTIF-PRJ-APP-${Date.now()}`,
+            title: `Project approved: ${updated.title}`,
+            body: `${session.name} approved your milestone review. You can now proceed to Demo & Portfolio.`,
+            when: "Just now",
+            tone: "teal",
+            unread: true,
+            href: "/student/projects",
+          },
+          "student",
+        );
+      }
       return ok(updated);
     }
 
@@ -2218,7 +2275,7 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
     }
 
     case "POST team-finder/invite": {
-      if (session.role !== "student" && session.role !== "admin") return forbidden();
+      if (session.role !== "student" && session.role !== "faculty" && session.role !== "hod" && session.role !== "admin") return forbidden();
       let body = rawBody;
       if (typeof body === "string") {
         try { body = JSON.parse(body); } catch {}
@@ -2228,6 +2285,18 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
       if (!parsed.success) return err(400, "invalid_body", parsed.error.issues[0]?.message ?? "Invalid invite payload.");
       const result = await inviteStudentToProject(session, parsed.data);
       if (!result.ok) return err(404, "not_found", "Selected project not found.");
+      addLiveNotification(
+        {
+          id: `NOTIF-TEAM-${Date.now()}`,
+          title: `Added to project team`,
+          body: `${session.name} added ${parsed.data.studentName} to the project team.`,
+          when: "Just now",
+          tone: "teal",
+          unread: true,
+          href: "/student/projects",
+        },
+        "student",
+      );
       return ok(result);
     }
 

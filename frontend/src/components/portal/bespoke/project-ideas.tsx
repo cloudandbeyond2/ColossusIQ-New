@@ -5,22 +5,11 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Sparkles, Plus, CheckCircle2, AlertCircle, ArrowRight, Clock, Coins, Check } from "lucide-react";
 import { z } from "zod";
-import { apiFetch } from "@/lib/api/client";
+import { ApiError, apiFetch } from "@/lib/api/client";
 import { LearningContext } from "@/lib/api/learning-schemas";
+import { GenerateProjectIdeasOutput, type GeneratedConcept } from "@/lib/api/project-schemas";
 import { Badge, Button, Card, CardBody, CardHeader, Spinner } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
-
-interface GeneratedConcept {
-  id: string;
-  title: string;
-  category: string;
-  problem: string;
-  novelty: string;
-  techStack: string[];
-  feasibility: number;
-  budget: string;
-  duration: string;
-}
 
 const MEDICAL_DEPARTMENTS = [
   "Anatomy",
@@ -68,6 +57,23 @@ const ENGINEERING_CATEGORIES = [
   "SaaS & Cloud Computing",
 ];
 
+const StaffQuerySchema = z.array(
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    role: z.string().optional(),
+    department: z.string().optional(),
+  }),
+);
+
+const FALLBACK_MENTORS = [
+  "Dr. Meena Raghavan",
+  "Prof. R. Balaji",
+  "Dr. K. Saravanan",
+  "Dr. P. Vasanthi",
+  "Prof. A. Senthilkumar",
+];
+
 export function ProjectIdeasModule() {
   const qc = useQueryClient();
 
@@ -75,6 +81,24 @@ export function ProjectIdeasModule() {
     queryKey: ["learning-context"],
     queryFn: () => apiFetch("/api/v1/learning/context", LearningContext),
   });
+
+  const staffQuery = useQuery({
+    queryKey: ["staff", "project-ideas"],
+    queryFn: () => apiFetch("/api/v1/modules/staff", StaffQuerySchema),
+    staleTime: 60_000,
+  });
+
+  const mentorOptions = useMemo(() => {
+    const rows = staffQuery.data ?? [];
+    const list = rows
+      .filter((s) => !s.role || s.role === "Faculty" || s.role === "HOD")
+      .map((s) => s.name)
+      .filter(Boolean);
+    return list.length > 0 ? list : FALLBACK_MENTORS;
+  }, [staffQuery.data]);
+
+  const [selectedMentor, setMentor] = useState(FALLBACK_MENTORS[0]!);
+  const mentor = mentorOptions.includes(selectedMentor) ? selectedMentor : mentorOptions[0] ?? selectedMentor;
 
   const isMedical = useMemo(() => {
     const s = ctx.data?.stream;
@@ -115,137 +139,26 @@ export function ProjectIdeasModule() {
     setTimeout(() => setToast(null), 4000);
   };
 
-  // Generate ideas mutation
+  // Generate ideas mutation (Gemini AI)
   const generateMutation = useMutation({
-    mutationFn: async () => {
-      await new Promise((r) => setTimeout(r, 700));
-
-      const numBudget = Number(budget) || (isMedical ? 6000 : 5000);
-      let generated: GeneratedConcept[] = [];
-
-      if (isMedical) {
-        generated = [
-          {
-            id: `idea-1-${Date.now()}`,
-            title:
-              category.includes("Device") || category.includes("Sensor")
-                ? `Biomedical Sensor Telemetry for Remote Patient Vitals in ${department}`
-                : category.includes("Imaging") || category.includes("Radiology")
-                  ? `Computer-Aided Diagnostic Triage for ${department} Pathologies`
-                  : category.includes("Epidemiology") || category.includes("Community")
-                    ? `Community Health Surveillance & Screening Protocol for ${department}`
-                    : `Comparative Clinical Outcomes & Protocol Evaluation in ${department}`,
-            category,
-            problem:
-              "Delayed diagnostic turnaround, rural access barriers, and manual monitoring lead to delayed interventions and preventable patient complications.",
-            novelty:
-              "Standardized bedside protocol coupled with validated clinical scorecards and low-cost diagnostic screening telemetry.",
-            techStack: ["Clinical Trial Protocol", "Biomedical Sensors", "ICMR Ethics Guidelines", "SPSS / R Analysis", "EHR Interoperability"],
-            feasibility: 94,
-            budget: budget ? `₹${budget}` : "₹6,000",
-            duration: "12 Weeks (Clinical Elective)",
-          },
-          {
-            id: `idea-2-${Date.now()}`,
-            title:
-              category.includes("Pharmacology") || category.includes("Drug")
-                ? `Adverse Drug Reaction Surveillance & Therapeutic Monitoring in ${department}`
-                : category.includes("Surgical") || category.includes("Simulation")
-                  ? `3D Tactile Anatomical Modeling & Simulation for ${department} Interventions`
-                  : category.includes("Digital") || category.includes("Telemedicine")
-                    ? `Store-and-Forward Tele-Consultation Platform for District ${department} Clinics`
-                    : `Point-of-Care Diagnostic Accuracy Study in Ambulatory ${department}`,
-            category,
-            problem:
-              "Limited specialist coverage and high patient caseloads create diagnostic bottlenecks and medication safety challenges.",
-            novelty:
-              "Automated risk scoring algorithms integrated with mobile clinical decision support (CDS) aligned with NMC CBME standards.",
-            techStack: ["DICOM Viewer", "Mobile Clinical CDS", "EHR Integration", "Statistical Epidemiology", "NMC CBME Logbook"],
-            feasibility: 90,
-            budget: `₹${Math.round(numBudget * 0.85)}`,
-            duration: "8 Weeks (Department Project)",
-          },
-          {
-            id: `idea-3-${Date.now()}`,
-            title:
-              category.includes("Emergency") || category.includes("Critical")
-                ? `Rapid Triage & Bedside Ultrasound Protocol for Emergency ${department}`
-                : `Longitudinal Observational Study on Biomarker Variations in ${department} Patients`,
-            category,
-            problem:
-              "Time-critical clinical presentations require accelerated diagnostic classification and protocolized escalation paths.",
-            novelty:
-              "Standardized rapid-assessment flowcharts and bedside checklist validation with institutional ethics committee oversight.",
-            techStack: ["Point-of-Care Ultrasound", "ICMR Guidelines", "Biochemical Assays", "GraphPad Prism", "Clinical Audit"],
-            feasibility: 92,
-            budget: `₹${Math.round(numBudget * 1.15)}`,
-            duration: "10 Weeks (Research Honors)",
-          },
-        ];
-      } else {
-        generated = [
-          {
-            id: `idea-1-${Date.now()}`,
-            title:
-              category.includes("Agri") || category.includes("Vision")
-                ? "Autonomous Drone-Based Crop Health Scanner"
-                : category.includes("IoT")
-                  ? "Edge-AI Smart Microgrid & Energy Forecasting Node"
-                  : category.includes("Health")
-                    ? "Real-Time Tele-Diagnostic ECG Anomaly Detection Suite"
-                    : "Smart Campus Real-Time Space & Energy Optimizer",
-            category,
-            problem:
-              "Manual diagnostics and monitoring cause prolonged delays, high operational expenses, and low diagnostic yield.",
-            novelty:
-              "On-device lightweight neural network inference with localized telemetry and automated anomaly alerts.",
-            techStack: ["Python", "YOLOv8", "FastAPI", "React", "PostgreSQL"],
-            feasibility: 92,
-            budget: budget ? `₹${budget}` : "₹5,000",
-            duration: "12 Weeks (Capstone)",
-          },
-          {
-            id: `idea-2-${Date.now()}`,
-            title:
-              category.includes("Cyber")
-                ? "Zero-Trust Behavioral Identity Verification Engine"
-                : category.includes("AI")
-                  ? "Multimodal Vernacular Lecture Summarizer & Note Generator"
-                  : "Decentralized Verifiable Credential & Skill Passport",
-            category,
-            problem:
-              "Language barriers and static assessment materials limit engagement and technical comprehension.",
-            novelty:
-              "Cross-lingual audio transcription combined with contextual retrieval-augmented question generation.",
-            techStack: ["Whisper AI", "Next.js", "FastAPI", "LangChain", "Vector DB"],
-            feasibility: 88,
-            budget: `₹${Math.round(numBudget * 0.8)}`,
-            duration: "8 Weeks (Semester Project)",
-          },
-          {
-            id: `idea-3-${Date.now()}`,
-            title:
-              category.includes("Robotics")
-                ? "Autonomous Warehouse SLAM Rover with LiDAR & Obstacle Avoidance"
-                : "IoT Predictive Maintenance Sentinel with Acoustic Vibration Sensing",
-            category,
-            problem:
-              "Unscheduled equipment downtime in labs and industry costs significant repair overhead and safety hazards.",
-            novelty:
-              "FFT vibration harmonics analysis on low-power ESP32 edge microcontroller with cloud dashboard alerting.",
-            techStack: ["Embedded C", "ESP32", "MQTT", "Grafana", "Node.js"],
-            feasibility: 95,
-            budget: `₹${Math.round(numBudget * 1.2)}`,
-            duration: "10 Weeks (Major Project)",
-          },
-        ];
-      }
-
-      return generated;
-    },
+    mutationFn: () =>
+      apiFetch("/api/v1/projects/ideas/generate", GenerateProjectIdeasOutput, {
+        method: "POST",
+        body: {
+          department,
+          category,
+          skills: skills.trim(),
+          budget: Number(budget) || (isMedical ? 6000 : 5000),
+          teamSize: Number(teamSize) || 3,
+          isMedical,
+        },
+      }),
     onSuccess: (data) => {
       setConcepts(data);
-      showToast("Generated 3 feasible project concepts!");
+      showToast(`Generated ${data.length} feasible project concepts with Gemini!`);
+    },
+    onError: (err) => {
+      showToast(err instanceof ApiError ? err.message : "Could not generate project ideas.", "error");
     },
   });
 
@@ -257,7 +170,7 @@ export function ProjectIdeasModule() {
         body: {
           title: concept.title,
           domain: concept.category,
-          mentor: isMedical ? "Dr. Meena Raghavan" : "Dr. S. K. Ramanathan",
+          mentor: mentor || mentorOptions[0] || "Dr. Meena Raghavan",
           team: ["Lead Student (You)"],
           description: concept.problem + " " + concept.novelty,
         },
@@ -331,6 +244,21 @@ export function ProjectIdeasModule() {
                   {availableCategories.map((c) => (
                     <option key={c} value={c}>
                       {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-ink-2 mb-1.5">Faculty Mentor</label>
+                <select
+                  value={mentor}
+                  onChange={(e) => setMentor(e.target.value)}
+                  className="w-full rounded-xl border border-line bg-surface p-2.5 text-sm text-ink focus:border-teal focus:outline-none"
+                >
+                  {mentorOptions.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
                     </option>
                   ))}
                 </select>

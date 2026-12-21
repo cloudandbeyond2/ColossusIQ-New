@@ -339,12 +339,13 @@ export function IssuedCertificatesModule() {
                   <div className="flex items-center gap-1.5">
                     <span>Per page:</span>
                     <select
+                      aria-label="Certificates per page"
                       value={pageSize}
                       onChange={(e) => {
                         setPageSize(Number(e.target.value));
                         setPage(1);
                       }}
-                      className={cn(inputClass, "h-7 py-0 px-2 text-xs w-auto! outline-none focus:outline-none focus-visible:outline-none")}
+                      className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-brand"
                     >
                       {[15, 25, 50].map((sz) => (
                         <option key={sz} value={sz}>{sz}</option>

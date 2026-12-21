@@ -81,3 +81,31 @@ export const FacultyReviewInput = z.object({
   approve: z.boolean().default(true),
 });
 export type FacultyReviewInput = z.infer<typeof FacultyReviewInput>;
+
+export const GenerateProjectIdeasInput = z
+  .object({
+    department: z.string().trim().min(1).max(80),
+    category: z.string().trim().min(1).max(80),
+    skills: z.string().trim().max(300).optional().default(""),
+    budget: z.number().min(0).max(1_000_000).optional().default(5000),
+    teamSize: z.number().int().min(1).max(20).optional().default(3),
+    isMedical: z.boolean().optional().default(false),
+  })
+  .strict();
+export type GenerateProjectIdeasInput = z.infer<typeof GenerateProjectIdeasInput>;
+
+export const GeneratedConceptSchema = z.object({
+  id: z.string(),
+  title: z.string().trim().min(3).max(150),
+  category: z.string().trim().min(1).max(80),
+  problem: z.string().trim().min(10).max(600),
+  novelty: z.string().trim().min(5).max(400),
+  techStack: z.array(z.string().trim().min(1).max(60)).min(1).max(8),
+  feasibility: z.number().int().min(1).max(100),
+  budget: z.string().trim().min(1).max(40),
+  duration: z.string().trim().min(1).max(40),
+});
+export type GeneratedConcept = z.infer<typeof GeneratedConceptSchema>;
+
+export const GenerateProjectIdeasOutput = z.array(GeneratedConceptSchema).min(1).max(6);
+export type GenerateProjectIdeasOutput = z.infer<typeof GenerateProjectIdeasOutput>;

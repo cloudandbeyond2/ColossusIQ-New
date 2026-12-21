@@ -332,6 +332,20 @@ export function ProjectsModule({ role }: { role: Role }) {
     },
   });
 
+  const aiReviewMutation = useMutation({
+    mutationFn: (projectId: string) =>
+      apiFetch(`/api/v1/projects/${encodeURIComponent(projectId)}/ai-review`, z.unknown(), {
+        method: "POST",
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["projects"] });
+      showToast("AI Project Review completed with Gemini!", "success");
+    },
+    onError: (err: Error) => {
+      showToast(err.message || "Could not run AI project review", "error");
+    },
+  });
+
   // Delete Project mutation
   const deleteMutation = useMutation({
     mutationFn: (projectId: string) =>
@@ -694,6 +708,20 @@ export function ProjectsModule({ role }: { role: Role }) {
                     <Badge tone={p.stage === "Portfolio" || p.stage === "Demo" ? "teal" : "gold"}>
                       {p.stage}
                     </Badge>
+
+                    {isStaff && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={aiReviewMutation.isPending}
+                        onClick={() => aiReviewMutation.mutate(p.id)}
+                        className="text-xs"
+                        title="Evaluate project with Gemini AI"
+                      >
+                        <Sparkles className="size-3.5 text-brand" />
+                        {aiReviewMutation.isPending && aiReviewMutation.variables === p.id ? "Scoring…" : "Run AI Review"}
+                      </Button>
+                    )}
 
                     {role === "student" && (
                       <Button
@@ -1249,9 +1277,10 @@ function StageDeliverableModal({
             >
               {STAGES_LIST.map((st, idx) => {
                 const pct = Math.min(100, Math.round(((idx + 1) / STAGES_LIST.length) * 100));
+                const locked = (st === "Demo" || st === "Portfolio") && !project.review.facultyApproved;
                 return (
-                  <option key={st} value={st}>
-                    {st} — ({pct}% progress)
+                  <option key={st} value={st} disabled={locked}>
+                    {st} — ({pct}% progress){locked ? " · requires Faculty Approval" : ""}
                   </option>
                 );
               })}

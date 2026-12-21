@@ -345,7 +345,7 @@ export function TeamFinderModule() {
                     }}
                   >
                     <UserPlus className="size-3.5 text-teal" />
-                    <span>Invite to Project</span>
+                    <span>{isFaculty ? "Allocate to Project" : "Invite to Project"}</span>
                   </Button>
                 </CardBody>
               </Card>
@@ -419,7 +419,9 @@ export function TeamFinderModule() {
                 </div>
                 <div>
                   <h3 className="font-semibold text-ink">Add Teammate</h3>
-                  <p className="text-xs text-ink-3">Invite {inviteModalCandidate.name} to your project</p>
+                  <p className="text-xs text-ink-3">
+                    {isFaculty ? `Allocate ${inviteModalCandidate.name} to a project` : `Invite ${inviteModalCandidate.name} to your project`}
+                  </p>
                 </div>
               </div>
               <button
