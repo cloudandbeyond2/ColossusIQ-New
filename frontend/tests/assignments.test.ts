@@ -4,6 +4,7 @@ vi.mock("server-only", () => ({}));
 
 import { dispatch } from "@/lib/api/mock/router";
 import { assignmentNotifications } from "@/lib/api/mock/assignments";
+import { draftAssignmentFromTopic } from "@/lib/api/mock/assignment-ai";
 import { resetAssignmentsMemory } from "@/lib/api/mock/assignment-store";
 import type { AssignmentItem, Submission } from "@/lib/api/assignments-schemas";
 import type { SessionPayload } from "@/lib/auth/session";
@@ -222,5 +223,64 @@ describe("Assignment notifications", () => {
     await created(meena, { status: "Draft" });
     expect(await assignmentNotifications(asha)).toEqual([]);
     expect(await assignmentNotifications(meena)).toEqual([]);
+  });
+});
+
+describe("Assignment AI auto-fill", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete process.env.GEMINI_API_KEY;
+  });
+
+  it("blocks non-staff and validates the topic", async () => {
+    expect((await call(asha, "POST", "assignments/autofill", { topic: "Deadlocks" })).status).toBe(403);
+    expect((await call(meena, "POST", "assignments/autofill", { topic: "a" })).status).toBe(422);
+    expect((await call(meena, "POST", "assignments/autofill", { topic: "Deadlocks", extra: 1 })).status).toBe(422);
+  });
+
+  it("auto-fills all assignment fields using Gemini", async () => {
+    process.env.GEMINI_API_KEY = "AIzaTestKeyForUnitTestsOnly1234567890";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                finishReason: "STOP",
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        title: "Deadlock Detection & Banker's Algorithm",
+                        course: "OS",
+                        maxMarks: 20,
+                        description: "Implement Banker's algorithm in C/Python, submit source code and test cases. Marked on correctness (12) and edge cases (8).",
+                        dueDays: 7,
+                        status: "Open",
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+
+    const res = await draftAssignmentFromTopic({ topic: "Deadlocks" }, { force: true });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data).toMatchObject({
+        title: "Deadlock Detection & Banker's Algorithm",
+        course: "OS",
+        maxMarks: 20,
+        dueDays: 7,
+        status: "Open",
+      });
+      expect(res.data.description).toContain("Banker's algorithm");
+    }
   });
 });

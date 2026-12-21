@@ -4,12 +4,14 @@ import type { SessionPayload } from "@/lib/auth/session";
 import { dataBackend } from "@/lib/data";
 import type { Notification } from "@/lib/api/schemas";
 import {
+  AssignmentAutofillInput,
   AssignmentInput,
   AssignmentPatch,
   GradeBody,
   SubmitBody,
   type AssignmentItem,
 } from "@/lib/api/assignments-schemas";
+import { aiAssignmentAutofill } from "./assignment-ai";
 import { assignmentStore, type AssignmentRow } from "./assignment-store";
 import { getStudentAcademicProfile } from "./student-profile";
 import type { MockResult } from "./router";
@@ -120,6 +122,17 @@ export async function dispatchAssignments(method: string, segs: string[], rawBod
     if (p.data.status === "Open" && pastDue(p.data.dueAt)) return err(422, "validation", "Pick a due date in the future.", { dueAt: "Pick a due date in the future" });
     const row = await store.create(s, { ...p.data, due: dueLabel(p.data.dueAt) });
     return ok(await staffItem(s, row), 201);
+  }
+
+  // POST assignments/autofill
+  if (method === "POST" && segs[1] === "autofill" && segs.length === 2) {
+    if (!isStaff(s)) return err(403, "forbidden", "Only faculty can auto-fill assignments.");
+    const p = AssignmentAutofillInput.safeParse(rawBody);
+    if (!p.success) return invalid(p.error);
+    const res = await aiAssignmentAutofill(s, p.data);
+    if ("limited" in res) return res.limited;
+    if (!res.ok) return err(res.status, res.code, res.message);
+    return ok(res.data);
   }
 
   if (!id) return err(404, "not_found", "Resource not found.");

@@ -23,11 +23,14 @@ export function toLocalInput(d: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
-export function tomorrowAt5pm(): string {
+export function daysFromNowAt5pm(days: number): string {
   const d = new Date();
-  d.setDate(d.getDate() + 1);
+  d.setDate(d.getDate() + Math.max(1, Math.round(days)));
   d.setHours(17, 0, 0, 0);
   return toLocalInput(d);
+}
+export function tomorrowAt5pm(): string {
+  return daysFromNowAt5pm(1);
 }
 
 export function when(iso: string): string {

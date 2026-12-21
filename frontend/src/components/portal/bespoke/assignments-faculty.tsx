@@ -1,14 +1,14 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Eye, Pencil, Plus, Search, Send, Trash2, X } from "@/components/ui/fi-icons";
+import { ChevronLeft, ChevronRight, Eye, Pencil, Plus, Search, Send, Sparkles, Trash2, X } from "@/components/ui/fi-icons";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { apiFetch } from "@/lib/api/client";
-import { AssignmentItem, Submission, type AssignmentStatus } from "@/lib/api/assignments-schemas";
+import { AssignmentAutofillOutput, AssignmentItem, Submission, type AssignmentStatus } from "@/lib/api/assignments-schemas";
 import { LoadError } from "@/components/ui/load-error";
 import { Badge, Button, Card, EmptyState, Field, Progress, Skeleton, Spinner, inputClass } from "@/components/ui/primitives";
-import { LIST_KEY, Modal, dueText, problemOf, submissionsKey, toLocalInput, tomorrowAt5pm, when } from "./assignments-shared";
+import { LIST_KEY, Modal, daysFromNowAt5pm, dueText, problemOf, submissionsKey, toLocalInput, tomorrowAt5pm, when } from "./assignments-shared";
 
 const statusTone = { Open: "teal", Closed: "rose", Draft: "amber" } as const;
 
@@ -289,6 +289,40 @@ function AssignmentForm({ initial, onClose }: { initial: AssignmentItem | null; 
     },
   });
 
+  const autofill = useMutation({
+    mutationFn: (body: { topic: string; course?: string }) =>
+      apiFetch("/api/v1/assignments/autofill", AssignmentAutofillOutput, { method: "POST", body }),
+    onSuccess: (data) => {
+      setErrors({});
+      setGeneral(null);
+      setF((prev) => ({
+        ...prev,
+        title: data.title,
+        course: data.course,
+        maxMarks: String(data.maxMarks),
+        description: data.description,
+        dueAt: daysFromNowAt5pm(data.dueDays),
+        status: data.status,
+      }));
+    },
+    onError: (e) => {
+      const p = problemOf(e, "Could not auto-fill assignment details.");
+      setErrors(p.fields);
+      setGeneral(p.message);
+    },
+  });
+
+  const runAutofill = () => {
+    const topic = f.title.trim();
+    if (topic.length < 2) {
+      setErrors((prev) => ({ ...prev, title: "Enter a topic or title first" }));
+      return;
+    }
+    setErrors({});
+    setGeneral(null);
+    autofill.mutate({ topic, ...(f.course.trim() ? { course: f.course.trim() } : {}) });
+  };
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const errs: Record<string, string> = {};
@@ -307,8 +341,21 @@ function AssignmentForm({ initial, onClose }: { initial: AssignmentItem | null; 
   return (
     <Modal title={initial ? "Edit assignment" : "New assignment"} onClose={onClose}>
       <form className="space-y-4" onSubmit={submit} noValidate>
-        <Field label="Title" htmlFor="as-title" error={errors.title}>
-          <input id="as-title" className={inputClass} maxLength={120} placeholder="e.g. Process Scheduling Simulation" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+        <Field label="Title" htmlFor="as-title" hint="Enter a topic and click Auto-fill to generate course, marks, instructions and due date." error={errors.title}>
+          <div className="flex items-center gap-2">
+            <input id="as-title" className={inputClass} maxLength={120} placeholder="e.g. Process Scheduling Simulation" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={runAutofill}
+              disabled={autofill.isPending || save.isPending}
+              className="shrink-0 whitespace-nowrap"
+              title="Auto-fill assignment fields using Gemini AI"
+            >
+              {autofill.isPending ? <Spinner /> : <Sparkles className="size-4 text-brand" />}
+              {autofill.isPending ? "Fetching…" : "Auto-fill"}
+            </Button>
+          </div>
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Course" htmlFor="as-course" error={errors.course}>

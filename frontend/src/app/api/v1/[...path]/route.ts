@@ -31,6 +31,7 @@ import { prefetchResearchAi } from "@/lib/api/mock/research";
 import { prefetchExamPrepAi } from "@/lib/api/mock/exam-prep-ai";
 import { prefetchContentAi } from "@/lib/api/mock/content-desk-ai";
 import { prefetchCopilotAi } from "@/lib/api/mock/copilot-ai";
+import { prefetchAssignmentAi } from "@/lib/api/mock/assignment-ai";
 import { prefetchCurriculumAi } from "@/lib/api/mock/curriculum";
 import { prefetchIntegrationTest } from "@/lib/api/mock/integrations";
 import { prefetchFeeCheckout } from "@/lib/api/mock/billing";
@@ -395,6 +396,9 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
   // Faculty AI Copilot loads course context + calls Gemini before the transaction opens.
   const copEarly = await prefetchCopilotAi(method, segs, body, session, req.nextUrl.searchParams);
   if (copEarly) return json(copEarly.body, copEarly.status);
+  // Assignment AI auto-fill calls Gemini before the transaction opens.
+  const asgnEarly = await prefetchAssignmentAi(method, segs, body, session);
+  if (asgnEarly) return json(asgnEarly.body, asgnEarly.status);
   try {
     return await withRequestContext({ scope: session.college, sub: session.sub }, () => handleSession(req, method, segs, route, body, session));
   } catch (e) {
