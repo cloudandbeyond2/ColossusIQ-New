@@ -18,6 +18,8 @@ import {
   LayoutGrid,
   CalendarDays,
   Download,
+  ChevronLeft,
+  ChevronRight,
 } from "@/components/ui/fi-icons";
 import { apiFetch } from "@/lib/api/client";
 import { CollegeOptions } from "@/lib/api/schemas";
@@ -299,6 +301,8 @@ export function EventsModule({ role }: { role: Role }) {
   const [deleteTarget, setDeleteTarget] = useState<CalEvent | null>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [view, setView] = useState<"list" | "grid">("list");
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 9;
 
   const showToast = (msg: string, ok = true) => {
     setToast({ msg, ok });
@@ -380,12 +384,25 @@ export function EventsModule({ role }: { role: Role }) {
     if (b < currentMonth) return -1;
     return a.localeCompare(b);
   });
+  const orderedEvents = orderedGroups.flatMap(([, items]) => items);
+  const totalPages = Math.max(1, Math.ceil(orderedEvents.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pageStart = (safePage - 1) * PAGE_SIZE;
+  const pagedEvents = orderedEvents.slice(pageStart, pageStart + PAGE_SIZE);
+  const pagedGroups: Array<[string, CalEvent[]]> = [];
+  for (const event of pagedEvents) {
+    const key = event.date.slice(0, 7);
+    const last = pagedGroups[pagedGroups.length - 1];
+    if (last && last[0] === key) last[1].push(event);
+    else pagedGroups.push([key, [event]]);
+  }
   const hasFilters = search || month || typeFilter !== "All" || statusFilter !== "All";
   function clearFilters() {
     setSearch("");
     setMonth("");
     setTypeFilter("All");
     setStatusFilter("All");
+    setPage(1);
   }
 
   if (isPending) return <TemplateSkeleton />;
@@ -443,28 +460,28 @@ export function EventsModule({ role }: { role: Role }) {
           <label className="relative min-w-0 flex-[3_1_18rem]">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
             <input type="search" aria-label="Search events, venues or organizers" className={cn(inputClass, "pl-10!")}
-              placeholder="Search events or venues" value={search} onChange={(e) => setSearch(e.target.value)} />
+              placeholder="Search events or venues" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
           </label>
           <select aria-label="Event type" className={cn(inputClass, "min-w-0 flex-[1_1_8rem] cursor-pointer px-2!")}
-            value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as EventType | "All")}>
+            value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value as EventType | "All"); setPage(1); }}>
             <option value="All">All types</option>
             {EVENT_TYPES.map((type) => <option key={type}>{type}</option>)}
           </select>
           <select aria-label="Start month" className={cn(inputClass, "min-w-0 flex-[1_1_9rem] cursor-pointer px-2!")}
-            value={month} onChange={(e) => setMonth(e.target.value)}>
+            value={month} onChange={(e) => { setMonth(e.target.value); setPage(1); }}>
             <option value="">All months</option>
             {months.map((key) => <option key={key} value={key}>{dateLabel(key + "-01", { month: "short", year: "numeric" })}</option>)}
           </select>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select aria-label="Event status" className={cn(inputClass, "min-w-0 flex-1 cursor-pointer @3xl:hidden")}
-            value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as EventStatus | "All")}>
+            value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value as EventStatus | "All"); setPage(1); }}>
             {(["All", ...visibleStatuses] as const).map((status) => (
               <option key={status} value={status}>{status === "All" ? "All events" : status} ({counts[status]})</option>
             ))}
           </select>
           {(["All", ...visibleStatuses] as const).map((status) => (
-            <button key={status} type="button" aria-pressed={statusFilter === status} onClick={() => setStatusFilter(status)}
+            <button key={status} type="button" aria-pressed={statusFilter === status} onClick={() => { setStatusFilter(status); setPage(1); }}
               className={cn("hidden items-center gap-2 rounded-full px-3 py-2 text-sm font-medium transition-colors @3xl:inline-flex",
                 statusFilter === status ? "bg-brand text-white dark:text-slate-950" : "bg-surface-2/70 text-ink-2 hover:bg-brand-soft")}>
               {status === "All" ? "All events" : status}
@@ -477,7 +494,7 @@ export function EventsModule({ role }: { role: Role }) {
         </div>
       </Card>
 
-      {orderedGroups.map(([key, items]) => (
+      {pagedGroups.map(([key, items]) => (
         <section key={key} className="space-y-3">
           <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
             <CalendarDays className="size-4 text-brand" />
@@ -500,7 +517,39 @@ export function EventsModule({ role }: { role: Role }) {
           {hasFilters && <Button variant="secondary" size="sm" className="mt-3" onClick={clearFilters}>Clear filters</Button>}
         </Card>
       )}
-      <p role="status" className="text-xs text-ink-2">Showing {filtered.length} of {events.length} events</p>
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <p role="status" className="text-xs text-ink-2">
+          {orderedEvents.length > 0
+            ? `Showing ${pageStart + 1}–${Math.min(pageStart + PAGE_SIZE, orderedEvents.length)} of ${orderedEvents.length} events`
+            : `Showing 0 of ${events.length} events`}
+          {orderedEvents.length !== events.length ? ` (${events.length} total)` : ""}
+        </p>
+        {totalPages > 1 && (
+          <nav aria-label="Pagination" className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              aria-label="Previous page"
+            >
+              <ChevronLeft className="size-4" /> Prev
+            </Button>
+            <span className="px-2 text-xs font-medium text-ink-2 tabular-nums">
+              Page {safePage} of {totalPages}
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              aria-label="Next page"
+            >
+              Next <ChevronRight className="size-4" />
+            </Button>
+          </nav>
+        )}
+      </div>
 
       {modal.open && (
         <EventModal

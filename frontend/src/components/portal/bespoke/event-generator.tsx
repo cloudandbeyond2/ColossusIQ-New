@@ -30,7 +30,8 @@ import {
 } from "@/components/ui/fi-icons";
 import { apiFetch } from "@/lib/api/client";
 import { downloadCsv } from "@/lib/csv";
-import { SavedEventPlan, SavedEventPlans } from "@/lib/api/event-plan-schemas";
+import { EventPlanGenerateOutput, SavedEventPlan, SavedEventPlans } from "@/lib/api/event-plan-schemas";
+import { ConfirmDelete } from "@/components/crud/confirm-delete";
 import type { Role } from "@/lib/auth/roles";
 import {
   Badge,
@@ -464,9 +465,9 @@ export function EventGeneratorModule({ role }: { role: Role }) {
     mutationFn: (id: string) => apiFetch(`/api/v1/event-plans/${encodeURIComponent(id)}`, z.object({ ok: z.boolean() }), { method: "DELETE" }),
     onSuccess: (_r, id) => {
       setPlan((cur) => (cur && cur.id === id ? null : cur));
+      setDeleteTarget(null);
       void qc.invalidateQueries({ queryKey: ["event-plans"] });
     },
-    onError: () => window.alert("Could not delete the event plan."),
   });
 
   // Plans saved in this browser before they moved to the database are uploaded once.
@@ -593,11 +594,12 @@ export function EventGeneratorModule({ role }: { role: Role }) {
   });
 
   // UI status feedbacks
-  const [isGenerating, setIsGenerating] = useState(false);
   const [generationStep, setGenerationStep] = useState(0);
+  const [generateError, setGenerateError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [publishSuccess, setPublishSuccess] = useState<string | null>(null);
   const [saveToast, setSaveToast] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<EventPlan | null>(null);
 
   // Copy helper
   const copyText = (text: string, key: string) => {
@@ -715,26 +717,94 @@ export function EventGeneratorModule({ role }: { role: Role }) {
     },
   });
 
-  // Dynamic AI Generation Simulator
+  // Real Gemini AI Event Blueprint generation
+  const generateMutation = useMutation({
+    mutationFn: async (params: {
+      title: string;
+      category: EventCategory;
+      department: string;
+      audience: number;
+      duration: string;
+      date: string;
+      startTime: string;
+      venue: string;
+      budget: number;
+      brief: string;
+    }) => {
+      return apiFetch("/api/v1/event-plans/generate", EventPlanGenerateOutput, {
+        method: "POST",
+        body: params,
+      });
+    },
+    onMutate: () => {
+      setGenerateError(null);
+      setGenerationStep(1);
+    },
+    onSuccess: (res) => {
+      const generated = res.plan as unknown as EventPlan;
+      setPlan(generated);
+      setGenerationStep(0);
+      setActiveTab("overview");
+      if (!inputTitle.trim() && generated.title) setInputTitle(generated.title);
+    },
+    onError: (err) => {
+      setGenerationStep(0);
+      setGenerateError(err instanceof Error ? err.message : "Could not generate blueprint with Gemini.");
+    },
+  });
+
+  const isGenerating = generateMutation.isPending;
+
+  useEffect(() => {
+    if (!isGenerating) return;
+    const t1 = setTimeout(() => setGenerationStep(2), 1200);
+    const t2 = setTimeout(() => setGenerationStep(3), 2600);
+    const t3 = setTimeout(() => setGenerationStep(4), 4200);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+    };
+  }, [isGenerating]);
+
   const handleGenerate = () => {
-    setIsGenerating(true);
-    setGenerationStep(1);
+    const title = inputTitle.trim();
+    const department = inputDepartment.trim() || "Academic Affairs";
+    const audience = typeof inputAudience === "number" && inputAudience > 0 ? inputAudience : 100;
+    const budget = typeof inputBudget === "number" && inputBudget > 0 ? inputBudget : 50000;
+    const venue = inputVenue.trim() || "Main Campus Auditorium";
+    const duration = inputDuration || "1 Day";
+    const date = inputDate || twoWeeksFromNowIso();
+    const startTime = inputStartTime || "09:00";
 
-    setTimeout(() => setGenerationStep(2), 500);
-    setTimeout(() => setGenerationStep(3), 1100);
-    setTimeout(() => setGenerationStep(4), 1700);
+    generateMutation.mutate({
+      title,
+      category: inputCategory,
+      department,
+      audience,
+      duration,
+      date,
+      startTime,
+      venue,
+      budget,
+      brief: inputBrief.trim(),
+    });
+  };
 
-    setTimeout(() => {
-      const title = inputTitle.trim() || `${inputCategory} Event ${new Date().getFullYear()}`;
-      const department = inputDepartment.trim() || "Academic Affairs";
-      const audience = typeof inputAudience === "number" && inputAudience > 0 ? inputAudience : 100;
-      const budget = typeof inputBudget === "number" && inputBudget > 0 ? inputBudget : 50000;
-      const venue = inputVenue.trim() || "Main Campus Auditorium";
-      const duration = inputDuration || "1 Day";
-      const date = inputDate || new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
-      const startTime = inputStartTime || "09:00";
+  // Fallback local template builder if Gemini is unavailable
+  const handleUseFallbackTemplate = () => {
+    setGenerateError(null);
+    const title = inputTitle.trim() || `${inputCategory} Event ${new Date().getFullYear()}`;
+    const department = inputDepartment.trim() || "Academic Affairs";
+    const audience = typeof inputAudience === "number" && inputAudience > 0 ? inputAudience : 100;
+    const budget = typeof inputBudget === "number" && inputBudget > 0 ? inputBudget : 50000;
+    const venue = inputVenue.trim() || "Main Campus Auditorium";
+    const duration = inputDuration || "1 Day";
+    const date = inputDate || twoWeeksFromNowIso();
+    const startTime = inputStartTime || "09:00";
 
-      const newGenerated = buildInitialPlan({
+    setPlan(
+      buildInitialPlan({
         title,
         category: inputCategory,
         department,
@@ -744,18 +814,16 @@ export function EventGeneratorModule({ role }: { role: Role }) {
         startTime,
         venue,
         budget,
-        description: inputBrief.trim() || `Curated ${duration.toLowerCase()} ${inputCategory.toLowerCase()} bringing together ${audience} participants at ${venue}.`,
+        description:
+          inputBrief.trim() ||
+          `Curated ${duration.toLowerCase()} ${inputCategory.toLowerCase()} bringing together ${audience} participants at ${venue}.`,
         tagline: `Premier ${inputCategory.toLowerCase()} curated for ${audience} participants by ${department}.`,
-      });
-
-      setPlan(newGenerated);
-      setIsGenerating(false);
-      setGenerationStep(0);
-      setActiveTab("overview");
-    }, 2300);
+      }),
+    );
+    setActiveTab("overview");
   };
 
-  // Load a preset with instant 1-click update
+  // Load a preset and synthesize with Gemini AI
   const applyPreset = (preset: typeof PRESETS[0]) => {
     setInputTitle(preset.title);
     setInputCategory(preset.category);
@@ -766,7 +834,7 @@ export function EventGeneratorModule({ role }: { role: Role }) {
     setInputBudget(preset.budget);
     setInputBrief(preset.tagline);
 
-    const generated = buildInitialPlan({
+    generateMutation.mutate({
       title: preset.title,
       category: preset.category,
       department: preset.department,
@@ -776,10 +844,8 @@ export function EventGeneratorModule({ role }: { role: Role }) {
       startTime: inputStartTime || "09:00",
       venue: preset.venue,
       budget: preset.budget,
-      description: preset.tagline,
-      tagline: `Premier ${preset.category.toLowerCase()} curated for ${preset.audience} participants by the ${preset.department}.`,
+      brief: preset.tagline,
     });
-    setPlan(generated);
   };
 
   // Save current plan into archive
@@ -940,6 +1006,25 @@ ${plan.promo.whatsapp}
           </Button>
         </div>
       </div>
+
+      {/* AI Generation Error Banner */}
+      {generateError && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-rose/40 bg-rose/10 px-4 py-3 text-sm text-rose shadow-sm">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle className="size-4 shrink-0 text-rose" />
+            <span>{generateError}</span>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={handleUseFallbackTemplate}
+            className="shrink-0"
+          >
+            Use Offline Template
+          </Button>
+        </div>
+      )}
 
       {/* Success Banner */}
       {publishSuccess && (
@@ -1202,7 +1287,8 @@ ${plan.promo.whatsapp}
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (window.confirm(`Delete the saved plan "${sp.title}"?`)) deletePlan.mutate(sp.id);
+                          deletePlan.reset();
+                          setDeleteTarget(sp);
                         }}
                         className="mr-1 shrink-0 text-[10px] text-ink-3 hover:text-rose transition-colors"
                         title="Delete this saved plan"
@@ -1414,7 +1500,7 @@ ${plan.promo.whatsapp}
                         <span className="text-xs text-ink-3">volunteers</span>
                       </div>
                       <div className="mt-1 text-[11px] text-ink-3 truncate">
-                        Across 5 committees
+                        Across {plan.volunteerSquads.length} committees
                       </div>
                     </Card>
                   </div>
@@ -2397,6 +2483,22 @@ ${plan.promo.whatsapp}
           )}
         </div>
       </div>
+      <ConfirmDelete
+        open={Boolean(deleteTarget)}
+        recordName={deleteTarget?.title ?? ""}
+        singular="Saved event plan"
+        title="Delete this saved plan?"
+        description="Are you sure you want to delete this saved event blueprint? This action cannot be undone."
+        busy={deletePlan.isPending}
+        error={deletePlan.error instanceof Error ? deletePlan.error.message : null}
+        onCancel={() => {
+          deletePlan.reset();
+          setDeleteTarget(null);
+        }}
+        onConfirm={() => {
+          if (deleteTarget) deletePlan.mutate(deleteTarget.id);
+        }}
+      />
     </div>
   );
 }

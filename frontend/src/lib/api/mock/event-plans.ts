@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { EventPlanBody, type SavedEventPlan } from "@/lib/api/event-plan-schemas";
+import { EventPlanBody, EventPlanGenerateInput, type SavedEventPlan } from "@/lib/api/event-plan-schemas";
+import { aiGenerateEventPlan } from "./event-plan-ai";
 import type { SessionPayload } from "@/lib/auth/session";
 import { dataBackend, getStore } from "@/lib/data";
 import { postgresEventPlans } from "@/lib/data/postgres/event-plans";
@@ -114,6 +115,16 @@ export async function dispatchEventPlans(method: string, segs: string[], rawBody
   try {
     const college = await resolveCollegeId(s.college);
     const id = segs[1];
+    if (method === "POST" && id === "generate" && segs.length === 2) {
+      const parsed = EventPlanGenerateInput.safeParse(body);
+      if (!parsed.success) {
+        return fail(400, "invalid", parsed.error.issues[0]?.message ?? "Invalid event parameters.");
+      }
+      const res = await aiGenerateEventPlan(s, parsed.data);
+      if ("limited" in res) return res.limited;
+      if (!res.ok) return fail(res.status, res.code, res.message);
+      return json(200, { model: res.model, plan: res.plan });
+    }
     if (!id && method === "GET") return json(200, { plans: (await data().list(college)).map((r) => toSaved(s, r)) });
     if (!id && method === "POST") {
       const plan = parsePlan(body);
