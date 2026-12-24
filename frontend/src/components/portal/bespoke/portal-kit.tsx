@@ -168,6 +168,28 @@ export function DialogShell({ onClose, label, width = "max-w-lg", className, chi
   );
 }
 
+/**
+ * Modal layer for screens that draw their own panel: focus stays inside and Escape closes it.
+ * A click outside does not, so a half-filled form isn't lost. Mount it only while open.
+ */
+export function DialogLayer({ onClose, label, children }: { onClose: () => void; label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={label}
+      onClose={onClose}
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto border-0 bg-transparent p-0 text-ink backdrop:bg-[rgb(10_14_25/0.42)] backdrop:backdrop-blur-[2px] open:animate-[fade-up_0.25s_ease_both]"
+    >
+      <div className="flex min-h-full items-center justify-center p-4">{children}</div>
+    </dialog>
+  );
+}
+
 export function FormDialog({
   open,
   onClose,
@@ -317,14 +339,24 @@ export function useToast() {
 }
 
 export function Toast({ toast, onDismiss }: { toast: ToastState | null; onDismiss: () => void }) {
-  if (!toast) return null;
+  return toast ? <ToastCard key={toast.id} toast={toast} onDismiss={onDismiss} /> : null;
+}
+
+/** Shown as a popover so the message sits above an open preview or dialog instead of behind it. */
+function ToastCard({ toast, onDismiss }: { toast: ToastState; onDismiss: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el && "showPopover" in el && !el.matches(":popover-open")) el.showPopover();
+  }, []);
   const ok = toast.tone === "ok";
   return (
     <div
-      key={toast.id}
+      ref={ref}
+      popover="manual"
       role={ok ? "status" : "alert"}
       className={cn(
-        "animate-fade-up fixed bottom-5 right-5 z-[60] flex max-w-[min(26rem,calc(100vw-2.5rem))] items-start gap-3 rounded-xl border bg-surface px-4 py-3 text-sm text-ink shadow-xl",
+        "animate-fade-up fixed bottom-5 left-auto right-5 top-auto z-[60] m-0 flex max-w-[min(26rem,calc(100vw-2.5rem))] items-start gap-3 rounded-xl border bg-surface px-4 py-3 text-sm text-ink shadow-xl",
         ok ? "border-teal/30" : "border-rose/30",
       )}
     >

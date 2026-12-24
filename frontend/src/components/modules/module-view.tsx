@@ -9,7 +9,9 @@ import type { Role } from "@/lib/auth/roles";
 import { LIVE_MODULES, LIVE_REFRESH_MS } from "@/lib/placement-cache";
 import { Button, EmptyState } from "@/components/ui/primitives";
 import { usePrefs } from "@/components/providers";
+import { usesProUi } from "@/lib/portal-theme";
 import { cn } from "@/lib/utils";
+import { GalleryPro } from "./gallery-pro";
 import { ModuleHeader } from "./module-header";
 import { TemplateSkeleton } from "./shared";
 import {
@@ -54,13 +56,13 @@ export function ModuleView({ mod, role }: { mod: ModuleDef; role: Role }) {
           action={<Button onClick={() => void refetch()}>{t("common.retry")}</Button>}
         />
       ) : data ? (
-        <Template data={data} mod={mod} />
+        <Template data={data} mod={mod} role={role} />
       ) : null}
     </div>
   );
 }
 
-function Template({ data, mod }: { data: ModuleData; mod: ModuleDef }) {
+function Template({ data, mod, role }: { data: ModuleData; mod: ModuleDef; role: Role }) {
   switch (data.template) {
     case "dashboard":
       return <DashboardTemplate data={data} />;
@@ -75,7 +77,7 @@ function Template({ data, mod }: { data: ModuleData; mod: ModuleDef }) {
     case "settings":
       return <SettingsTemplate data={data} mod={mod} />;
     case "gallery":
-      return <GalleryTemplate data={data} />;
+      return usesProUi(role) ? <GalleryPro data={data} role={role} /> : <GalleryTemplate data={data} />;
     case "chat":
       return <ChatTemplate data={data} mod={mod} />;
     case "generator":

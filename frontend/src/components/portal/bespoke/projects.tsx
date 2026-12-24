@@ -3,47 +3,43 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AlertCircle,
-  Building2,
-  Check,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Code2,
-  ExternalLink,
-  Filter,
-  Globe,
-  Lightbulb,
-  Mic,
-  Plus,
-  RotateCcw,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  Trash2,
-  UserCheck,
-  Users,
-  X,
-} from "@/components/ui/fi-icons";
 import { z } from "zod";
 import { apiFetch } from "@/lib/api/client";
 import { Project } from "@/lib/api/schemas";
 import { LearningContext } from "@/lib/api/learning-schemas";
 import type { Role } from "@/lib/auth/roles";
 import { TemplateSkeleton } from "@/components/modules/shared";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  LinkButton,
-  Progress,
-  inputClass,
-  toneForScore,
-} from "@/components/ui/primitives";
+import { Fi } from "@/components/ui/icon";
+import { LoadError } from "@/components/ui/load-error";
+import { Badge, Button, Card, EmptyState, Field, LinkButton, Progress, Spinner, inputClass } from "@/components/ui/primitives";
+import { SideDrawer } from "@/components/ui/side-drawer";
 import { cn } from "@/lib/utils";
+import {
+  ConfirmDialog,
+  DetailList,
+  FilterChip,
+  FilterSelect,
+  FormDialog,
+  Glance,
+  LinkChip,
+  Pager,
+  ScoreMeter,
+  SearchField,
+  StatTile,
+  Toast,
+  ViewToggle,
+  dialogBodyClass,
+  dialogFooterClass,
+  drawerBodyClass,
+  drawerFooterClass,
+  useToast,
+} from "./portal-kit";
+
+const PAGE_SIZE = 10;
+const VIEWS = [
+  { id: "table", label: "Table view", icon: "list" },
+  { id: "cards", label: "Card view", icon: "apps" },
+] as const;
 
 const STAGES_LIST = [
   "Idea",
@@ -226,17 +222,15 @@ export function ProjectsModule({ role }: { role: Role }) {
   const [stageModalProject, setStageModalProject] = useState<Project | null>(null);
   const [reviewModalProject, setReviewModalProject] = useState<Project | null>(null);
   const [deleteTargetProject, setDeleteTargetProject] = useState<Project | null>(null);
-  const [toast, setToast] = useState<{ message: string; tone: "success" | "error" } | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [view, setView] = useState<(typeof VIEWS)[number]["id"]>(role === "student" ? "cards" : "table");
+  const { toast, show, dismiss } = useToast();
 
-  const { data, isLoading } = useQuery({
+  const projectsQuery = useQuery({
     queryKey: ["projects"],
     queryFn: () => apiFetch("/api/v1/projects", z.array(Project)),
   });
-
-  const showToast = (message: string, tone: "success" | "error" = "success") => {
-    setToast({ message, tone });
-    setTimeout(() => setToast(null), 4500);
-  };
+  const { data, isLoading } = projectsQuery;
 
   // Create Project mutation
   const createMutation = useMutation({
@@ -253,10 +247,10 @@ export function ProjectsModule({ role }: { role: Role }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["projects"] });
       setIsCreateOpen(false);
-      showToast("Project successfully created & saved to database!", "success");
+      show("Project created.");
     },
     onError: (err: Error) => {
-      showToast(err.message || "Failed to create project", "error");
+      show(err.message || "Failed to create project", "error");
     },
   });
 
@@ -282,10 +276,10 @@ export function ProjectsModule({ role }: { role: Role }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["projects"] });
       setStageModalProject(null);
-      showToast("Stage deliverables & progress successfully updated!", "success");
+      show("Project stage updated.");
     },
     onError: (err: Error) => {
-      showToast(err.message || "Failed to update project stage", "error");
+      show(err.message || "Failed to update project stage", "error");
     },
   });
 
@@ -325,10 +319,10 @@ export function ProjectsModule({ role }: { role: Role }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["projects"] });
       setReviewModalProject(null);
-      showToast("Faculty review submitted & milestone sign-off saved!", "success");
+      show("Review submitted.");
     },
     onError: (err: Error) => {
-      showToast(err.message || "Failed to submit review", "error");
+      show(err.message || "Failed to submit review", "error");
     },
   });
 
@@ -339,10 +333,10 @@ export function ProjectsModule({ role }: { role: Role }) {
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["projects"] });
-      showToast("AI Project Review completed with Gemini!", "success");
+      show("AI review finished.");
     },
     onError: (err: Error) => {
-      showToast(err.message || "Could not run AI project review", "error");
+      show(err.message || "Could not run AI project review", "error");
     },
   });
 
@@ -355,10 +349,11 @@ export function ProjectsModule({ role }: { role: Role }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["projects"] });
       setDeleteTargetProject(null);
-      showToast("Project successfully deleted!", "success");
+      setPreviewId(null);
+      show("Project deleted.");
     },
     onError: (err: Error) => {
-      showToast(err.message || "Failed to delete project", "error");
+      show(err.message || "Failed to delete project", "error");
     },
   });
 
@@ -368,7 +363,6 @@ export function ProjectsModule({ role }: { role: Role }) {
   );
   const [stageFilter, setStageFilter] = useState<string>("all");
   const [page, setPage] = useState<number>(1);
-  const [pageSize, setPageSize] = useState<number>(5);
 
   const myProjects = useMemo(() => {
     if (!data) return [];
@@ -434,575 +428,417 @@ export function ProjectsModule({ role }: { role: Role }) {
     return searchMatches.filter((p) => matchesStage(p.stage, stageFilter));
   }, [searchMatches, stageFilter]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredProjects.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(filteredProjects.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
-  const start = (currentPage - 1) * pageSize;
-  const paginatedProjects = filteredProjects.slice(start, start + pageSize);
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const paginatedProjects = filteredProjects.slice(start, start + PAGE_SIZE);
 
+  if (projectsQuery.isError) return <LoadError error={projectsQuery.error} onRetry={() => void projectsQuery.refetch()} />;
   if (isLoading || !data) return <TemplateSkeleton />;
 
   const isStaff = role === "faculty" || role === "hod" || role === "admin";
+  // Only faculty and students have a shorter "mine" list; everyone else would see the same projects twice.
+  const hasOwnList = role === "faculty" || role === "student";
+  const preview = data.find((p) => p.id === previewId) ?? null;
+  const filtered = Boolean(search) || stageFilter !== "all";
+  const waitingForMentor = scopeFilter === "my" && role === "faculty" && !filtered;
+
+  const go = (fn: () => void) => {
+    fn();
+    setPage(1);
+  };
+  const resetFilters = () =>
+    go(() => {
+      setSearch("");
+      setStageFilter("all");
+    });
+
+  const rowActions = (p: Project) => (
+    <div className="flex items-center justify-end gap-1.5">
+      <button type="button" className="p-icon-action" onClick={() => setPreviewId(p.id)} aria-label={`Preview ${p.title}`} title="Preview">
+        <Fi name="eye" />
+      </button>
+      {isStaff ? (
+        <Button size="sm" variant="secondary" onClick={() => setReviewModalProject(p)}>
+          Review
+        </Button>
+      ) : null}
+      {role === "student" ? (
+        <Button size="sm" variant="secondary" onClick={() => setStageModalProject(p)}>
+          Update stage
+        </Button>
+      ) : null}
+      <button type="button" className="p-icon-action" data-tone="danger" onClick={() => setDeleteTargetProject(p)} aria-label={`Delete ${p.title}`} title="Delete">
+        <Fi name="trash" />
+      </button>
+    </div>
+  );
 
   return (
-    <div className="space-y-6">
-      {/* Toast Notification - elevated to z-[100] above modals */}
-      {toast && (
-        <div
-          className={cn(
-            "fixed bottom-6 right-6 z-[100] flex max-w-md items-center gap-2.5 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-2xl animate-in fade-in slide-in-from-bottom-3",
-            toast.tone === "error" ? "bg-rose border border-rose/30" : "bg-teal border border-teal/30"
-          )}
-        >
-          {toast.tone === "error" ? (
-            <AlertCircle className="size-5 shrink-0" />
-          ) : (
-            <CheckCircle2 className="size-5 shrink-0" />
-          )}
-          <span>{toast.message}</span>
-        </div>
-      )}
+    <div className="@container space-y-6">
+      <Toast toast={toast} onDismiss={dismiss} />
 
-      {/* Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      {role === "student" ? (
         <div className="flex flex-wrap items-center gap-2">
-          {role === "student" && (
-            <>
-              <Button onClick={() => setIsCreateOpen(true)} className="gap-2">
-                <Plus className="size-4" /> Start New Project
-              </Button>
-              <LinkButton href="/student/project-ideas" variant="secondary">
-                <Lightbulb className="size-4" /> Generate Idea
-              </LinkButton>
-              <LinkButton href="/student/team-finder" variant="secondary">
-                <Users className="size-4" /> Find Teammates
-              </LinkButton>
-              <LinkButton href="/student/viva" variant="secondary">
-                <Mic className="size-4" /> Practise Viva
-              </LinkButton>
-            </>
-          )}
-
-          {isStaff && (
-            <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-ink-2">
-              <ShieldCheck className="size-4 text-teal" />
-              <span>Faculty Mentorship & Milestone Evaluation Desk</span>
-            </div>
-          )}
+          <Button onClick={() => setIsCreateOpen(true)}>
+            <Fi name="plus" /> Start new project
+          </Button>
+          <LinkButton href="/student/project-ideas" variant="secondary">
+            <Fi name="bulb" /> Generate idea
+          </LinkButton>
+          <LinkButton href="/student/team-finder" variant="secondary">
+            <Fi name="users" /> Find teammates
+          </LinkButton>
+          <LinkButton href="/student/viva" variant="secondary">
+            <Fi name="microphone" /> Practise viva
+          </LinkButton>
         </div>
-
-        {/* Scope Filter Tabs (My Mentored Projects vs All College Projects) */}
-        <div className="flex items-center gap-1.5 rounded-xl border border-line bg-surface p-1">
-          <button
-            type="button"
-            onClick={() => {
-              setScopeFilter("my");
-              setPage(1);
-            }}
-            className={cn(
-              "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all",
-              scopeFilter === "my"
-                ? "bg-brand text-white shadow-sm"
-                : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-            )}
-          >
-            <UserCheck className="size-3.5" />
-            <span>{role === "student" ? "My Team Projects" : "My Mentored Projects"}</span>
-            <span
-              className={cn(
-                "ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold",
-                scopeFilter === "my" ? "bg-white/20 text-white" : "bg-surface-3 text-ink-3"
-              )}
-            >
-              {myCount}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setScopeFilter("all");
-              setPage(1);
-            }}
-            className={cn(
-              "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all",
-              scopeFilter === "all"
-                ? "bg-brand text-white shadow-sm"
-                : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-            )}
-          >
-            <Building2 className="size-3.5" />
-            <span>All College Projects</span>
-            <span
-              className={cn(
-                "ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold",
-                scopeFilter === "all" ? "bg-white/20 text-white" : "bg-surface-3 text-ink-3"
-              )}
-            >
-              {allCount}
-            </span>
-          </button>
-        </div>
-      </div>
-
-      {/* Search & Stage Filters Control Panel */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-3.5 sm:p-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          {/* Search Box: Project Title, Student Name, Team, Domain, Mentor */}
-          <div className="relative flex-1 max-w-md">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
-            <input
-              type="text"
-              placeholder="Search by project title, student name, team, domain..."
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              className={cn(
-                inputClass,
-                "pl-10 pr-9 text-xs sm:text-sm py-2 bg-surface outline-none focus:outline-none focus-visible:outline-none focus:ring-4 focus:ring-brand/10 focus:border-brand"
-              )}
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch("");
-                  setPage(1);
-                }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-3 hover:bg-surface-2 hover:text-ink focus:outline-none focus-visible:outline-none transition-colors"
-                aria-label="Clear search"
-              >
-                <X className="size-3.5" />
-              </button>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs text-ink-3">
-              {filteredProjects.length === scopedList.length ? (
-                <span>Showing <strong>{filteredProjects.length}</strong> project{filteredProjects.length === 1 ? "" : "s"}</span>
-              ) : (
-                <span>Filtered: <strong>{filteredProjects.length}</strong> of {scopedList.length}</span>
-              )}
-            </span>
-
-            {/* Quick Reset Filters Button */}
-            {(search || stageFilter !== "all") && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch("");
-                  setStageFilter("all");
-                  setPage(1);
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose hover:underline"
-              >
-                <RotateCcw className="size-3" /> Reset Filters
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Stage Filter Pills: Idea, Blueprint, Prototype, Review, Completed */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-line/60">
-          <span className="mr-1 text-[11px] font-bold uppercase tracking-wider text-ink-3 flex items-center gap-1">
-            <Filter className="size-3" /> Stage:
-          </span>
-          {STAGE_FILTERS.map((s) => {
-            const count = stageCounts[s.id] ?? 0;
-            const active = stageFilter === s.id;
-            return (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => {
-                  setStageFilter(s.id);
-                  setPage(1);
-                }}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all",
-                  active
-                    ? "bg-brand text-white shadow-sm"
-                    : "bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink"
-                )}
-                title={s.description}
-              >
-                <span>{s.label}</span>
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 py-0.2 text-[10px] font-bold",
-                    active ? "bg-white/20 text-white" : "bg-surface text-ink-3"
-                  )}
-                >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Projects List */}
-      {filteredProjects.length === 0 ? (
-        <Card className="p-8 text-center">
-          <Lightbulb className="mx-auto mb-3 size-10 text-ink-3" />
-          <p className="font-semibold text-ink">
-            {scopeFilter === "my" && role === "faculty" && !search && stageFilter === "all"
-              ? "No Projects Assigned to You as Mentor Yet"
-              : "No projects found"}
-          </p>
-          <p className="mt-1 text-sm text-ink-3">
-            {scopeFilter === "my" && role === "faculty" && !search && stageFilter === "all"
-              ? "When students select you as their faculty mentor, their submissions will appear here for milestone review and sign-off."
-              : search || stageFilter !== "all"
-              ? "No projects match your current search and stage filter criteria."
-              : "Projects created in your college will appear here."}
-          </p>
-          {(search || stageFilter !== "all") && (
-            <div className="mt-4 flex justify-center">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  setSearch("");
-                  setStageFilter("all");
-                  setPage(1);
-                }}
-                className="gap-1.5"
-              >
-                <RotateCcw className="size-3.5" /> Clear Filters
-              </Button>
-            </div>
-          )}
-          {scopeFilter === "my" && allCount > 0 && !search && stageFilter === "all" && (
-            <div className="mt-4 flex justify-center">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  setScopeFilter("all");
-                  setPage(1);
-                }}
-                className="gap-2"
-              >
-                <Building2 className="size-3.5" /> View All College Projects ({allCount})
-              </Button>
-            </div>
-          )}
-        </Card>
       ) : (
-        paginatedProjects.map((p) => {
-          return (
-            <Card key={p.id}>
-              <CardHeader
-                title={p.title}
-                subtitle={`${p.domain} · Mentor: ${p.mentor}`}
-                action={
-                  <div className="flex items-center gap-2">
-                    {isStaff && matchesMentor(p.mentor, currentUserName) && (
-                      <Badge tone="teal" className="gap-1 font-semibold">
-                        <UserCheck className="size-3" /> Assigned to You
-                      </Badge>
-                    )}
-                    <Badge tone={p.stage === "Portfolio" || p.stage === "Demo" ? "teal" : "gold"}>
-                      {p.stage}
-                    </Badge>
-
-                    {isStaff && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={aiReviewMutation.isPending}
-                        onClick={() => aiReviewMutation.mutate(p.id)}
-                        className="text-xs"
-                        title="Evaluate project with Gemini AI"
-                      >
-                        <Sparkles className="size-3.5 text-brand" />
-                        {aiReviewMutation.isPending && aiReviewMutation.variables === p.id ? "Scoring…" : "Run AI Review"}
-                      </Button>
-                    )}
-
-                    {role === "student" && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => setStageModalProject(p)}
-                        className="text-xs"
-                      >
-                        Advance Stage
-                      </Button>
-                    )}
-
-                    {isStaff && (
-                      <Button
-                        size="sm"
-                        variant="gold"
-                        onClick={() => setReviewModalProject(p)}
-                        className="text-xs"
-                      >
-                        Review & Approve
-                      </Button>
-                    )}
-
-                    <button
-                      type="button"
-                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl border border-rose/40 bg-rose-soft text-rose shadow-xs transition-all hover:bg-rose hover:text-white active:scale-[0.98]"
-                      title="Delete Project"
-                      aria-label={`Delete ${p.title}`}
-                      onClick={() => setDeleteTargetProject(p)}
-                    >
-                      <Trash2 className="size-4" />
-                    </button>
-                  </div>
-                }
-              />
-
-              <CardBody className="space-y-6">
-                {/* Team & Links */}
-                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4 text-sm text-ink-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Users className="size-4 text-teal" aria-hidden />
-                    <span className="font-medium text-ink">Team:</span>
-                    <span className="text-ink-2">{p.team.join(", ")}</span>
-                    <Link
-                      href={`/${role}/team-finder`}
-                      className="inline-flex items-center gap-1 rounded-full border border-teal/35 bg-teal-soft px-2.5 py-0.5 text-xs font-semibold text-teal shadow-xs transition-all hover:bg-teal hover:text-white active:scale-[0.98]"
-                      title={role === "student" ? "Find more teammates for this project in Team Finder" : "View student talent pool in Team Finder"}
-                    >
-                      <Plus className="size-3.5" /> {role === "student" ? "Find Teammates" : "Team Pool"}
-                    </Link>
-                  </div>
-
-                  {/* Artifact Links */}
-                  <div className="flex flex-wrap items-center gap-3 text-xs">
-                    {p.repoUrl && (
-                      <a
-                        href={p.repoUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-ink-2 hover:text-ink hover:underline"
-                      >
-                        <Code2 className="size-3.5" /> Repository / Files
-                      </a>
-                    )}
-                    {p.docUrl && (
-                      <a
-                        href={p.docUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-ink-2 hover:text-ink hover:underline"
-                      >
-                        <ExternalLink className="size-3.5" /> Documentation
-                      </a>
-                    )}
-                    {p.demoUrl && (
-                      <a
-                        href={p.demoUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-ink-2 hover:text-ink hover:underline"
-                      >
-                        <Globe className="size-3.5" /> Live Demo
-                      </a>
-                    )}
-                  </div>
-                </div>
-
-                {/* 10-Stage Lifecycle Stepper */}
-                <div>
-                  <div className="mb-2 flex items-center justify-between text-xs text-ink-2">
-                    <span className="font-medium text-ink">Project Lifecycle</span>
-                    <span className="font-semibold text-brand">{p.progress}% completed</span>
-                  </div>
-                  <ol className="flex gap-1 overflow-x-auto pb-1" aria-label="Project lifecycle">
-                    {p.stages.map((s) => (
-                      <li key={s.title} className="min-w-24 flex-1">
-                        <div
-                          className={cn(
-                            "h-1.5 rounded-full transition-colors",
-                            s.status === "done"
-                              ? "bg-teal"
-                              : s.status === "active"
-                              ? "bg-gold"
-                              : "bg-line"
-                          )}
-                        />
-                        <p
-                          className={cn(
-                            "mt-1.5 flex items-center gap-1 text-[11px]",
-                            s.status === "todo" ? "text-ink-3" : "text-ink font-medium"
-                          )}
-                        >
-                          {s.status === "done" ? (
-                            <Check className="size-3 text-teal" aria-hidden />
-                          ) : null}
-                          {s.title}
-                          <span className="sr-only"> ({s.status})</span>
-                        </p>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-
-                {/* AI Project Review Board */}
-                <div className="rounded-xl border border-line bg-surface-2/40 p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-                      <Sparkles className="size-4 text-brand" />
-                      <span>AI Project Review Board</span>
-                    </div>
-                    {p.review.facultyApproved && (
-                      <Badge tone="teal" className="text-[11px]">
-                        ✓ Faculty Milestone Approved
-                      </Badge>
-                    )}
-                  </div>
-
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                    {Object.entries({
-                      architecture: p.review.architecture,
-                      documentation: p.review.documentation,
-                      codeQuality: p.review.codeQuality,
-                      testing: p.review.testing,
-                      innovation: p.review.innovation,
-                    }).map(([k, v]) => (
-                      <div key={k}>
-                        <div className="mb-1 flex justify-between text-xs">
-                          <span className="capitalize text-ink-2">
-                            {k === "codeQuality" ? "Code / Build Quality" : k.replace(/([A-Z])/g, " $1")}
-                          </span>
-                          <span className="tabular-nums font-semibold text-ink">{v || "—"}</span>
-                        </div>
-                        <Progress value={v} tone={toneForScore(v)} className="h-1.5" label={k} />
-                      </div>
-                    ))}
-                  </div>
-
-                  {p.review.facultyFeedback && (
-                    <div className="mt-3 rounded-lg border border-teal/30 bg-teal/5 p-2.5 text-xs text-ink">
-                      <span className="font-semibold text-teal">Faculty Remarks: </span>
-                      {p.review.facultyFeedback}
-                    </div>
-                  )}
-
-                  <p className="mt-3 text-xs text-ink-3">
-                    AI review is advisory; faculty review decides milestone approval and portfolio
-                    publication.
-                  </p>
-                </div>
-              </CardBody>
-            </Card>
-          );
-        })
+        <section aria-label="Projects overview" className="grid grid-cols-1 gap-3 @min-[19rem]:grid-cols-2 @min-[56rem]:grid-cols-4">
+          <StatTile label="Projects" value={scopedList.length} note={hasOwnList && scopeFilter === "my" ? "You mentor these" : "Across the college"} tone="brand" icon="layers" />
+          <StatTile label="In review" value={scopedList.filter((p) => matchesStage(p.stage, "Review")).length} note="AI or faculty review stage" tone="amber" icon="clipboard-list" onClick={() => go(() => setStageFilter(stageFilter === "Review" ? "all" : "Review"))} active={stageFilter === "Review"} />
+          <StatTile label="Approved by faculty" value={scopedList.filter((p) => p.review.facultyApproved).length} note="Demo stage unlocked" tone="teal" icon="badge-check" />
+          <StatTile label="Average progress" value={scopedList.length ? `${Math.round(scopedList.reduce((a, p) => a + p.progress, 0) / scopedList.length)}%` : "—"} note="Across the ten project stages" tone="sky" icon="chart-line-up" />
+        </section>
       )}
 
-      {/* Pagination Controls */}
-      {filteredProjects.length > 0 && (
-        <div className="flex flex-col items-center justify-between gap-3 border-t border-line pt-4 text-xs text-ink-3 sm:flex-row">
-          <div className="flex flex-wrap items-center gap-3">
-            <span>
-              Showing <strong className="text-ink">{start + 1}</strong>–<strong className="text-ink">{Math.min(start + pageSize, filteredProjects.length)}</strong> of <strong className="text-ink">{filteredProjects.length}</strong> project{filteredProjects.length === 1 ? "" : "s"}
-              {filteredProjects.length !== scopedList.length ? ` (filtered from ${scopedList.length})` : ""}
-            </span>
-            <div className="flex items-center gap-1.5">
-              <span>Cards per page:</span>
-              <select
-                aria-label="Projects per page"
-                value={pageSize}
-                onChange={(e) => {
-                  setPageSize(Number(e.target.value));
-                  setPage(1);
-                }}
-                className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink focus:outline-none focus:ring-1 focus:ring-brand"
-              >
-                <option value={5}>5</option>
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-              </select>
+      <Card className="overflow-hidden">
+        <div className="space-y-3 border-b border-line p-3 sm:p-4">
+          <div className="flex flex-col gap-3 @4xl:flex-row @4xl:items-center @4xl:justify-between">
+            <div className="overflow-x-auto">
+              <div className="p-segment" role="tablist" aria-label="Filter by stage">
+                {STAGE_FILTERS.map((s) => (
+                  <button key={s.id} type="button" role="tab" aria-selected={stageFilter === s.id} title={s.description} onClick={() => go(() => setStageFilter(s.id))}>
+                    {s.label} <span className="p-count">{stageCounts[s.id] ?? 0}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <SearchField id="project-search" label="Search projects" value={search} onChange={(v) => go(() => setSearch(v))} placeholder="Search title, student or domain…" className="flex-[1_1_16rem] @4xl:w-72 @4xl:flex-none" />
+              <ViewToggle value={view} onChange={setView} options={VIEWS} />
             </div>
           </div>
-
-          <div className="flex items-center gap-2">
-            <span className="mr-1 text-ink-3">
-              Page <strong className="text-ink">{currentPage}</strong> of <strong className="text-ink">{totalPages}</strong>
-            </span>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={currentPage <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              aria-label="Previous page"
-              className="gap-1 text-xs"
-            >
-              <ChevronLeft className="size-3.5" /> Prev
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={currentPage >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              aria-label="Next page"
-              className="gap-1 text-xs"
-            >
-              Next <ChevronRight className="size-3.5" />
-            </Button>
-          </div>
+          {hasOwnList || filtered ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {hasOwnList ? (
+                <FilterSelect
+                  id="project-scope"
+                  label="Whose projects"
+                  value={scopeFilter}
+                  onChange={(v) => go(() => setScopeFilter(v === "all" ? "all" : "my"))}
+                  allLabel={`${role === "student" ? "My team projects" : "Projects I mentor"} (${myCount})`}
+                  allValue="my"
+                  options={[{ value: "all", label: `All college projects (${allCount})` }]}
+                />
+              ) : null}
+              {search ? <FilterChip label={`“${search}”`} onRemove={() => go(() => setSearch(""))} /> : null}
+              {stageFilter !== "all" ? <FilterChip label={`Stage: ${STAGE_FILTERS.find((s) => s.id === stageFilter)?.label ?? stageFilter}`} onRemove={() => go(() => setStageFilter("all"))} /> : null}
+            </div>
+          ) : null}
         </div>
-      )}
 
-      {/* CREATE PROJECT MODAL */}
-      {isCreateOpen && (
-        <CreateProjectModal
-          onClose={() => setIsCreateOpen(false)}
-          onSubmit={(data) => createMutation.mutate(data)}
-          isSubmitting={createMutation.isPending}
-          isMedical={isMedical}
-          dynamicMentors={dynamicMentors ?? undefined}
-        />
-      )}
+        {filteredProjects.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              title={waitingForMentor ? "No projects assigned to you yet" : filtered ? "No matching projects" : "No projects yet"}
+              body={waitingForMentor ? "Projects appear here when students choose you as their mentor." : filtered ? "Try another stage or search term." : "Projects created in your college appear here."}
+              action={
+                filtered ? (
+                  <Button variant="secondary" onClick={resetFilters}>
+                    <Fi name="rotate-left" /> Reset filters
+                  </Button>
+                ) : hasOwnList && scopeFilter === "my" && allCount > 0 ? (
+                  <Button variant="secondary" onClick={() => go(() => setScopeFilter("all"))}>
+                    <Fi name="building" /> View all college projects ({allCount})
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
+        ) : view === "cards" ? (
+          <div className="grid gap-3 p-3 sm:p-4 @3xl:grid-cols-2 @6xl:grid-cols-3">
+            {paginatedProjects.map((p) => (
+              <article key={p.id} className="flex flex-col rounded-xl border border-line bg-surface p-4 shadow-xs transition-shadow hover:shadow-md">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <button type="button" onClick={() => setPreviewId(p.id)} className="block text-left font-semibold leading-snug text-ink [overflow-wrap:anywhere] hover:text-brand">
+                      {p.title}
+                    </button>
+                    <p className="mt-0.5 text-xs text-ink-3">{p.domain}</p>
+                  </div>
+                  <Badge tone={stageTone(p.stage)}>{p.stage}</Badge>
+                </div>
+                <dl className="mt-3 flex-1 space-y-2 border-t border-line pt-3 text-xs">
+                  <div className="flex justify-between gap-3">
+                    <dt className="shrink-0 text-ink-3">Team</dt>
+                    <dd className="min-w-0 truncate text-right font-medium text-ink">{p.team.join(", ")}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="shrink-0 text-ink-3">Mentor</dt>
+                    <dd className="min-w-0 truncate text-right font-medium text-ink">{p.mentor}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="shrink-0 text-ink-3">Progress</dt>
+                    <dd className="flex items-center gap-2">
+                      <Progress value={p.progress} tone="brand" className="h-1.5 w-24" label={`${p.title} progress`} />
+                      <span className="font-semibold tabular-nums text-ink">{p.progress}%</span>
+                    </dd>
+                  </div>
+                </dl>
+                <div className="mt-3 border-t border-line pt-2.5">{rowActions(p)}</div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <>
+            <div className="hidden overflow-x-auto @3xl:block">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-surface-2/60 text-xs font-medium text-ink-2">
+                  <tr>
+                    <th scope="col" className="px-4 py-3">Project</th>
+                    <th scope="col" className="hidden px-4 py-3 @5xl:table-cell">Team</th>
+                    <th scope="col" className="px-4 py-3">Mentor</th>
+                    <th scope="col" className="px-4 py-3">Stage</th>
+                    <th scope="col" className="px-4 py-3">Progress</th>
+                    <th scope="col" className="px-4 py-3 text-right">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {paginatedProjects.map((p) => (
+                    <tr key={p.id}>
+                      <td className="max-w-80 px-4 py-3">
+                        <button type="button" onClick={() => setPreviewId(p.id)} className="block max-w-full truncate text-left font-medium text-ink hover:text-brand">
+                          {p.title}
+                        </button>
+                        <p className="truncate text-xs text-ink-3">{p.domain}</p>
+                      </td>
+                      <td className="hidden max-w-52 truncate px-4 py-3 text-ink-2 @5xl:table-cell">{p.team.join(", ")}</td>
+                      <td className="max-w-48 px-4 py-3 text-ink-2">
+                        <span className="block truncate">{p.mentor}</span>
+                        {role === "faculty" && matchesMentor(p.mentor, currentUserName) ? <span className="text-xs font-medium text-teal">You mentor this</span> : null}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <Badge tone={stageTone(p.stage)}>{p.stage}</Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="flex items-center gap-2">
+                          <Progress value={p.progress} tone="brand" className="h-1.5 w-20" label={`${p.title} progress`} />
+                          <span className="text-xs font-semibold tabular-nums text-ink">{p.progress}%</span>
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">{rowActions(p)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="divide-y divide-line @3xl:hidden">
+              {paginatedProjects.map((p) => (
+                <li key={p.id}>
+                  <button type="button" onClick={() => setPreviewId(p.id)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-surface-2/60">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium text-ink">{p.title}</span>
+                      <span className="block truncate text-xs text-ink-3">
+                        {p.progress}% · {p.team.join(", ")}
+                      </span>
+                    </span>
+                    <Badge tone={stageTone(p.stage)}>{p.stage}</Badge>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <Pager page={currentPage} pageSize={PAGE_SIZE} total={filteredProjects.length} noun="projects" onPage={setPage} />
+      </Card>
 
-      {/* ADVANCE STAGE / DELIVERABLES MODAL */}
-      {stageModalProject && (
-        <StageDeliverableModal
-          project={stageModalProject}
-          onClose={() => setStageModalProject(null)}
-          onSubmit={(data) => stageMutation.mutate(data)}
-          isSubmitting={stageMutation.isPending}
-          isMedical={isMedical}
-        />
-      )}
+      <SideDrawer open={Boolean(preview)} onClose={() => setPreviewId(null)} label="Project details" icon="layers" labelledBy="pj-title">
+        {preview ? (
+          <ProjectPreview
+            p={preview}
+            role={role}
+            scoring={aiReviewMutation.isPending && aiReviewMutation.variables === preview.id}
+            onAiReview={() => aiReviewMutation.mutate(preview.id)}
+            onReview={() => setReviewModalProject(preview)}
+            onStage={() => setStageModalProject(preview)}
+            onDelete={() => setDeleteTargetProject(preview)}
+            isStaff={isStaff}
+          />
+        ) : null}
+      </SideDrawer>
 
-      {/* FACULTY REVIEW MODAL */}
-      {reviewModalProject && (
-        <FacultyReviewModal
-          project={reviewModalProject}
-          onClose={() => setReviewModalProject(null)}
-          onSubmit={(data) => reviewMutation.mutate(data)}
-          isSubmitting={reviewMutation.isPending}
-          isMedical={isMedical}
-        />
-      )}
+      <FormDialog open={isCreateOpen} onClose={() => setIsCreateOpen(false)} title="Start a new project" description="You lead the project and can invite teammates later." icon="plus" size="lg">
+        <CreateProjectForm onClose={() => setIsCreateOpen(false)} onSubmit={(d) => createMutation.mutate(d)} isSubmitting={createMutation.isPending} isMedical={isMedical} dynamicMentors={dynamicMentors ?? undefined} />
+      </FormDialog>
 
-      {/* DELETE CONFIRMATION MODAL */}
-      {deleteTargetProject && (
-        <DeleteConfirmModal
-          project={deleteTargetProject}
-          onClose={() => setDeleteTargetProject(null)}
-          onConfirm={() => deleteMutation.mutate(deleteTargetProject.id)}
-          isDeleting={deleteMutation.isPending}
-        />
-      )}
+      <FormDialog open={Boolean(stageModalProject)} onClose={() => setStageModalProject(null)} title="Update project stage" description={stageModalProject?.title} icon="chart-line-up">
+        {stageModalProject ? <StageForm project={stageModalProject} onClose={() => setStageModalProject(null)} onSubmit={(d) => stageMutation.mutate(d)} isSubmitting={stageMutation.isPending} /> : null}
+      </FormDialog>
+
+      <FormDialog open={Boolean(reviewModalProject)} onClose={() => setReviewModalProject(null)} title="Review and sign off" description={reviewModalProject ? `${reviewModalProject.title} · ${reviewModalProject.team.join(", ")}` : undefined} icon="clipboard-list">
+        {reviewModalProject ? <ReviewForm project={reviewModalProject} onClose={() => setReviewModalProject(null)} onSubmit={(d) => reviewMutation.mutate(d)} isSubmitting={reviewMutation.isPending} /> : null}
+      </FormDialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteTargetProject)}
+        onClose={() => setDeleteTargetProject(null)}
+        onConfirm={() => deleteTargetProject && deleteMutation.mutate(deleteTargetProject.id)}
+        busy={deleteMutation.isPending}
+        title="Delete this project?"
+        body={
+          <>
+            <strong className="font-semibold text-ink">{deleteTargetProject?.title}</strong> will be removed with its stages, links and review scores. This can’t be undone.
+          </>
+        }
+        confirmLabel="Delete project"
+      />
     </div>
   );
 }
 
-// ─────────────────────────────────────────────────────────────
-// MODAL COMPONENTS
-// ─────────────────────────────────────────────────────────────
+function stageTone(stage: string) {
+  if (matchesStage(stage, "Completed")) return "teal" as const;
+  if (matchesStage(stage, "Review")) return "amber" as const;
+  if (matchesStage(stage, "Prototype")) return "sky" as const;
+  return "neutral" as const;
+}
 
-function CreateProjectModal({
+function ProjectPreview({
+  p,
+  role,
+  isStaff,
+  scoring,
+  onAiReview,
+  onReview,
+  onStage,
+  onDelete,
+}: {
+  p: Project;
+  role: Role;
+  isStaff: boolean;
+  scoring: boolean;
+  onAiReview: () => void;
+  onReview: () => void;
+  onStage: () => void;
+  onDelete: () => void;
+}) {
+  const scores: Array<[string, number]> = [
+    ["Architecture", p.review.architecture],
+    ["Documentation", p.review.documentation],
+    ["Code and build quality", p.review.codeQuality],
+    ["Testing", p.review.testing],
+    ["Innovation", p.review.innovation],
+  ];
+  const scored = scores.some(([, v]) => v > 0);
+  const done = p.stages.filter((s) => s.status === "done").length;
+  return (
+    <>
+      <div className={drawerBodyClass}>
+        <div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge tone={stageTone(p.stage)}>{p.stage}</Badge>
+            {p.review.facultyApproved ? <Badge tone="teal">Approved by faculty</Badge> : null}
+          </div>
+          <h2 id="pj-title" className="mt-2 text-lg font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
+            {p.title}
+          </h2>
+          <p className="text-sm text-ink-3">{p.domain}</p>
+        </div>
+        <Glance
+          items={[
+            ["Progress", `${p.progress}%`],
+            ["Stages done", `${done} of ${p.stages.length}`],
+            ["Team", `${p.team.length} member${p.team.length === 1 ? "" : "s"}`],
+          ]}
+        />
+        <DetailList
+          rows={[
+            [
+              "Team",
+              <span key="team">
+                {p.team.join(", ")}
+                {role === "student" || role === "faculty" ? (
+                  <Link href={`/${role}/team-finder`} className="mt-1 block text-xs font-medium text-brand hover:underline">
+                    {role === "student" ? "Find teammates" : "View team pool"}
+                  </Link>
+                ) : null}
+              </span>,
+            ],
+            ["Mentor", p.mentor],
+          ]}
+        />
+        {p.repoUrl || p.docUrl || p.demoUrl ? (
+          <div className="flex flex-wrap gap-2">
+            {p.repoUrl ? <LinkChip href={p.repoUrl} icon="link-alt">Project files</LinkChip> : null}
+            {p.docUrl ? <LinkChip href={p.docUrl} icon="document">Documentation</LinkChip> : null}
+            {p.demoUrl ? <LinkChip href={p.demoUrl} icon="globe">Live demo</LinkChip> : null}
+          </div>
+        ) : null}
+        <section>
+          <h3 className="eyebrow mb-3">Review scores</h3>
+          {scored ? (
+            <ul className="space-y-2.5">
+              {scores.map(([label, v]) => (
+                <li key={label} className="flex items-center justify-between gap-4 text-sm">
+                  <span className="text-ink-2">{label}</span>
+                  {v > 0 ? <ScoreMeter value={v} suffix="" label={`${label} score`} className="w-40" /> : <span className="text-xs text-ink-3">Not scored</span>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="rounded-xl border border-dashed border-line px-3.5 py-3 text-sm text-ink-3">Not reviewed yet.</p>
+          )}
+          {p.review.facultyFeedback ? (
+            <p className="mt-3 rounded-xl border border-line bg-surface-2/50 px-3.5 py-3 text-sm leading-relaxed text-ink-2">
+              <span className="mb-1 block text-xs font-semibold text-ink">Faculty remarks</span>
+              {p.review.facultyFeedback}
+            </p>
+          ) : null}
+          <p className="mt-2 text-xs text-ink-3">AI scores are a guide. Faculty decide milestone approval.</p>
+        </section>
+        <section>
+          <h3 className="eyebrow mb-3">Project stages</h3>
+          <ol className="space-y-2">
+            {p.stages.map((s) => (
+              <li key={s.title} className={cn("flex items-center gap-2.5 text-sm", s.status === "todo" ? "text-ink-3" : "font-medium text-ink")}>
+                <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-[10px]", s.status === "done" ? "bg-teal text-white" : s.status === "active" ? "bg-gold text-white" : "border border-line text-ink-3")}>
+                  {s.status === "done" ? <Fi name="check" /> : s.status === "active" ? <Fi name="hourglass-end" /> : null}
+                </span>
+                {s.title}
+                <span className="sr-only"> ({s.status})</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+      <div className={drawerFooterClass}>
+        {isStaff ? (
+          <>
+            <Button onClick={onReview}>
+              <Fi name="clipboard-list" /> Review
+            </Button>
+            <Button variant="secondary" onClick={onAiReview} disabled={scoring}>
+              {scoring ? <Spinner /> : <Fi name="sparkles" />} {scoring ? "Scoring…" : "Run AI review"}
+            </Button>
+          </>
+        ) : null}
+        {role === "student" ? (
+          <Button onClick={onStage}>
+            <Fi name="chart-line-up" /> Update stage
+          </Button>
+        ) : null}
+        <Button variant="secondary" className="ui-btn-danger-outline ml-auto" onClick={onDelete}>
+          <Fi name="trash" /> Delete
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function CreateProjectForm({
   onClose,
   onSubmit,
   isSubmitting,
@@ -1010,525 +846,232 @@ function CreateProjectModal({
   dynamicMentors,
 }: {
   onClose: () => void;
-  onSubmit: (data: {
-    title: string;
-    domain: string;
-    mentor: string;
-    team: string[];
-    description?: string;
-    repoUrl?: string;
-    docUrl?: string;
-    demoUrl?: string;
-  }) => void;
+  onSubmit: (data: { title: string; domain: string; mentor: string; team: string[]; description?: string; repoUrl?: string; docUrl?: string; demoUrl?: string }) => void;
   isSubmitting: boolean;
   isMedical?: boolean;
   dynamicMentors?: string[];
 }) {
   const domainsList = isMedical ? MEDICAL_DOMAINS : ENGINEERING_DOMAINS;
-  const mentorsList =
-    dynamicMentors && dynamicMentors.length > 0
-      ? dynamicMentors
-      : isMedical
-      ? MEDICAL_MENTORS
-      : ENGINEERING_MENTORS;
+  const mentorsList = dynamicMentors && dynamicMentors.length > 0 ? dynamicMentors : isMedical ? MEDICAL_MENTORS : ENGINEERING_MENTORS;
   const [title, setTitle] = useState("");
   const [domain, setDomain] = useState(domainsList[0]!);
   const [customDomain, setCustomDomain] = useState("");
   const [mentor, setMentor] = useState(mentorsList[0]!);
-
   const [description, setDescription] = useState("");
   const [repoUrl, setRepoUrl] = useState("");
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim()) return;
-
-    onSubmit({
-      title: title.trim(),
-      domain: domain === "Other" && customDomain ? customDomain.trim() : domain,
-      mentor,
-      team: ["Lead Student"],
-      description,
-      repoUrl: repoUrl.trim() || undefined,
-
-    });
-  };
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-2xl animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="font-sans text-base font-semibold text-ink">
-            Create New Project
-          </h3>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1 text-ink-3 hover:bg-surface-2 hover:text-ink"
-          >
-            <X className="size-5" />
-          </button>
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!title.trim()) return;
+        onSubmit({
+          title: title.trim(),
+          domain: domain === "Other" && customDomain ? customDomain.trim() : domain,
+          mentor,
+          team: ["Lead Student"],
+          description,
+          repoUrl: repoUrl.trim() || undefined,
+        });
+      }}
+    >
+      <div className={dialogBodyClass}>
+        <Field label="Project title" htmlFor="pj-new-title">
+          <input id="pj-new-title" className={inputClass} required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={isMedical ? "e.g. Study of Blood Pressure Monitoring in Rural Clinics" : "e.g. Autonomous Campus Delivery Rover"} />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Domain" htmlFor="pj-new-domain">
+            <select id="pj-new-domain" className={inputClass} value={domain} onChange={(e) => setDomain(e.target.value)}>
+              {domainsList.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+              <option value="Other">Other (type your own)</option>
+            </select>
+          </Field>
+          <Field label="Faculty mentor" htmlFor="pj-new-mentor">
+            <select id="pj-new-mentor" className={inputClass} value={mentor} onChange={(e) => setMentor(e.target.value)}>
+              {mentorsList.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </Field>
         </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-ink">
-              Project Title *
-            </label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={
-                isMedical
-                  ? "e.g. Study of Blood Pressure Monitoring in Rural Clinics"
-                  : "e.g. Autonomous Campus Delivery Rover"
-              }
-              className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-            />
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-ink">
-                Domain / Track *
-              </label>
-              <select
-                value={domain}
-                onChange={(e) => setDomain(e.target.value)}
-                className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-              >
-                {domainsList.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-                <option value="Other">Other (Custom)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-ink">
-                Faculty Mentor *
-              </label>
-              <select
-                value={mentor}
-                onChange={(e) => setMentor(e.target.value)}
-                className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-              >
-                {mentorsList.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {domain === "Other" && (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-ink">Custom Domain</label>
-              <input
-                type="text"
-                value={customDomain}
-                onChange={(e) => setCustomDomain(e.target.value)}
-                placeholder={
-                  isMedical
-                    ? "e.g. Clinical Health Study"
-                    : "e.g. Quantum Algorithms"
-                }
-                className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-              />
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-medium text-ink mb-1.5">Project Team</label>
-            <div className="flex items-center gap-2 rounded-xl border border-line bg-surface-2 p-3">
-              <span className="flex size-7 items-center justify-center rounded-lg bg-teal/10 text-xs font-bold text-teal">
-                You
-              </span>
-              <div>
-                <p className="text-xs font-semibold text-ink">Lead Student (You)</p>
-                <p className="text-[11px] text-ink-3">Project Creator & Team Lead</p>
-              </div>
-            </div>
-            <p className="text-[11px] text-ink-3 mt-1.5">
-              💡 Your project starts with you as lead. You can search and invite peers anytime using the <strong>Team Finder</strong> module in the sidebar.
-            </p>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-ink">
-              Repository / Project Files URL (optional)
-            </label>
-            <input
-              type="url"
-              value={repoUrl}
-              onChange={(e) => setRepoUrl(e.target.value)}
-              placeholder={
-                isMedical
-                  ? "https://drive.google.com/... or Google Docs link"
-                  : "https://github.com/... or Google Drive link"
-              }
-              className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-ink">
-              Brief Problem Statement
-            </label>
-            <textarea
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Summary of what the project solves or investigates..."
-              className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "Creating..." : "Create Project"}
-            </Button>
-          </div>
-        </form>
+        {domain === "Other" ? (
+          <Field label="Your domain" htmlFor="pj-new-custom">
+            <input id="pj-new-custom" className={inputClass} value={customDomain} onChange={(e) => setCustomDomain(e.target.value)} placeholder={isMedical ? "e.g. Clinical Health Study" : "e.g. Quantum Algorithms"} />
+          </Field>
+        ) : null}
+        <Field label="Problem statement (optional)" htmlFor="pj-new-desc">
+          <textarea id="pj-new-desc" rows={3} className={inputClass} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What the project solves or investigates" />
+        </Field>
+        <Field label="Project files link (optional)" htmlFor="pj-new-repo">
+          <input id="pj-new-repo" type="url" className={inputClass} value={repoUrl} onChange={(e) => setRepoUrl(e.target.value)} placeholder={isMedical ? "https://drive.google.com/…" : "https://github.com/…"} />
+        </Field>
+        <p className="flex items-start gap-2 rounded-xl border border-line bg-surface-2/50 px-3.5 py-3 text-xs leading-5 text-ink-2">
+          <Fi name="info" className="mt-0.5 text-brand" /> The project starts with you as lead. Invite classmates any time from Team Finder.
+        </p>
       </div>
-    </div>
+      <DialogActions busy={isSubmitting} onClose={onClose} icon="plus" label="Create project" busyLabel="Creating…" />
+    </form>
   );
 }
 
-function StageDeliverableModal({
+function StageForm({
   project,
   onClose,
   onSubmit,
   isSubmitting,
-
 }: {
   project: Project;
   onClose: () => void;
-  onSubmit: (data: {
-    projectId: string;
-    stage: string;
-    repoUrl?: string;
-    docUrl?: string;
-    demoUrl?: string;
-  }) => void;
+  onSubmit: (data: { projectId: string; stage: string; repoUrl?: string; docUrl?: string; demoUrl?: string }) => void;
   isSubmitting: boolean;
-  isMedical?: boolean;
 }) {
   const currIndex = STAGES_LIST.indexOf(project.stage as (typeof STAGES_LIST)[number]);
-  const nextStage =
-    currIndex >= 0 && currIndex < STAGES_LIST.length - 1
-      ? STAGES_LIST[currIndex + 1]!
-      : project.stage;
-
+  const nextStage = currIndex >= 0 && currIndex < STAGES_LIST.length - 1 ? STAGES_LIST[currIndex + 1]! : project.stage;
   const [selectedStage, setSelectedStage] = useState<string>(nextStage);
   const [repoUrl, setRepoUrl] = useState(project.repoUrl || "");
   const [docUrl, setDocUrl] = useState(project.docUrl || "");
   const [demoUrl, setDemoUrl] = useState(project.demoUrl || "");
-
   const selectedIdx = STAGES_LIST.indexOf(selectedStage as (typeof STAGES_LIST)[number]);
-  const targetProgress = Math.min(
-    100,
-    Math.round(((selectedIdx + 1) / STAGES_LIST.length) * 100)
-  );
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSubmit({
-      projectId: project.id,
-      stage: selectedStage,
-      repoUrl: repoUrl.trim() || undefined,
-      docUrl: docUrl.trim() || undefined,
-      demoUrl: demoUrl.trim() || undefined,
-    });
-  };
+  const targetProgress = Math.min(100, Math.round(((selectedIdx + 1) / STAGES_LIST.length) * 100));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-2xl animate-in fade-in zoom-in-95">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h3 className="font-sans text-base font-semibold text-ink">Advance Lifecycle Stage</h3>
-            <p className="text-xs text-ink-3">{project.title}</p>
-          </div>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1 text-ink-3 hover:bg-surface-2 hover:text-ink"
-          >
-            <X className="size-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-ink">
-              Select Stage to Advance To
-            </label>
-            <select
-              value={selectedStage}
-              onChange={(e) => setSelectedStage(e.target.value)}
-              className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium text-ink focus:border-brand focus:outline-none"
-            >
-              {STAGES_LIST.map((st, idx) => {
-                const pct = Math.min(100, Math.round(((idx + 1) / STAGES_LIST.length) * 100));
-                const locked = (st === "Demo" || st === "Portfolio") && !project.review.facultyApproved;
-                return (
-                  <option key={st} value={st} disabled={locked}>
-                    {st} — ({pct}% progress){locked ? " · requires Faculty Approval" : ""}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-
-          {/* Live Progress Preview */}
-          <div className="rounded-xl border border-brand/20 bg-brand/5 p-3 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-ink-2">
-                Current: <strong className="text-ink">{project.stage}</strong> ({project.progress}%)
-              </span>
-              <span className="text-brand font-bold">➔</span>
-              <span className="text-ink-2">
-                New: <strong className="text-brand">{selectedStage}</strong> ({targetProgress}%)
-              </span>
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-ink">
-              Repository / Project Files URL
-            </label>
-            <input
-              type="url"
-              value={repoUrl}
-              onChange={(e) => setRepoUrl(e.target.value)}
-              placeholder="https://drive.google.com/... or https://github.com/..."
-              className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-ink">
-              Documentation / Report URL
-            </label>
-            <input
-              type="url"
-              value={docUrl}
-              onChange={(e) => setDocUrl(e.target.value)}
-              placeholder="https://docs.google.com/... or OneDrive link"
-              className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-ink">
-              Live Demo / Presentation Video URL
-            </label>
-            <input
-              type="url"
-              value={demoUrl}
-              onChange={(e) => setDemoUrl(e.target.value)}
-              placeholder="https://... (YouTube, Google Drive, or demo link)"
-              className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "Saving..." : "Update Progress"}
-            </Button>
-          </div>
-        </form>
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit({
+          projectId: project.id,
+          stage: selectedStage,
+          repoUrl: repoUrl.trim() || undefined,
+          docUrl: docUrl.trim() || undefined,
+          demoUrl: demoUrl.trim() || undefined,
+        });
+      }}
+    >
+      <div className={dialogBodyClass}>
+        <Field label="Move to stage" htmlFor="pj-stage">
+          <select id="pj-stage" className={inputClass} value={selectedStage} onChange={(e) => setSelectedStage(e.target.value)}>
+            {STAGES_LIST.map((st, idx) => {
+              const pct = Math.min(100, Math.round(((idx + 1) / STAGES_LIST.length) * 100));
+              const locked = (st === "Demo" || st === "Portfolio") && !project.review.facultyApproved;
+              return (
+                <option key={st} value={st} disabled={locked}>
+                  {st} ({pct}%){locked ? " · needs faculty approval" : ""}
+                </option>
+              );
+            })}
+          </select>
+        </Field>
+        <p className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface-2/50 px-3.5 py-3 text-xs text-ink-2">
+          <span>
+            {project.stage} ({project.progress}%)
+          </span>
+          <Fi name="arrow-right" className="text-brand" />
+          <strong className="font-semibold text-ink">
+            {selectedStage} ({targetProgress}%)
+          </strong>
+        </p>
+        <Field label="Project files link" htmlFor="pj-repo">
+          <input id="pj-repo" type="url" className={inputClass} value={repoUrl} onChange={(e) => setRepoUrl(e.target.value)} placeholder="https://github.com/… or https://drive.google.com/…" />
+        </Field>
+        <Field label="Documentation link" htmlFor="pj-doc">
+          <input id="pj-doc" type="url" className={inputClass} value={docUrl} onChange={(e) => setDocUrl(e.target.value)} placeholder="https://docs.google.com/…" />
+        </Field>
+        <Field label="Demo or video link" htmlFor="pj-demo">
+          <input id="pj-demo" type="url" className={inputClass} value={demoUrl} onChange={(e) => setDemoUrl(e.target.value)} placeholder="https://…" />
+        </Field>
       </div>
-    </div>
+      <DialogActions busy={isSubmitting} onClose={onClose} icon="check" label="Save stage" busyLabel="Saving…" />
+    </form>
   );
 }
 
-function FacultyReviewModal({
+function ReviewForm({
   project,
   onClose,
   onSubmit,
   isSubmitting,
-
 }: {
   project: Project;
   onClose: () => void;
-  onSubmit: (data: {
-    projectId: string;
-    architecture: number;
-    documentation: number;
-    codeQuality: number;
-    testing: number;
-    innovation: number;
-    facultyFeedback: string;
-    approve: boolean;
-  }) => void;
+  onSubmit: (data: { projectId: string; architecture: number; documentation: number; codeQuality: number; testing: number; innovation: number; facultyFeedback: string; approve: boolean }) => void;
   isSubmitting: boolean;
-  isMedical?: boolean;
 }) {
-  const [arch, setArch] = useState(project.review.architecture || 75);
-  const [doc, setDoc] = useState(project.review.documentation || 70);
-  const [code, setCode] = useState(project.review.codeQuality || 75);
-  const [test, setTest] = useState(project.review.testing || 65);
-  const [innov, setInnov] = useState(project.review.innovation || 80);
-  const [feedback, setFeedback] = useState(project.review.facultyFeedback || "");
+  const r = project.review;
+  const unscored = !(r.architecture || r.documentation || r.codeQuality || r.testing || r.innovation);
+  const [arch, setArch] = useState(r.architecture || 75);
+  const [doc, setDoc] = useState(r.documentation || 70);
+  const [code, setCode] = useState(r.codeQuality || 75);
+  const [test, setTest] = useState(r.testing || 65);
+  const [innov, setInnov] = useState(r.innovation || 80);
+  const [feedback, setFeedback] = useState(r.facultyFeedback || "");
   const [approve, setApprove] = useState(true);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSubmit({
-      projectId: project.id,
-      architecture: arch,
-      documentation: doc,
-      codeQuality: code,
-      testing: test,
-      innovation: innov,
-      facultyFeedback: feedback.trim(),
-      approve,
-    });
-  };
+  const fields = [
+    { id: "arch", label: "Architecture and design", value: arch, set: setArch },
+    { id: "doc", label: "Documentation", value: doc, set: setDoc },
+    { id: "code", label: "Code and build quality", value: code, set: setCode },
+    { id: "test", label: "Testing", value: test, set: setTest },
+    { id: "innov", label: "Innovation", value: innov, set: setInnov },
+  ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-2xl animate-in fade-in zoom-in-95">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h3 className="font-sans text-base font-semibold text-ink">
-              Faculty Review & Milestone Evaluation
-            </h3>
-            <p className="text-xs text-ink-3">
-              {project.title} · Team: {project.team.join(", ")}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1 text-ink-3 hover:bg-surface-2 hover:text-ink"
-          >
-            <X className="size-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-3 rounded-xl border border-line bg-surface-2/40 p-3">
-            <p className="text-xs font-semibold text-ink">Scorecards (0–100)</p>
-
-            {[
-              { label: "Architecture / Design", val: arch, set: setArch },
-              { label: "Documentation / Specs", val: doc, set: setDoc },
-              { label: "Code / Build Quality", val: code, set: setCode },
-              { label: "Testing & Validation", val: test, set: setTest },
-              { label: "Innovation", val: innov, set: setInnov },
-            ].map((f) => (
-              <div key={f.label} className="flex items-center justify-between gap-4 text-xs">
-                <span className="w-36 text-ink-2">{f.label}</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={f.val}
-                  onChange={(e) => f.set(Number(e.target.value))}
-                  className="h-1.5 flex-1 cursor-pointer accent-brand"
-                />
-                <span className="w-8 text-right font-semibold tabular-nums text-ink">{f.val}</span>
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit({ projectId: project.id, architecture: arch, documentation: doc, codeQuality: code, testing: test, innovation: innov, facultyFeedback: feedback.trim(), approve });
+      }}
+    >
+      <div className={dialogBodyClass}>
+        <fieldset className="rounded-xl border border-line p-4">
+          <legend className="px-1 text-sm font-medium text-ink">Scores out of 100</legend>
+          {unscored ? <p className="mb-3 text-xs text-ink-3">This project has no scores yet. The sliders start at suggested values, so set each one before you submit.</p> : null}
+          <div className="space-y-3">
+            {fields.map((f) => (
+              <div key={f.id} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 text-sm sm:grid-cols-[11rem_1fr_2.5rem]">
+                <label htmlFor={`pj-score-${f.id}`} className="text-ink-2">
+                  {f.label}
+                </label>
+                <output htmlFor={`pj-score-${f.id}`} className="text-right font-semibold tabular-nums text-ink sm:order-last">
+                  {f.value}
+                </output>
+                <input id={`pj-score-${f.id}`} type="range" min={0} max={100} value={f.value} onChange={(e) => f.set(Number(e.target.value))} className="col-span-2 h-1.5 w-full cursor-pointer accent-brand sm:col-span-1" />
               </div>
             ))}
           </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-ink">
-              Faculty Remarks / Feedback
-            </label>
-            <textarea
-              rows={3}
-              required
-              value={feedback}
-              onChange={(e) => setFeedback(e.target.value)}
-              placeholder="e.g. Project deliverables verified. Approved to proceed to next milestone."
-              className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-            />
-          </div>
-
-          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
-            <input
-              type="checkbox"
-              checked={approve}
-              onChange={(e) => setApprove(e.target.checked)}
-              className="size-4 rounded accent-teal"
-            />
-            <span>Approve milestone and unlock Demo stage</span>
-          </label>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="gold" disabled={isSubmitting}>
-              {isSubmitting ? "Submitting..." : "Submit Review & Sign-off"}
-            </Button>
-          </div>
-        </form>
+        </fieldset>
+        <Field label="Remarks for the team" htmlFor="pj-feedback">
+          <textarea id="pj-feedback" rows={3} required className={inputClass} value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="What is done well, and what to improve next" />
+        </Field>
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line px-3.5 py-3 text-sm text-ink">
+          <input type="checkbox" checked={approve} onChange={(e) => setApprove(e.target.checked)} className="mt-0.5 size-4 rounded accent-brand" />
+          <span>
+            <span className="font-medium">Approve this milestone</span>
+            <span className="block text-xs text-ink-3">Moves the project to the Demo stage.</span>
+          </span>
+        </label>
       </div>
-    </div>
+      <DialogActions busy={isSubmitting} onClose={onClose} icon="check" label="Submit review" busyLabel="Submitting…" />
+    </form>
   );
 }
 
-function DeleteConfirmModal({
-  project,
-  onClose,
-  onConfirm,
-  isDeleting,
-}: {
-  project: Project;
-  onClose: () => void;
-  onConfirm: () => void;
-  isDeleting: boolean;
-}) {
+function DialogActions({ busy, onClose, icon, label, busyLabel }: { busy: boolean; onClose: () => void; icon: string; label: string; busyLabel: string }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-2xl animate-in fade-in zoom-in-95">
-        <div className="mb-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-rose/10 text-rose">
-              <Trash2 className="size-5" />
-            </div>
-            <div>
-              <h3 className="font-sans text-base font-semibold text-ink">Delete Project</h3>
-              <p className="text-xs text-ink-3">This action cannot be undone</p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1 text-ink-3 hover:bg-surface-2 hover:text-ink"
-          >
-            <X className="size-5" />
-          </button>
-        </div>
-
-        <p className="text-sm text-ink-2">
-          Are you sure you want to delete{" "}
-          <span className="font-semibold text-ink">&ldquo;{project.title}&rdquo;</span>? All recorded
-          lifecycle stages, repository links, and review scores will be permanently removed.
-        </p>
-
-        <div className="mt-6 flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={isDeleting}>
-            Cancel
-          </Button>
-          <Button variant="danger" onClick={onConfirm} disabled={isDeleting}>
-            {isDeleting ? "Deleting..." : "Delete Project"}
-          </Button>
-        </div>
-      </div>
+    <div className={dialogFooterClass}>
+      <Button variant="secondary" onClick={onClose} disabled={busy}>
+        Cancel
+      </Button>
+      <Button type="submit" disabled={busy}>
+        {busy ? <Spinner /> : <Fi name={icon} />} {busy ? busyLabel : label}
+      </Button>
     </div>
   );
 }
-

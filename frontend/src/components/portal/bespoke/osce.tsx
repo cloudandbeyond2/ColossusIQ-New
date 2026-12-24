@@ -12,6 +12,7 @@ import { Card, CardBody, Badge, Button, Progress, inputClass, EmptyState, toneFo
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { Fi } from "@/components/ui/icon";
 import { toCsv } from "@/lib/csv";
+import { DialogLayer, Toast, useToast } from "./portal-kit";
 
 type TabKey = "stations" | "sessions" | "bookings" | "results" | "equipment";
 
@@ -23,7 +24,7 @@ export function OsceModule({ role }: { role: Role }) {
   const [domainFilter, setDomainFilter] = useState<string>("All Domains");
   const [deptFilter, setDeptFilter] = useState<string>("All Departments");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [flashMessage, setFlashMessage] = useState<string | null>(null);
+  const { toast, show, dismiss } = useToast();
   const [selectedStationForDetail, setSelectedStationForDetail] = useState<OsceStation | null>(null);
 
   // Modals
@@ -92,10 +93,7 @@ export function OsceModule({ role }: { role: Role }) {
   const [eqNextService, setEqNextService] = useState("");
   const [eqHours, setEqHours] = useState(0);
 
-  const flash = (msg: string) => {
-    setFlashMessage(msg);
-    setTimeout(() => setFlashMessage(null), 4000);
-  };
+  const flash = show;
 
   const { data, isLoading, error, refetch } = useQuery<OsceOverview>({
     queryKey: ["osce-overview"],
@@ -111,7 +109,7 @@ export function OsceModule({ role }: { role: Role }) {
       setShowAddStationModal(false);
       flash("New OSCE Clinical Station & Rubric registered successfully!");
     },
-    onError: (err: Error) => flash(`Error creating station: ${err.message}`),
+    onError: (err: Error) => flash(`Error creating station: ${err.message}`, "error"),
   });
 
   const toggleStationMutation = useMutation({
@@ -121,7 +119,7 @@ export function OsceModule({ role }: { role: Role }) {
       qc.invalidateQueries({ queryKey: ["osce-overview"] });
       flash("Station status updated.");
     },
-    onError: (err: Error) => flash(`Error: ${err.message}`),
+    onError: (err: Error) => flash(`Error: ${err.message}`, "error"),
   });
 
   const createSessionMutation = useMutation({
@@ -132,7 +130,7 @@ export function OsceModule({ role }: { role: Role }) {
       setShowAddSessionModal(false);
       flash("OSCE Examination Circuit scheduled successfully!");
     },
-    onError: (err: Error) => flash(`Error scheduling session: ${err.message}`),
+    onError: (err: Error) => flash(`Error scheduling session: ${err.message}`, "error"),
   });
 
   const createBookingMutation = useMutation({
@@ -143,7 +141,7 @@ export function OsceModule({ role }: { role: Role }) {
       setShowBookingModal(false);
       flash("Skills Lab practice slot request submitted!");
     },
-    onError: (err: Error) => flash(`Error booking slot: ${err.message}`),
+    onError: (err: Error) => flash(`Error booking slot: ${err.message}`, "error"),
   });
 
   const updateBookingStatusMutation = useMutation({
@@ -153,7 +151,7 @@ export function OsceModule({ role }: { role: Role }) {
       qc.invalidateQueries({ queryKey: ["osce-overview"] });
       flash("Booking status updated.");
     },
-    onError: (err: Error) => flash(`Error: ${err.message}`),
+    onError: (err: Error) => flash(`Error: ${err.message}`, "error"),
   });
 
   const gradeStudentMutation = useMutation({
@@ -167,7 +165,7 @@ export function OsceModule({ role }: { role: Role }) {
       setGradeRemarks("");
       flash("Student clinical evaluation recorded.");
     },
-    onError: (err: Error) => flash(`Error grading student: ${err.message}`),
+    onError: (err: Error) => flash(`Error grading student: ${err.message}`, "error"),
   });
 
   const sessionStatusMutation = useMutation({
@@ -177,7 +175,7 @@ export function OsceModule({ role }: { role: Role }) {
       qc.invalidateQueries({ queryKey: ["osce-overview"] });
       flash("Exam circuit status updated.");
     },
-    onError: (err: Error) => flash(`Error: ${err.message}`),
+    onError: (err: Error) => flash(`Error: ${err.message}`, "error"),
   });
 
   const createEquipmentMutation = useMutation({
@@ -190,7 +188,7 @@ export function OsceModule({ role }: { role: Role }) {
       setEqSerial("");
       flash("Equipment added to the inventory.");
     },
-    onError: (err: Error) => flash(`Error adding equipment: ${err.message}`),
+    onError: (err: Error) => flash(`Error adding equipment: ${err.message}`, "error"),
   });
 
   const updateEquipmentMutation = useMutation({
@@ -200,7 +198,7 @@ export function OsceModule({ role }: { role: Role }) {
       qc.invalidateQueries({ queryKey: ["osce-overview"] });
       flash("Equipment updated.");
     },
-    onError: (err: Error) => flash(`Error: ${err.message}`),
+    onError: (err: Error) => flash(`Error: ${err.message}`, "error"),
   });
 
   const stationList = data?.stations;
@@ -287,12 +285,7 @@ export function OsceModule({ role }: { role: Role }) {
   return (
     <div className="space-y-6">
       {/* Flash Toast */}
-      {flashMessage && (
-        <div className="fixed top-4 right-4 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-lg shadow-xl text-sm flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
-          <Fi name="check" className="text-base" />
-          <span>{flashMessage}</span>
-        </div>
-      )}
+      <Toast toast={toast} onDismiss={dismiss} />
 
       {/* Action Toolbar & Clinical Links */}
       {/* ── 1. KPI Cards (Matching Clinical Rotations) ── */}
@@ -996,11 +989,13 @@ export function OsceModule({ role }: { role: Role }) {
 
       {/* Add Equipment Modal */}
       {showEquipmentModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <DialogLayer onClose={() => setShowEquipmentModal(false)} label="Add simulator or equipment">
           <div className="bg-card border border-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="text-lg font-bold">Add Simulator / Equipment</h3>
-              <button onClick={() => setShowEquipmentModal(false)} className="text-muted-foreground text-xl">✕</button>
+              <button type="button" onClick={() => setShowEquipmentModal(false)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
             <div className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
@@ -1070,12 +1065,12 @@ export function OsceModule({ role }: { role: Role }) {
               </Button>
             </div>
           </div>
-        </div>
+        </DialogLayer>
       )}
 
       {/* Station Detail Modal */}
       {selectedStationForDetail && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <DialogLayer onClose={() => setSelectedStationForDetail(null)} label={selectedStationForDetail.title}>
           <div className="w-full max-w-2xl rounded-2xl bg-surface border border-line shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto text-ink animate-in fade-in zoom-in-95 duration-150">
             <div className="flex justify-between items-start pb-3 border-b border-line">
               <div>
@@ -1090,13 +1085,9 @@ export function OsceModule({ role }: { role: Role }) {
                   </span>
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedStationForDetail(null)}
-                className="w-8 h-8 rounded-lg text-ink-3 hover:text-ink hover:bg-surface-2 flex items-center justify-center transition-colors text-base"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setSelectedStationForDetail(null)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
 
             {selectedStationForDetail.criticalStepRequired && (
@@ -1141,25 +1132,21 @@ export function OsceModule({ role }: { role: Role }) {
               </Button>
             </div>
           </div>
-        </div>
+        </DialogLayer>
       )}
 
       {/* Add Station Modal */}
       {showAddStationModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <DialogLayer onClose={() => setShowAddStationModal(false)} label="Add OSCE station">
           <div className="w-full max-w-2xl rounded-2xl bg-surface border border-line shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto text-ink animate-in fade-in zoom-in-95 duration-150">
             <div className="flex justify-between items-center pb-3 border-b border-line">
               <div>
                 <h3 className="text-lg font-bold text-ink">Add New OSCE Clinical Station</h3>
                 <p className="text-xs text-ink-3">Configure clinical competency, manikin station and checklist rubric</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAddStationModal(false)}
-                className="w-8 h-8 rounded-lg text-ink-3 hover:text-ink hover:bg-surface-2 flex items-center justify-center transition-colors text-base"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setShowAddStationModal(false)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
 
             <div className="space-y-3 text-xs">
@@ -1325,12 +1312,9 @@ export function OsceModule({ role }: { role: Role }) {
                         />
                         Crit
                       </label>
-                      <button
-                        onClick={() => setChecklistSteps(checklistSteps.filter((_, i) => i !== idx))}
-                        className="text-rose-500 hover:text-rose-700 text-sm px-1"
-                      >
-                        ✕
-                      </button>
+                      <button type="button" onClick={() => setChecklistSteps(checklistSteps.filter((_, i) => i !== idx))} className="p-icon-action shrink-0" aria-label="Remove">
+<Fi name="cross-small" />
+</button>
                     </div>
                   ))}
                 </div>
@@ -1365,25 +1349,21 @@ export function OsceModule({ role }: { role: Role }) {
               </Button>
             </div>
           </div>
-        </div>
+        </DialogLayer>
       )}
 
       {/* Schedule Session Modal */}
       {showAddSessionModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <DialogLayer onClose={() => setShowAddSessionModal(false)} label="Schedule OSCE exam circuit">
           <div className="w-full max-w-lg rounded-2xl bg-surface border border-line shadow-2xl p-6 space-y-4 text-ink overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="flex justify-between items-center pb-3 border-b border-line">
               <div>
                 <h3 className="text-lg font-bold text-ink">Schedule OSCE Exam Circuit</h3>
                 <p className="text-xs text-ink-3">Set exam rotation circuits, batches and lead examiner</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAddSessionModal(false)}
-                className="w-8 h-8 rounded-lg text-ink-3 hover:text-ink hover:bg-surface-2 flex items-center justify-center transition-colors text-base"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setShowAddSessionModal(false)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
 
             <div className="space-y-3 text-xs">
@@ -1499,25 +1479,21 @@ export function OsceModule({ role }: { role: Role }) {
               </Button>
             </div>
           </div>
-        </div>
+        </DialogLayer>
       )}
 
       {/* Book Lab Slot Modal */}
       {showBookingModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <DialogLayer onClose={() => setShowBookingModal(false)} label="Book simulation lab slot">
           <div className="w-full max-w-lg rounded-2xl bg-surface border border-line shadow-2xl p-6 space-y-4 text-ink overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="flex justify-between items-center pb-3 border-b border-line">
               <div>
                 <h3 className="text-lg font-bold text-ink">Book Skills Simulation Lab Slot</h3>
                 <p className="text-xs text-ink-3">Reserve manikin suites, task trainers, or simulation cubicles</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowBookingModal(false)}
-                className="w-8 h-8 rounded-lg text-ink-3 hover:text-ink hover:bg-surface-2 flex items-center justify-center transition-colors text-base"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setShowBookingModal(false)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
 
             <div className="space-y-3 text-xs">
@@ -1639,25 +1615,21 @@ export function OsceModule({ role }: { role: Role }) {
               </Button>
             </div>
           </div>
-        </div>
+        </DialogLayer>
       )}
 
       {/* Grade Candidate Modal */}
       {showGradeModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <DialogLayer onClose={() => setShowGradeModal(false)} label="Grade candidate">
           <div className="w-full max-w-lg rounded-2xl bg-surface border border-line shadow-2xl p-6 space-y-4 text-ink overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="flex justify-between items-center pb-3 border-b border-line">
               <div>
                 <h3 className="text-lg font-bold text-ink">Grade Candidate Clinical Performance</h3>
                 <p className="text-xs text-ink-3">Evaluate checklist steps, critical safety criteria and CBME logbook certification</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowGradeModal(false)}
-                className="w-8 h-8 rounded-lg text-ink-3 hover:text-ink hover:bg-surface-2 flex items-center justify-center transition-colors text-base"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setShowGradeModal(false)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
 
             <div className="space-y-3 text-xs">
@@ -1797,7 +1769,7 @@ export function OsceModule({ role }: { role: Role }) {
               </Button>
             </div>
           </div>
-        </div>
+        </DialogLayer>
       )}
     </div>
   );

@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, UserPlus, Trash2, Edit3, X, Phone, Mail, CheckCircle2, AlertCircle, Download } from "@/components/ui/fi-icons";
+import { Search, UserPlus, Trash2, Edit3, Phone, Mail, AlertCircle, Download } from "@/components/ui/fi-icons";
 import { apiFetch } from "@/lib/api/client";
 import { CollegeOptions } from "@/lib/api/schemas";
 import type { Role } from "@/lib/auth/roles";
@@ -13,6 +13,7 @@ import { TemplateSkeleton } from "@/components/modules/shared";
 
 import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
+import { ConfirmDialog, DialogLayer, Toast, useToast } from "./portal-kit";
 
 /* ── Types ──────────────────────────────────────────── */
 
@@ -195,11 +196,11 @@ function StaffModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+    <DialogLayer onClose={onClose} label={initial.name ? "Edit staff member" : "Add staff member"}>
       <Card className="w-full max-w-lg p-6 space-y-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold text-base">{initial.name ? "Edit Staff Member" : "Add Staff Member"}</h3>
-          <button onClick={onClose}><X className="h-5 w-5 text-[var(--fg-muted)]" /></button>
+          <button type="button" onClick={onClose} className="p-icon-action" aria-label="Close"><Fi name="cross-small" className="text-base" /></button>
         </div>
 
         {!isEditing && colleges && colleges.length > 0 && (
@@ -332,7 +333,7 @@ function StaffModal({
           </Button>
         </div>
       </Card>
-    </div>
+    </DialogLayer>
   );
 }
 
@@ -344,12 +345,9 @@ export function StaffModule({ role }: { role: Role }) {
   const [roleFilter, setRoleFilter] = useState<StaffRole | "All">("All");
   const [statusFilter, setStatusFilter] = useState<StaffStatus | "All">("All");
   const [modal, setModal] = useState<{ open: boolean; editing: StaffMember | null }>({ open: false, editing: null });
-  const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
-
-  const showToast = (msg: string, ok = true) => {
-    setToast({ msg, ok });
-    setTimeout(() => setToast(null), 3000);
-  };
+  const { toast, show, dismiss } = useToast();
+  const [removing, setRemoving] = useState<StaffMember | null>(null);
+  const showToast = (msg: string, ok = true) => show(msg, ok ? "ok" : "error");
 
   const { data: sessionData } = useQuery<{ college?: string }>({
     queryKey: ["auth-session"],
@@ -432,18 +430,20 @@ export function StaffModule({ role }: { role: Role }) {
   return (
     <div className="space-y-5 pb-10">
       {/* Toast */}
-      {toast && (
-        <div
-          role="status"
-          className={cn(
-            "animate-fade-up fixed right-4 top-20 z-50 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg",
-            toast.ok ? "border-teal/25 bg-teal-soft text-ink" : "border-rose/25 bg-rose-soft text-ink",
-          )}
-        >
-          {toast.ok ? <CheckCircle2 className="size-4 text-teal" /> : <AlertCircle className="size-4 text-rose" />}
-          {toast.msg}
-        </div>
-      )}
+      <Toast toast={toast} onDismiss={dismiss} />
+      <ConfirmDialog
+        open={Boolean(removing)}
+        onClose={() => setRemoving(null)}
+        onConfirm={() => removing && deleteMutation.mutate(removing.id, { onSettled: () => setRemoving(null) })}
+        busy={deleteMutation.isPending}
+        title="Remove this staff member?"
+        body={
+          <>
+            <strong className="font-semibold text-ink">{removing?.name}</strong> will be removed from the staff list. This can’t be undone.
+          </>
+        }
+        confirmLabel="Remove staff member"
+      />
 
       {/* Summary */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -597,7 +597,7 @@ export function StaffModule({ role }: { role: Role }) {
                       </button>
                       <button
                         type="button"
-                        onClick={() => { if (confirm(`Remove ${s.name}?`)) deleteMutation.mutate(s.id); }}
+                        onClick={() => setRemoving(s)}
                         className="p-icon-action grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-rose-soft hover:text-rose"
                         data-tone="danger"
                         aria-label={`Remove ${s.name}`}

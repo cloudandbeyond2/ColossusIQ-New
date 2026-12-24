@@ -20,6 +20,7 @@ import { QuestionAiDialog } from "@/components/crud/question-ai-dialog";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { Badge, Button, Card, CardBody, EmptyState, inputClass, Spinner } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
+import { ConfirmDialog, DialogLayer, Toast, useToast } from "./portal-kit";
 
 function difficultyTone(diff: string): "teal" | "amber" | "rose" | "brand" {
   switch (diff) {
@@ -90,11 +91,10 @@ export function QuestionBankModule({ role }: { role?: Role }) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedAnswers, setExpandedAnswers] = useState<Record<string, boolean>>({});
   const [expandedAccordion, setExpandedAccordion] = useState<Record<string, boolean>>({});
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const { toast, show, dismiss } = useToast();
 
   const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+    show(msg);
   };
 
   const [foldersPage, setFoldersPage] = useKeyedState(JSON.stringify([search, difficultyFilter, bloomFilter, statusFilter, sortOrder]), 1);
@@ -120,7 +120,7 @@ export function QuestionBankModule({ role }: { role?: Role }) {
       void qc.invalidateQueries({ queryKey: ["question-bank-folders"] });
     },
     onError: (e) => {
-      showToast(e instanceof ApiError ? e.message : "Failed to delete question.");
+      show(e instanceof ApiError ? e.message : "Failed to delete question.", "error");
     },
   });
 
@@ -145,7 +145,7 @@ export function QuestionBankModule({ role }: { role?: Role }) {
       void qc.invalidateQueries({ queryKey: ["question-bank-folders"] });
     },
     onError: (e) => {
-      showToast(e instanceof ApiError ? e.message : "Failed to delete topic folder.");
+      show(e instanceof ApiError ? e.message : "Failed to delete topic folder.", "error");
     },
   });
 
@@ -248,15 +248,7 @@ export function QuestionBankModule({ role }: { role?: Role }) {
   return (
     <div className="space-y-6">
       {/* Toast alert */}
-      {toastMessage && (
-        <div
-          role="status"
-          className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-xl animate-in fade-in slide-in-from-bottom-2"
-        >
-          <CheckCircle2 className="size-4 text-emerald-400" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      <Toast toast={toast} onDismiss={dismiss} />
 
       {/* Top Controls Bar */}
       <div className="p-module-tools flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
@@ -1100,99 +1092,36 @@ export function QuestionBankModule({ role }: { role?: Role }) {
       {/* ─────────────────────────────────────────────────────────────
           MODAL: Delete Confirmation
           ───────────────────────────────────────────────────────────── */}
-      {questionToDelete && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-2xl">
-            <div className="flex items-center gap-3 text-rose-600">
-              <div className="flex size-10 items-center justify-center rounded-xl bg-rose-500/10">
-                <Trash2 className="size-5" />
-              </div>
-              <h3 className="text-lg font-semibold text-ink">Delete Question?</h3>
-            </div>
-
-            <p className="mt-3 text-sm text-ink-2">
-              Are you sure you want to permanently delete question{" "}
-              <span className="font-mono font-semibold text-ink">{questionToDelete.id}</span> from the{" "}
-              <span className="font-semibold text-ink">{questionToDelete.topic}</span> folder?
-            </p>
-
-            <div className="mt-3 rounded-lg bg-surface-2 p-3 text-xs italic text-ink-3 line-clamp-3">
-              &quot;{questionToDelete.question}&quot;
-            </div>
-
-            <div className="mt-6 flex items-center justify-end gap-2">
-              <Button
-                variant="secondary"
-                onClick={() => setQuestionToDelete(null)}
-                disabled={del.isPending}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                onClick={() => del.mutate(questionToDelete.id)}
-                disabled={del.isPending}
-                className="gap-1.5"
-              >
-                {del.isPending ? <Spinner className="size-3.5" /> : <Trash2 className="size-3.5" />}
-                Delete Question
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={Boolean(questionToDelete)}
+        onClose={() => setQuestionToDelete(null)}
+        onConfirm={() => questionToDelete && del.mutate(questionToDelete.id)}
+        busy={del.isPending}
+        title="Delete this question?"
+        body={
+          <>
+            <span className="line-clamp-3 font-medium text-ink">“{questionToDelete?.question}”</span>
+            <span className="mt-2 block">It will be deleted from the {questionToDelete?.topic} folder. This can’t be undone.</span>
+          </>
+        }
+        confirmLabel="Delete question"
+      />
       {/* ─────────────────────────────────────────────────────────────
           MODAL: Delete Folder Confirmation
           ───────────────────────────────────────────────────────────── */}
-      {folderToDelete && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-2xl">
-            <div className="flex items-center gap-3 text-rose-600">
-              <div className="flex size-10 items-center justify-center rounded-xl bg-rose-500/10">
-                <Trash2 className="size-5" />
-              </div>
-              <h3 className="text-lg font-semibold text-ink">Delete Topic Folder?</h3>
-            </div>
-
-            <p className="mt-3 text-sm text-ink-2">
-              Are you sure you want to permanently delete the folder{" "}
-              <span className="font-semibold text-ink">&quot;{folderToDelete.topic}&quot;</span> and all of its{" "}
-              <span className="font-semibold text-ink">{folderToDelete.questions.length}</span> question(s)?
-            </p>
-
-            <div className="mt-3 rounded-lg bg-rose-500/10 p-3 text-xs text-rose-600">
-              This action cannot be undone. All questions filed under this topic heading will be removed from the bank.
-            </div>
-
-            <div className="mt-6 flex items-center justify-end gap-2">
-              <Button
-                variant="secondary"
-                onClick={() => setFolderToDelete(null)}
-                disabled={delFolder.isPending}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                onClick={() => delFolder.mutate(folderToDelete)}
-                disabled={delFolder.isPending}
-                className="gap-1.5"
-              >
-                {delFolder.isPending ? <Spinner className="size-3.5" /> : <Trash2 className="size-3.5" />}
-                Delete Folder
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={Boolean(folderToDelete)}
+        onClose={() => setFolderToDelete(null)}
+        onConfirm={() => folderToDelete && delFolder.mutate(folderToDelete)}
+        busy={delFolder.isPending}
+        title="Delete this folder?"
+        body={
+          <>
+            <strong className="font-semibold text-ink">{folderToDelete?.topic}</strong> and its {folderToDelete?.questions.length} question{folderToDelete?.questions.length === 1 ? "" : "s"} will be deleted. This can’t be undone.
+          </>
+        }
+        confirmLabel="Delete folder"
+      />
     </div>
   );
 }
@@ -1265,11 +1194,7 @@ function QuickQuestionModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in"
-    >
+    <DialogLayer onClose={onClose} label="Add new question">
       <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-line bg-surface p-6 shadow-2xl">
         <div className="flex items-center justify-between border-b border-line pb-4">
           <div className="flex items-center gap-2.5">
@@ -1433,6 +1358,6 @@ function QuickQuestionModal({
           </div>
         </form>
       </div>
-    </div>
+    </DialogLayer>
   );
 }

@@ -3,13 +3,37 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { z } from "zod";
-import { apiFetch, ApiError } from "@/lib/api/client";
-import { LogbookOverview, type LogbookLevel, type LogbookRow } from "@/lib/api/logbook-schemas";
+import { apiFetch } from "@/lib/api/client";
+import { LogbookOverview, type LogbookCompetency, type LogbookLevel, type LogbookRow } from "@/lib/api/logbook-schemas";
 import { TemplateSkeleton } from "@/components/modules/shared";
+import { Fi } from "@/components/ui/icon";
 import { LoadError } from "@/components/ui/load-error";
-import { Badge, Button, Card, CardBody, EmptyState, inputClass, Spinner } from "@/components/ui/primitives";
+import { Badge, Button, Card, EmptyState, Field, Spinner, inputClass } from "@/components/ui/primitives";
+import { SideDrawer } from "@/components/ui/side-drawer";
 import { cn } from "@/lib/utils";
+import {
+  ConfirmDialog,
+  DetailList,
+  FilterChip,
+  FilterSelect,
+  FormDialog,
+  FormError,
+  Pager,
+  PersonAvatar,
+  SearchField,
+  StatTile,
+  Toast,
+  dialogBodyClass,
+  dialogFooterClass,
+  drawerBodyClass,
+  drawerFooterClass,
+  errorText,
+  useToast,
+} from "./portal-kit";
 
+const PAGE_SIZE = 12;
+const ALL_DEPTS = "All departments";
+const FAILED = "Something went wrong. Please try again.";
 const LEVELS: LogbookLevel[] = ["K", "KH", "SH", "P"];
 const LEVEL_HELP: Record<LogbookLevel, string> = { K: "Knows", KH: "Knows how", SH: "Shows how", P: "Performs" };
 const STATUS_FILTERS = ["All", "Not attempted", "Pending review", "Returned", "Certified"] as const;
@@ -21,9 +45,11 @@ const levelTone = (l: LogbookLevel): Tone => (l === "P" ? "teal" : l === "SH" ? 
 const ok = z.object({ ok: z.boolean() }).passthrough();
 const added = z.object({ added: z.number(), skipped: z.number() });
 
+type NewCompetency = { code: string; description: string; department: string; level: LogbookLevel };
+
 /** "CODE | description | department | level" per line (tabs also work). */
-function parseBulk(text: string): { items: Array<{ code: string; description: string; department: string; level: LogbookLevel }>; error: string | null } {
-  const items: Array<{ code: string; description: string; department: string; level: LogbookLevel }> = [];
+function parseBulk(text: string): { items: NewCompetency[]; error: string | null } {
+  const items: NewCompetency[] = [];
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   for (const [i, line] of lines.entries()) {
     const parts = line.split(/\s*[|\t]\s*/);
@@ -38,398 +64,550 @@ function parseBulk(text: string): { items: Array<{ code: string; description: st
 
 export function CompetencyLogbookModule() {
   const qc = useQueryClient();
+  const { toast, show, dismiss } = useToast();
   const [tab, setTab] = useState<"entries" | "catalogue">("entries");
   const [status, setStatus] = useState<string>("All");
-  const [dept, setDept] = useState("All departments");
+  const [dept, setDept] = useState(ALL_DEPTS);
   const [search, setSearch] = useState("");
-  const [flash, setFlash] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-
+  const [page, setPage] = useState(1);
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
   const [requesting, setRequesting] = useState<LogbookRow | null>(null);
-  const [reqNotes, setReqNotes] = useState("");
-  const [reviewing, setReviewing] = useState<LogbookRow | null>(null);
-  const [certifying, setCertifying] = useState<LogbookRow | null>(null);
-  const [remarks, setRemarks] = useState("");
-
-  const [code, setCode] = useState("");
-  const [description, setDescription] = useState("");
-  const [department, setDepartment] = useState("");
-  const [level, setLevel] = useState<LogbookLevel>("SH");
-  const [bulk, setBulk] = useState("");
+  const [deciding, setDeciding] = useState<{ row: LogbookRow; decision: "Certified" | "Returned" } | null>(null);
+  const [adding, setAdding] = useState<"one" | "list" | null>(null);
+  const [removing, setRemoving] = useState<LogbookCompetency | null>(null);
 
   const query = useQuery({
     queryKey: ["competency-logbook"],
     queryFn: () => apiFetch("/api/v1/competency-logbook", LogbookOverview),
   });
-
-  const note = (m: string) => {
-    setFlash(m);
-    setTimeout(() => setFlash(null), 4000);
-  };
   const refresh = () => void qc.invalidateQueries({ queryKey: ["competency-logbook"] });
-  const fail = (e: unknown) => setFormError(e instanceof ApiError ? e.message : "Something went wrong. Please try again.");
-
-  const requestMutation = useMutation({
-    mutationFn: (v: { competencyId: string; notes: string }) => apiFetch("/api/v1/competency-logbook/requests", ok, { method: "POST", body: v }),
-    onSuccess: () => {
-      refresh();
-      setRequesting(null);
-      setReqNotes("");
-      note("Sign-off requested. Your faculty will review it.");
-    },
-    onError: fail,
-  });
-
-  const reviewMutation = useMutation({
-    mutationFn: (v: { id: string; decision: "Certified" | "Returned"; remarks: string }) =>
-      apiFetch(`/api/v1/competency-logbook/entries/${encodeURIComponent(v.id)}`, ok, { method: "PATCH", body: { decision: v.decision, remarks: v.remarks } }),
-    onSuccess: (_r, v) => {
-      refresh();
-      setReviewing(null);
-      setCertifying(null);
-      setRemarks("");
-      note(v.decision === "Certified" ? "Competency certified." : "Returned to the student.");
-    },
-    onError: fail,
-  });
-
-  const addMutation = useMutation({
-    mutationFn: (items: Array<{ code: string; description: string; department: string; level: LogbookLevel }>) =>
-      apiFetch("/api/v1/competency-logbook/competencies", added, { method: "POST", body: { items } }),
-    onSuccess: (r) => {
-      refresh();
-      setCode("");
-      setDescription("");
-      setBulk("");
-      setFormError(null);
-      note(r.added > 0 ? `Added ${r.added} competenc${r.added === 1 ? "y" : "ies"}${r.skipped ? ` (${r.skipped} already listed)` : ""}.` : "Those competency codes are already listed.");
-    },
-    onError: fail,
-  });
 
   const removeMutation = useMutation({
     mutationFn: (id: string) => apiFetch(`/api/v1/competency-logbook/competencies/${encodeURIComponent(id)}`, ok, { method: "DELETE" }),
     onSuccess: () => {
       refresh();
-      note("Competency removed, along with any sign-offs recorded against it.");
+      setRemoving(null);
+      show("Competency removed, along with any sign-offs recorded against it.");
     },
-    onError: fail,
+    onError: (e) => show(errorText(e, "Something went wrong. Please try again."), "error"),
   });
 
   const data = query.data;
-  const rows = useMemo(() => {
-    if (!data) return [];
-    const q = search.trim().toLowerCase();
-    return data.rows.filter(
-      (r) =>
-        (status === "All" || r.status === status) &&
-        (dept === "All departments" || r.department === dept) &&
-        (!q || [r.code, r.description, r.studentName, r.rollNo].some((v) => v.toLowerCase().includes(q))),
-    );
-  }, [data, status, dept, search]);
+  const needle = search.trim().toLowerCase();
+  const matched = useMemo(
+    () => (data?.rows ?? []).filter((r) => (dept === ALL_DEPTS || r.department === dept) && (!needle || [r.code, r.description, r.studentName, r.rollNo].some((v) => v.toLowerCase().includes(needle)))),
+    [data?.rows, dept, needle],
+  );
+  const catalogue = useMemo(
+    () => (data?.competencies ?? []).filter((c) => (dept === ALL_DEPTS || c.department === dept) && (!needle || `${c.code} ${c.description}`.toLowerCase().includes(needle))),
+    [data?.competencies, dept, needle],
+  );
 
   if (query.isLoading) return <TemplateSkeleton />;
   if (query.error || !data) return <LoadError error={query.error} onRetry={() => void query.refetch()} />;
 
   const reviewer = data.mode === "reviewer";
   const { summary, permissions } = data;
+  const showList = reviewer && tab === "catalogue";
+  const rows = status === "All" ? matched : matched.filter((r) => r.status === status);
+  const total = showList ? catalogue.length : rows.length;
+  const current = Math.min(page, Math.max(1, Math.ceil(total / PAGE_SIZE)));
+  const slice = <T,>(list: T[]) => list.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const preview = data.rows.find((r) => keyOf(r) === previewKey) ?? null;
+  const statuses = STATUS_FILTERS.filter((s) => (reviewer ? s !== "Not attempted" : true));
+  const filtered = Boolean(search) || dept !== ALL_DEPTS || status !== "All";
   const pct = !reviewer && summary.total > 0 ? Math.round((summary.certified / summary.total) * 100) : null;
 
-  const submitSingle = (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormError(null);
-    addMutation.mutate([{ code: code.trim(), description: description.trim(), department: department.trim(), level }]);
+  const go = (fn: () => void) => {
+    fn();
+    setPage(1);
   };
-  const submitBulk = () => {
-    setFormError(null);
-    const p = parseBulk(bulk);
-    if (p.error) return setFormError(p.error);
-    if (p.items.length === 0) return setFormError("Paste at least one line.");
-    addMutation.mutate(p.items);
-  };
+  const resetFilters = () =>
+    go(() => {
+      setSearch("");
+      setDept(ALL_DEPTS);
+      setStatus("All");
+    });
+  const toggleStatus = (s: string) =>
+    go(() => {
+      setTab("entries");
+      setStatus(status === s ? "All" : s);
+    });
+  const canRequest = (r: LogbookRow) => !reviewer && permissions.request && (r.status === "Not attempted" || r.status === "Returned");
+  const canDecide = (r: LogbookRow) => reviewer && permissions.certify && r.status === "Pending review";
+
+  const addButtons = permissions.manage ? (
+    <>
+      <Button variant="secondary" size="sm" onClick={() => setAdding("list")}>
+        <Fi name="copy-alt" /> Paste a list
+      </Button>
+      <Button size="sm" onClick={() => setAdding("one")}>
+        <Fi name="plus" /> Add competency
+      </Button>
+    </>
+  ) : null;
 
   return (
-    <div className="space-y-5">
-      {flash && (
-        <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-900 dark:text-emerald-100">
-          {flash}
-        </div>
-      )}
-      {formError && !requesting && !reviewing && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-700 dark:text-rose-300">{formError}</div>
-      )}
+    <div className="@container space-y-6">
+      <Toast toast={toast} onDismiss={dismiss} />
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card><CardBody className="p-4">
-          <div className="text-xs text-[var(--ink-2)]">{reviewer ? "Awaiting your review" : "Certified"}</div>
-          <div className="text-2xl font-bold text-[var(--ink)]">{reviewer ? summary.pending : `${summary.certified} / ${summary.total}`}</div>
-          {pct !== null && <div className="text-xs text-[var(--ink-3)]">{pct}% of your logbook</div>}
-        </CardBody></Card>
-        <Card><CardBody className="p-4">
-          <div className="text-xs text-[var(--ink-2)]">{reviewer ? "Certified" : "Pending review"}</div>
-          <div className="text-2xl font-bold text-[var(--ink)]">{reviewer ? summary.certified : summary.pending}</div>
-        </CardBody></Card>
-        <Card><CardBody className="p-4">
-          <div className="text-xs text-[var(--ink-2)]">{reviewer ? "Returned" : "Returned"}</div>
-          <div className="text-2xl font-bold text-[var(--ink)]">{summary.returned}</div>
-        </CardBody></Card>
-        <Card><CardBody className="p-4">
-          <div className="text-xs text-[var(--ink-2)]">{reviewer ? "Competencies listed" : "Not attempted"}</div>
-          <div className="text-2xl font-bold text-[var(--ink)]">{reviewer ? data.competencies.length : summary.notAttempted}</div>
-        </CardBody></Card>
-      </div>
+      <section aria-label="Logbook overview" className="grid grid-cols-1 gap-3 @min-[19rem]:grid-cols-2 @min-[56rem]:grid-cols-4">
+        {reviewer ? (
+          <>
+            <StatTile label="Awaiting your review" value={summary.pending} note="Sign-off requests" tone="amber" icon="hourglass-end" onClick={() => toggleStatus("Pending review")} active={status === "Pending review"} />
+            <StatTile label="Certified" value={summary.certified} note="Signed off by faculty" tone="teal" icon="badge-check" onClick={() => toggleStatus("Certified")} active={status === "Certified"} />
+            <StatTile label="Returned" value={summary.returned} note="Sent back to students" tone="rose" icon="rotate-left" onClick={() => toggleStatus("Returned")} active={status === "Returned"} />
+            <StatTile label="Competencies listed" value={data.competencies.length} note={`Across ${data.departments.length} department${data.departments.length === 1 ? "" : "s"}`} tone="brand" icon="list-check" />
+          </>
+        ) : (
+          <>
+            <StatTile label="Certified" value={`${summary.certified} / ${summary.total}`} note={pct !== null ? `${pct}% of your logbook` : "No competencies yet"} tone="teal" icon="badge-check" onClick={() => toggleStatus("Certified")} active={status === "Certified"} />
+            <StatTile label="Pending review" value={summary.pending} note="Waiting for faculty" tone="amber" icon="hourglass-end" onClick={() => toggleStatus("Pending review")} active={status === "Pending review"} />
+            <StatTile label="Returned" value={summary.returned} note="Try these again" tone="rose" icon="rotate-left" onClick={() => toggleStatus("Returned")} active={status === "Returned"} />
+            <StatTile label="Not attempted" value={summary.notAttempted} note="Still to do" tone="sky" icon="list-check" onClick={() => toggleStatus("Not attempted")} active={status === "Not attempted"} />
+          </>
+        )}
+      </section>
 
-      {reviewer && (
-        <div className="flex gap-2 border-b border-[var(--line)]">
-          {([["entries", `Sign-offs (${data.rows.length})`], ["catalogue", `Competency list (${data.competencies.length})`]] as const).map(([k, label]) => (
-            <button
-              key={k}
-              onClick={() => setTab(k)}
-              className={cn("px-3.5 py-2 text-sm font-medium border-b-2", tab === k ? "border-[var(--brand)] text-[var(--brand)]" : "border-transparent text-[var(--ink-2)] hover:text-[var(--ink)]")}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {(!reviewer || tab === "entries") && (
-        <div className="space-y-3">
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input className={cn(inputClass, "sm:max-w-xs text-xs")} placeholder={reviewer ? "Search competency or student..." : "Search competency..."} value={search} onChange={(e) => setSearch(e.target.value)} />
-            <select className={cn(inputClass, "sm:w-48 text-xs")} value={status} onChange={(e) => setStatus(e.target.value)}>
-              {STATUS_FILTERS.filter((s) => reviewer ? s !== "Not attempted" : true).map((s) => <option key={s}>{s}</option>)}
-            </select>
-            <select className={cn(inputClass, "sm:w-56 text-xs")} value={dept} onChange={(e) => setDept(e.target.value)}>
-              <option>All departments</option>
-              {data.departments.map((d) => <option key={d}>{d}</option>)}
-            </select>
+      <Card className="overflow-hidden">
+        <div className="space-y-3 border-b border-line p-3 sm:p-4">
+          <div className="flex flex-col gap-3 @4xl:flex-row @4xl:items-center @4xl:justify-between">
+            <div className="overflow-x-auto">
+              {reviewer ? (
+                <div className="p-segment" role="tablist" aria-label="Logbook views">
+                  <button type="button" role="tab" aria-selected={tab === "entries"} onClick={() => go(() => setTab("entries"))}>
+                    <Fi name="clipboard-list" /> Sign-offs <span className="p-count">{data.rows.length}</span>
+                  </button>
+                  <button type="button" role="tab" aria-selected={tab === "catalogue"} onClick={() => go(() => setTab("catalogue"))}>
+                    <Fi name="list-check" /> Competency list <span className="p-count">{data.competencies.length}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="p-segment" role="tablist" aria-label="Filter by status">
+                  {statuses.map((s) => (
+                    <button key={s} type="button" role="tab" aria-selected={status === s} onClick={() => go(() => setStatus(s))}>
+                      {s} <span className="p-count">{s === "All" ? matched.length : matched.filter((r) => r.status === s).length}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <SearchField id="logbook-search" label="Search the logbook" value={search} onChange={(v) => go(() => setSearch(v))} placeholder={reviewer && !showList ? "Search competency or student…" : "Search competency…"} className="@4xl:w-72" />
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {reviewer && !showList ? <FilterSelect id="logbook-status" label="Status" value={status} onChange={(v) => go(() => setStatus(v))} allLabel="All statuses" options={statuses.filter((s) => s !== "All")} /> : null}
+            <FilterSelect id="logbook-dept" label="Department" value={dept} onChange={(v) => go(() => setDept(v))} allLabel="All departments" allValue={ALL_DEPTS} options={data.departments} />
+            {search ? <FilterChip label={`“${search}”`} onRemove={() => go(() => setSearch(""))} /> : null}
+            {dept !== ALL_DEPTS ? <FilterChip label={dept} onRemove={() => go(() => setDept(ALL_DEPTS))} /> : null}
+            {status !== "All" && !showList ? <FilterChip label={status} onRemove={() => go(() => setStatus("All"))} /> : null}
+            {showList ? <span className="ml-auto flex flex-wrap items-center gap-2">{addButtons}</span> : null}
+          </div>
+        </div>
 
-          {data.competencies.length === 0 ? (
+        {data.competencies.length === 0 ? (
+          <div className="p-6">
             <EmptyState
               title="No competencies listed yet"
-              body={permissions.manage ? "Add the college's competencies on the Competency list tab; students can then request sign-off on them." : "Your faculty hasn't added any competencies yet."}
+              body={permissions.manage ? "Add the college’s competencies. Students can then ask for sign-off on them." : "Your faculty hasn’t added any competencies yet."}
+              action={addButtons ? <span className="flex flex-wrap justify-center gap-2">{addButtons}</span> : undefined}
             />
-          ) : rows.length === 0 ? (
-            <EmptyState title={reviewer ? "No sign-off requests yet" : "Nothing matches"} body={reviewer ? "Requests appear here when students ask for sign-off." : "Try a different filter."} />
-          ) : (
-            <div className="overflow-x-auto rounded-xl border border-[var(--line)] bg-[var(--surface)]">
-              <table className="w-full text-left text-xs text-[var(--ink-2)]">
-                <thead className="bg-[var(--surface-2)] text-[var(--ink)] font-semibold border-b border-[var(--line)]">
+          </div>
+        ) : total === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              title={filtered ? "Nothing matches" : "No sign-off requests yet"}
+              body={filtered ? "Try another status, department or search term." : "Requests appear here when students ask for sign-off."}
+              action={
+                filtered ? (
+                  <Button variant="secondary" onClick={resetFilters}>
+                    <Fi name="rotate-left" /> Reset filters
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
+        ) : showList ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[40rem] text-left text-sm">
+              <thead className="bg-surface-2/60 text-xs font-medium text-ink-2">
+                <tr>
+                  <th scope="col" className="px-4 py-3">Code</th>
+                  <th scope="col" className="px-4 py-3">What the student must do</th>
+                  <th scope="col" className="px-4 py-3">Department</th>
+                  <th scope="col" className="px-4 py-3">Level</th>
+                  <th scope="col" className="px-4 py-3 text-right">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {slice(catalogue).map((c) => (
+                  <tr key={c.id}>
+                    <td className="whitespace-nowrap px-4 py-3 font-semibold text-ink">{c.code}</td>
+                    <td className="px-4 py-3 text-ink-2">{c.description}</td>
+                    <td className="px-4 py-3 text-ink-2">{c.department}</td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <LevelBadge level={c.level} />
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      {permissions.manage ? (
+                        <button type="button" className="p-icon-action" data-tone="danger" onClick={() => setRemoving(c)} aria-label={`Remove ${c.code}`} title="Remove">
+                          <Fi name="trash" />
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <>
+            <div className="hidden overflow-x-auto @3xl:block">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-surface-2/60 text-xs font-medium text-ink-2">
                   <tr>
-                    {reviewer && <th className="p-3">Student</th>}
-                    <th className="p-3">Competency</th>
-                    <th className="p-3">Department</th>
-                    <th className="p-3">Level</th>
-                    <th className="p-3">Attempts</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3">{reviewer ? "Student note" : "Faculty remarks"}</th>
-                    <th className="p-3"></th>
+                    {reviewer ? <th scope="col" className="px-4 py-3">Student</th> : null}
+                    <th scope="col" className="px-4 py-3">Competency</th>
+                    <th scope="col" className="hidden px-4 py-3 @5xl:table-cell">Department</th>
+                    <th scope="col" className="px-4 py-3">Level</th>
+                    <th scope="col" className="px-4 py-3 text-right">Attempts</th>
+                    <th scope="col" className="px-4 py-3">Status</th>
+                    <th scope="col" className="px-4 py-3 text-right">
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--line)]">
-                  {rows.map((r) => (
-                    <tr key={`${r.competencyId}-${r.studentSub}`}>
-                      {reviewer && (
-                        <td className="p-3 text-[var(--ink)]">
-                          <div className="font-medium">{r.studentName || "Student"}</div>
-                          <div className="text-[11px] text-[var(--ink-3)]">{r.rollNo}</div>
-                        </td>
-                      )}
-                      <td className="p-3 text-[var(--ink)]">
-                        <div className="font-mono font-semibold">{r.code}</div>
-                        <div className="text-[11px] text-[var(--ink-2)]">{r.description}</div>
-                      </td>
-                      <td className="p-3">{r.department}</td>
-                      <td className="p-3"><Badge tone={levelTone(r.level)}>{r.level} · {LEVEL_HELP[r.level]}</Badge></td>
-                      <td className="p-3">{r.attempts}</td>
-                      <td className="p-3">
-                        <Badge tone={statusTone(r.status)}>{r.status}</Badge>
-                        {r.status === "Certified" && r.certifiedBy && <div className="text-[11px] text-[var(--ink-3)] mt-0.5">by {r.certifiedBy}</div>}
-                      </td>
-                      <td className="p-3 max-w-[16rem]">
-                        {reviewer ? (
-                          <div className="space-y-1">
-                            {r.notes ? <div className="text-xs text-[var(--ink)]">{r.notes}</div> : null}
-                            {r.remarks ? (
-                              <div className="text-[11px] text-[var(--ink-3)] italic">
-                                <strong>Remark:</strong> {r.remarks}
-                              </div>
-                            ) : null}
-                            {!r.notes && !r.remarks ? "—" : null}
+                <tbody className="divide-y divide-line">
+                  {slice(rows).map((r) => (
+                    <tr key={keyOf(r)}>
+                      {reviewer ? (
+                        <td className="px-4 py-3">
+                          <div className="flex min-w-40 max-w-60 items-center gap-3">
+                            <PersonAvatar name={r.studentName || "Student"} size="sm" />
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-ink">{r.studentName || "Student"}</p>
+                              <p className="truncate text-xs text-ink-3">{r.rollNo}</p>
+                            </div>
                           </div>
-                        ) : (
-                          r.remarks || "—"
-                        )}
+                        </td>
+                      ) : null}
+                      <td className="max-w-80 px-4 py-3">
+                        <button type="button" onClick={() => setPreviewKey(keyOf(r))} className="font-semibold text-ink hover:text-brand">
+                          {r.code}
+                        </button>
+                        <p className="truncate text-xs text-ink-3" title={r.description}>
+                          {r.description}
+                        </p>
                       </td>
-                      <td className="p-3 whitespace-nowrap">
-                        {!reviewer && permissions.request && (r.status === "Not attempted" || r.status === "Returned") && (
-                          <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5" onClick={() => { setFormError(null); setRequesting(r); }}>
-                            Request sign-off
-                          </Button>
-                        )}
-                        {reviewer && permissions.certify && r.status === "Pending review" && (
-                          <div className="flex gap-1.5">
-                            <Button size="sm" variant="primary" className="text-xs h-7 px-2.5" disabled={reviewMutation.isPending} onClick={() => { setFormError(null); setRemarks(""); setCertifying(r); }}>
+                      <td className="hidden px-4 py-3 text-ink-2 @5xl:table-cell">{r.department}</td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <LevelBadge level={r.level} />
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums text-ink-2">{r.attempts}</td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <Badge tone={statusTone(r.status)}>{r.status}</Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {canRequest(r) ? (
+                            <Button size="sm" variant="secondary" onClick={() => setRequesting(r)}>
+                              Request sign-off
+                            </Button>
+                          ) : null}
+                          {canDecide(r) ? (
+                            <Button size="sm" onClick={() => setDeciding({ row: r, decision: "Certified" })}>
                               Certify
                             </Button>
-                            <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5" onClick={() => { setFormError(null); setReviewing(r); }}>
-                              Return
-                            </Button>
-                          </div>
-                        )}
+                          ) : null}
+                          <button type="button" className="p-icon-action" onClick={() => setPreviewKey(keyOf(r))} aria-label={`Preview ${r.code}`} title="Preview">
+                            <Fi name="eye" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          )}
-        </div>
-      )}
+            <ul className="divide-y divide-line @3xl:hidden">
+              {slice(rows).map((r) => (
+                <li key={keyOf(r)}>
+                  <button type="button" onClick={() => setPreviewKey(keyOf(r))} className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-surface-2/60">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium text-ink">
+                        {r.code}
+                        {reviewer ? ` · ${r.studentName || "Student"}` : ""}
+                      </span>
+                      <span className="block truncate text-xs text-ink-3">{r.description}</span>
+                    </span>
+                    <Badge tone={statusTone(r.status)}>{r.status}</Badge>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <Pager page={current} pageSize={PAGE_SIZE} total={total} noun={showList ? "competencies" : reviewer ? "sign-offs" : "competencies"} onPage={setPage} />
+      </Card>
 
-      {reviewer && tab === "catalogue" && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card><CardBody className="p-4 space-y-3">
-            <h3 className="font-semibold text-sm text-[var(--ink)]">Add a competency</h3>
-            <form onSubmit={submitSingle} className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <input className={cn(inputClass, "text-xs")} placeholder="Code, e.g. PA 7.1" value={code} onChange={(e) => setCode(e.target.value)} required />
-                <select className={cn(inputClass, "text-xs")} value={level} onChange={(e) => setLevel(e.target.value as LogbookLevel)}>
-                  {LEVELS.map((l) => <option key={l} value={l}>{l} · {LEVEL_HELP[l]}</option>)}
-                </select>
+      <SideDrawer open={Boolean(preview)} onClose={() => setPreviewKey(null)} label="Competency details" icon="clipboard-list" labelledBy="lb-title">
+        {preview ? (
+          <>
+            <div className={drawerBodyClass}>
+              <div>
+                <Badge tone={statusTone(preview.status)}>{preview.status}</Badge>
+                <h2 id="lb-title" className="mt-2 text-lg font-semibold leading-snug text-ink">
+                  {preview.code}
+                </h2>
+                <p className="mt-1 text-sm leading-relaxed text-ink-2">{preview.description}</p>
               </div>
-              <input className={cn(inputClass, "w-full text-xs")} placeholder="Department, e.g. Pathology" value={department} onChange={(e) => setDepartment(e.target.value)} required />
-              <textarea className={cn(inputClass, "w-full text-xs")} rows={2} placeholder="What the student must be able to do" value={description} onChange={(e) => setDescription(e.target.value)} required />
-              <Button type="submit" size="sm" variant="primary" disabled={addMutation.isPending} className="flex items-center gap-1.5">
-                {addMutation.isPending && <Spinner className="size-3.5" />} Add competency
-              </Button>
-            </form>
-          </CardBody></Card>
-          <Card><CardBody className="p-4 space-y-3">
-            <h3 className="font-semibold text-sm text-[var(--ink)]">Paste a list</h3>
-            <p className="text-[11px] text-[var(--ink-3)]">One per line: CODE | description | department | level (K, KH, SH or P). Codes already listed are skipped.</p>
-            <textarea className={cn(inputClass, "w-full text-xs font-mono")} rows={6} value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder="PA 7.1 | Define and classify neoplasia | Pathology | K" />
-            <Button size="sm" variant="secondary" onClick={submitBulk} disabled={addMutation.isPending}>Add all</Button>
-          </CardBody></Card>
-
-          <div className="lg:col-span-2 overflow-x-auto rounded-xl border border-[var(--line)] bg-[var(--surface)]">
-            {data.competencies.length === 0 ? (
-              <div className="p-6"><EmptyState title="No competencies yet" body="Add one above or paste a list." /></div>
-            ) : (
-              <table className="w-full text-left text-xs text-[var(--ink-2)]">
-                <thead className="bg-[var(--surface-2)] text-[var(--ink)] font-semibold border-b border-[var(--line)]">
-                  <tr><th className="p-3">Code</th><th className="p-3">Description</th><th className="p-3">Department</th><th className="p-3">Level</th><th className="p-3"></th></tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--line)]">
-                  {data.competencies.map((c) => (
-                    <tr key={c.id}>
-                      <td className="p-3 font-mono font-semibold text-[var(--ink)]">{c.code}</td>
-                      <td className="p-3">{c.description}</td>
-                      <td className="p-3">{c.department}</td>
-                      <td className="p-3"><Badge tone={levelTone(c.level)}>{c.level}</Badge></td>
-                      <td className="p-3">
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="text-xs h-7 px-2.5"
-                          disabled={removeMutation.isPending}
-                          onClick={() => { if (window.confirm(`Remove ${c.code}? Sign-offs recorded against it will be removed too.`)) removeMutation.mutate(c.id); }}
-                        >
-                          Remove
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </div>
-      )}
-
-      {requesting && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-xl p-4 space-y-3">
-            <h3 className="font-semibold text-base text-[var(--ink)]">Request sign-off: {requesting.code}</h3>
-            <p className="text-xs text-[var(--ink-2)]">{requesting.description}</p>
-            {requesting.status === "Returned" && requesting.remarks && (
-              <div className="p-2 rounded bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-900 dark:text-amber-200"><strong>Faculty remarks:</strong> {requesting.remarks}</div>
-            )}
-            {formError && <div className="p-2 text-xs rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600">{formError}</div>}
-            <textarea className={cn(inputClass, "w-full text-xs")} rows={3} placeholder="Where and with whom you performed it (optional)" value={reqNotes} onChange={(e) => setReqNotes(e.target.value)} />
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setRequesting(null)} disabled={requestMutation.isPending}>Cancel</Button>
-              <Button variant="primary" size="sm" disabled={requestMutation.isPending} onClick={() => requestMutation.mutate({ competencyId: requesting.competencyId, notes: reqNotes })} className="flex items-center gap-1.5">
-                {requestMutation.isPending && <Spinner className="size-3.5" />} Send request
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {reviewing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-xl p-4 space-y-3">
-            <h3 className="font-semibold text-base text-[var(--ink)]">Return {reviewing.code} to {reviewing.studentName || "the student"}</h3>
-            {formError && <div className="p-2 text-xs rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600">{formError}</div>}
-            <textarea className={cn(inputClass, "w-full text-xs")} rows={3} placeholder="What does the student need to redo?" value={remarks} onChange={(e) => setRemarks(e.target.value)} />
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setReviewing(null)} disabled={reviewMutation.isPending}>Cancel</Button>
-              <Button variant="primary" size="sm" disabled={reviewMutation.isPending || remarks.trim() === ""} onClick={() => reviewMutation.mutate({ id: reviewing.entryId, decision: "Returned", remarks })} className="flex items-center gap-1.5">
-                {reviewMutation.isPending && <Spinner className="size-3.5" />} Return
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {certifying && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-xl p-5 space-y-3">
-            <div>
-              <h3 className="font-semibold text-base text-[var(--ink)]">Certify {certifying.code}</h3>
-              <p className="text-xs text-[var(--ink-2)] mt-0.5">{certifying.description}</p>
-            </div>
-            {certifying.studentName && (
-              <div className="p-2.5 rounded-xl bg-[var(--surface-2)] text-xs text-[var(--ink-2)]">
-                <span className="font-semibold text-[var(--ink)]">Student:</span> {certifying.studentName} {certifying.rollNo ? `(${certifying.rollNo})` : ""}
-                {certifying.notes && (
-                  <div className="mt-1 text-[11px] text-[var(--ink-3)] italic">
-                    &quot;{certifying.notes}&quot;
-                  </div>
-                )}
-              </div>
-            )}
-            {formError && <div className="p-2 text-xs rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600">{formError}</div>}
-            <div>
-              <label className="block text-xs font-semibold text-[var(--ink)] mb-1">
-                Faculty remarks / feedback <span className="text-[var(--ink-3)] font-normal">(optional)</span>
-              </label>
-              <textarea
-                className={cn(inputClass, "w-full text-xs")}
-                rows={3}
-                placeholder="e.g. Well demonstrated on cadaver, accurate landmark identification..."
-                value={remarks}
-                onChange={(e) => setRemarks(e.target.value)}
+              <DetailList
+                rows={[
+                  ["Student", reviewer ? `${preview.studentName || "Student"}${preview.rollNo ? ` (${preview.rollNo})` : ""}` : ""],
+                  ["Department", preview.department],
+                  ["Level", `${preview.level} · ${LEVEL_HELP[preview.level]}`],
+                  ["Attempts", String(preview.attempts)],
+                  ["Certified by", preview.status === "Certified" ? preview.certifiedBy : ""],
+                ]}
               />
+              <Note title={reviewer ? "Student’s note" : "Your note"} text={preview.notes} />
+              <Note title="Faculty remarks" text={preview.remarks} />
             </div>
-            <div className="flex justify-end gap-2 pt-1">
-              <Button variant="secondary" size="sm" onClick={() => setCertifying(null)} disabled={reviewMutation.isPending}>Cancel</Button>
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={reviewMutation.isPending}
-                onClick={() => reviewMutation.mutate({ id: certifying.entryId, decision: "Certified", remarks: remarks.trim() })}
-                className="flex items-center gap-1.5"
-              >
-                {reviewMutation.isPending && <Spinner className="size-3.5" />} Certify
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+            {canRequest(preview) || canDecide(preview) ? (
+              <div className={drawerFooterClass}>
+                {canRequest(preview) ? (
+                  <Button onClick={() => setRequesting(preview)}>
+                    <Fi name="paper-plane" /> Request sign-off
+                  </Button>
+                ) : null}
+                {canDecide(preview) ? (
+                  <>
+                    <Button onClick={() => setDeciding({ row: preview, decision: "Certified" })}>
+                      <Fi name="badge-check" /> Certify
+                    </Button>
+                    <Button variant="secondary" onClick={() => setDeciding({ row: preview, decision: "Returned" })}>
+                      <Fi name="rotate-left" /> Return
+                    </Button>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+          </>
+        ) : null}
+      </SideDrawer>
+
+      <FormDialog open={requesting !== null} onClose={() => setRequesting(null)} title={`Request sign-off: ${requesting?.code ?? ""}`} description={requesting?.description} icon="paper-plane">
+        {requesting ? (
+          <RequestForm
+            row={requesting}
+            onClose={() => setRequesting(null)}
+            onSaved={() => {
+              refresh();
+              setRequesting(null);
+              setPreviewKey(null);
+              show("Sign-off requested. Your faculty will review it.");
+            }}
+          />
+        ) : null}
+      </FormDialog>
+
+      <FormDialog
+        open={deciding !== null}
+        onClose={() => setDeciding(null)}
+        title={deciding?.decision === "Returned" ? `Return ${deciding.row.code}` : `Certify ${deciding?.row.code ?? ""}`}
+        description={deciding ? `${deciding.row.studentName || "Student"}${deciding.row.rollNo ? ` (${deciding.row.rollNo})` : ""} · ${deciding.row.description}` : undefined}
+        icon={deciding?.decision === "Returned" ? "rotate-left" : "badge-check"}
+        tone={deciding?.decision === "Returned" ? "amber" : "teal"}
+      >
+        {deciding ? (
+          <DecisionForm
+            {...deciding}
+            onClose={() => setDeciding(null)}
+            onSaved={() => {
+              refresh();
+              show(deciding.decision === "Certified" ? "Competency certified." : "Returned to the student.");
+              setDeciding(null);
+              setPreviewKey(null);
+            }}
+          />
+        ) : null}
+      </FormDialog>
+
+      <FormDialog open={adding !== null} onClose={() => setAdding(null)} title={adding === "list" ? "Paste a list of competencies" : "Add a competency"} description={adding === "list" ? "One per line. Codes already listed are skipped." : "Students can ask for sign-off as soon as it is added."} icon={adding === "list" ? "copy-alt" : "plus"} size={adding === "list" ? "lg" : "md"}>
+        {adding ? (
+          <AddForm
+            mode={adding}
+            onClose={() => setAdding(null)}
+            onSaved={(r) => {
+              refresh();
+              setAdding(null);
+              show(r.added > 0 ? `Added ${r.added} competenc${r.added === 1 ? "y" : "ies"}${r.skipped ? ` (${r.skipped} already listed)` : ""}.` : "Those competency codes are already listed.");
+            }}
+          />
+        ) : null}
+      </FormDialog>
+
+      <ConfirmDialog
+        open={Boolean(removing)}
+        onClose={() => setRemoving(null)}
+        onConfirm={() => removing && removeMutation.mutate(removing.id)}
+        busy={removeMutation.isPending}
+        title="Remove this competency?"
+        body={
+          <>
+            <strong className="font-semibold text-ink">{removing?.code}</strong> will be removed, along with any sign-offs recorded against it. This can’t be undone.
+          </>
+        }
+        confirmLabel="Remove competency"
+      />
     </div>
+  );
+}
+
+const keyOf = (r: LogbookRow) => `${r.competencyId}-${r.studentSub}`;
+
+function LevelBadge({ level }: { level: LogbookLevel }) {
+  return (
+    <Badge tone={levelTone(level)}>
+      {level} · {LEVEL_HELP[level]}
+    </Badge>
+  );
+}
+
+function Note({ title, text }: { title: string; text: string }) {
+  if (!text) return null;
+  return (
+    <section>
+      <h3 className="eyebrow mb-2">{title}</h3>
+      <p className="whitespace-pre-line rounded-xl border border-line bg-surface-2/50 px-3.5 py-3 text-sm leading-relaxed text-ink-2 [overflow-wrap:anywhere]">{text}</p>
+    </section>
+  );
+}
+
+function Actions({ busy, disabled, onClose, icon, label }: { busy: boolean; disabled?: boolean; onClose: () => void; icon: string; label: string }) {
+  return (
+    <div className={dialogFooterClass}>
+      <Button variant="secondary" onClick={onClose} disabled={busy}>
+        Cancel
+      </Button>
+      <Button type="submit" disabled={busy || disabled}>
+        {busy ? <Spinner /> : <Fi name={icon} />} {label}
+      </Button>
+    </div>
+  );
+}
+
+function RequestForm({ row, onClose, onSaved }: { row: LogbookRow; onClose: () => void; onSaved: () => void }) {
+  const [notes, setNotes] = useState("");
+  const send = useMutation({
+    mutationFn: () => apiFetch("/api/v1/competency-logbook/requests", ok, { method: "POST", body: { competencyId: row.competencyId, notes } }),
+    onSuccess: onSaved,
+  });
+  return (
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(e) => {
+        e.preventDefault();
+        send.mutate();
+      }}
+    >
+      <div className={dialogBodyClass}>
+        {send.isError ? <FormError error={send.error} fallback={FAILED} /> : null}
+        {row.status === "Returned" ? <Note title="Faculty remarks" text={row.remarks} /> : null}
+        <Field label="Where and with whom you performed it (optional)" htmlFor="lb-notes">
+          <textarea id="lb-notes" rows={3} maxLength={500} className={inputClass} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </Field>
+      </div>
+      <Actions busy={send.isPending} onClose={onClose} icon="paper-plane" label="Send request" />
+    </form>
+  );
+}
+
+function DecisionForm({ row, decision, onClose, onSaved }: { row: LogbookRow; decision: "Certified" | "Returned"; onClose: () => void; onSaved: () => void }) {
+  const [remarks, setRemarks] = useState("");
+  const returning = decision === "Returned";
+  const save = useMutation({
+    mutationFn: () =>
+      apiFetch(`/api/v1/competency-logbook/entries/${encodeURIComponent(row.entryId)}`, ok, { method: "PATCH", body: { decision, remarks: returning ? remarks : remarks.trim() } }),
+    onSuccess: onSaved,
+  });
+  return (
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate();
+      }}
+    >
+      <div className={dialogBodyClass}>
+        {save.isError ? <FormError error={save.error} fallback={FAILED} /> : null}
+        <Note title="Student’s note" text={row.notes} />
+        <Field label={returning ? "What does the student need to redo?" : "Remarks for the student (optional)"} htmlFor="lb-remarks">
+          <textarea id="lb-remarks" rows={3} required={returning} className={inputClass} value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder={returning ? undefined : "e.g. Accurate landmark identification"} />
+        </Field>
+      </div>
+      <Actions busy={save.isPending} disabled={returning && remarks.trim() === ""} onClose={onClose} icon={returning ? "rotate-left" : "badge-check"} label={returning ? "Return to student" : "Certify"} />
+    </form>
+  );
+}
+
+function AddForm({ mode, onClose, onSaved }: { mode: "one" | "list"; onClose: () => void; onSaved: (r: z.infer<typeof added>) => void }) {
+  const [code, setCode] = useState("");
+  const [description, setDescription] = useState("");
+  const [department, setDepartment] = useState("");
+  const [level, setLevel] = useState<LogbookLevel>("SH");
+  const [bulk, setBulk] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (items: NewCompetency[]) => apiFetch("/api/v1/competency-logbook/competencies", added, { method: "POST", body: { items } }),
+    onSuccess: onSaved,
+  });
+  return (
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setProblem(null);
+        if (mode === "one") return save.mutate([{ code: code.trim(), description: description.trim(), department: department.trim(), level }]);
+        const p = parseBulk(bulk);
+        if (p.error) return setProblem(p.error);
+        if (p.items.length === 0) return setProblem("Paste at least one line.");
+        save.mutate(p.items);
+      }}
+    >
+      <div className={dialogBodyClass}>
+        {problem ? <FormError error={new Error(problem)} fallback={problem} /> : save.isError ? <FormError error={save.error} fallback={FAILED} /> : null}
+        {mode === "one" ? (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Code" htmlFor="lb-code">
+                <input id="lb-code" className={inputClass} placeholder="e.g. PA 7.1" value={code} onChange={(e) => setCode(e.target.value)} required />
+              </Field>
+              <Field label="Level" htmlFor="lb-level">
+                <select id="lb-level" className={inputClass} value={level} onChange={(e) => setLevel(e.target.value as LogbookLevel)}>
+                  {LEVELS.map((l) => (
+                    <option key={l} value={l}>
+                      {l} · {LEVEL_HELP[l]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <Field label="Department" htmlFor="lb-department">
+              <input id="lb-department" className={inputClass} placeholder="e.g. Pathology" value={department} onChange={(e) => setDepartment(e.target.value)} required />
+            </Field>
+            <Field label="What the student must be able to do" htmlFor="lb-description">
+              <textarea id="lb-description" rows={3} className={inputClass} value={description} onChange={(e) => setDescription(e.target.value)} required />
+            </Field>
+          </>
+        ) : (
+          <Field label="Competencies" htmlFor="lb-bulk" hint="CODE | description | department | level (K, KH, SH or P)">
+            <textarea id="lb-bulk" rows={9} className={cn(inputClass, "font-mono text-xs!")} value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder="PA 7.1 | Define and classify neoplasia | Pathology | K" />
+          </Field>
+        )}
+      </div>
+      <Actions busy={save.isPending} onClose={onClose} icon="plus" label={mode === "one" ? "Add competency" : "Add all"} />
+    </form>
   );
 }

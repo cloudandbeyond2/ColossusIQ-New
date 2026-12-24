@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowRight, RotateCcw } from "lucide-react";
+import { Fi } from "@/components/ui/icon";
 import { describeFigure, KIND_LABEL, type Figure } from "@/lib/api/figure-schemas";
 import { LEARNING_PORTRAITS } from "@/lib/learning-portraits";
 import { cn } from "@/lib/utils";
@@ -32,8 +32,14 @@ function Flow({ steps }: { steps: Array<{ label: string; detail: string }> }) {
           </div>
           {i < steps.length - 1 ? (
             <span className={cn("flex shrink-0 items-center justify-center text-ink-3", row && "md:px-1.5")} aria-hidden>
-              <ArrowDown className={cn("size-5", row && "md:hidden")} />
-              {row ? <ArrowRight className="hidden size-5 md:block" /> : null}
+              <span className={cn("flex", row && "md:hidden")}>
+                <Fi name="arrow-small-down" className="text-xl" />
+              </span>
+              {row ? (
+                <span className="hidden md:flex">
+                  <Fi name="arrow-right" className="text-xl" />
+                </span>
+              ) : null}
             </span>
           ) : null}
         </li>
@@ -51,12 +57,12 @@ function Cycle({ steps }: { steps: Array<{ label: string; detail: string }> }) {
             <div className="w-full pt-3">
               <Card i={i} label={s.label} detail={s.detail} />
             </div>
-            {i < steps.length - 1 ? <ArrowDown className="size-5 text-ink-3" aria-hidden /> : null}
+            {i < steps.length - 1 ? <Fi name="arrow-small-down" className="text-xl text-ink-3" /> : null}
           </li>
         ))}
       </ol>
       <p className="mx-auto mt-3 flex w-fit items-center gap-2 rounded-full bg-brand-soft px-4 py-1.5 text-[13px] font-medium text-brand">
-        <RotateCcw className="size-4" aria-hidden /> Then it starts again from step 1
+        <Fi name="rotate-left" className="text-base" /> Then it starts again from step 1
       </p>
     </div>
   );

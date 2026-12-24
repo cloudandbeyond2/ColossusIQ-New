@@ -3,7 +3,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import { CheckCircle2, X } from "@/components/ui/fi-icons";
 import type { Role } from "@/lib/auth/roles";
 import { apiFetch } from "@/lib/api/client";
 import { Booster } from "@/lib/api/teaching-schemas";
@@ -11,6 +10,7 @@ import { TemplateSkeleton } from "@/components/modules/shared";
 import { Fi } from "@/components/ui/icon";
 import { LoadError } from "@/components/ui/load-error";
 import { Badge, Card, CardBody, CardHeader, Progress } from "@/components/ui/primitives";
+import { Toast, errorText, useToast } from "@/components/portal/bespoke/portal-kit";
 import { cn } from "@/lib/utils";
 
 /** Faculty Skill Booster: tasks that complete from real teaching activity, short skill tracks, levels and badges. */
@@ -18,25 +18,16 @@ export function SkillBoosterModule({ role }: { role: Role }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["booster"], queryFn: () => apiFetch("/api/v1/teaching/booster", Booster) });
   const [openTrack, setOpenTrack] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const { toast, show, dismiss } = useToast();
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 4000);
-  };
-
-  // POST & DELETE step completions (booster_step_completions)
   const toggle = useMutation({
     mutationFn: (b: { track: string; step: string; done: boolean }) =>
       apiFetch("/api/v1/teaching/booster/steps", Booster, { method: "POST", body: b }),
     onSuccess: (data, variables) => {
       qc.setQueryData(["booster"], data);
-      showToast(
-        variables.done
-          ? "Step completed and saved to PostgreSQL table: booster_step_completions! (POST +5 pts)"
-          : "Step removed from PostgreSQL table: booster_step_completions! (DELETE -5 pts)"
-      );
+      show(variables.done ? "Step completed. You earned 5 points." : "Step reopened. 5 points removed.");
     },
+    onError: (err) => show(errorText(err, "Could not save this step. Please try again."), "error"),
   });
 
   if (q.isError) return <LoadError error={q.error} onRetry={() => void q.refetch()} />;
@@ -49,24 +40,7 @@ export function SkillBoosterModule({ role }: { role: Role }) {
 
   return (
     <div className="space-y-6">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-teal/40 bg-teal-soft/90 px-4 py-3 text-sm text-teal shadow-sm animate-in fade-in">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="size-4 shrink-0 text-teal" />
-            <span className="font-medium">{toastMessage}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setToastMessage(null)}
-            className="rounded p-1 hover:bg-surface-2 text-ink-3 hover:text-ink"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-      )}
-
-
+      <Toast toast={toast} onDismiss={dismiss} />
 
       {/* level header */}
       <Card className="overflow-hidden">
@@ -112,7 +86,7 @@ export function SkillBoosterModule({ role }: { role: Role }) {
       <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
         {/* tasks */}
         <Card>
-          <CardHeader title="Teaching tasks" subtitle="These complete automatically from your teaching this month (resets monthly), or you can record them directly into PostgreSQL." />
+          <CardHeader title="Teaching tasks" subtitle="Completed automatically from your teaching this month. Resets monthly." />
           <CardBody>
             <ul className="space-y-3">
               {b.tasks.map((t) => (
@@ -138,9 +112,9 @@ export function SkillBoosterModule({ role }: { role: Role }) {
                           {!t.complete ? (
                             <Link
                               href={`/${role}/${t.module}`}
-                              className="rounded-lg bg-brand/10 hover:bg-brand/20 text-brand px-2.5 py-1 text-xs font-medium hover:underline transition-colors"
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand transition-colors hover:bg-brand/20"
                             >
-                              Do it →
+                              Start <Fi name="arrow-right" />
                             </Link>
                           ) : (
                             <span className="text-xs font-semibold text-teal flex items-center gap-1">
@@ -160,7 +134,7 @@ export function SkillBoosterModule({ role }: { role: Role }) {
         <div className="space-y-6">
           {/* badges */}
           <Card>
-            <CardHeader title="Badges" subtitle="Permanent badges unlocked through verified PostgreSQL activity" />
+            <CardHeader title="Badges" subtitle="Earned from your teaching activity. Badges are permanent." />
             <CardBody>
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-2">
                 {b.badges.map((x) => (
@@ -178,7 +152,7 @@ export function SkillBoosterModule({ role }: { role: Role }) {
 
           {/* tracks */}
           <Card>
-            <CardHeader title="Skill tracks" subtitle="Short, practical reading · 5 points per step (POST/DELETE to PostgreSQL)" />
+            <CardHeader title="Skill tracks" subtitle="Short, practical reading · 5 points per step" />
             <CardBody className="space-y-3">
               {b.tracks.map((t) => {
                 const done = t.steps.filter((s) => s.done).length;

@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/lib/auth/roles";
+import { ConfirmDialog, DialogLayer, Toast, useToast } from "./portal-kit";
 
 type TabKey = "overview" | "departments" | "rotations" | "nmc-compliance" | "census-log";
 
@@ -36,7 +37,8 @@ export function HospitalDashboardModule({}: { role: Role }) {
   const [selectedCategory, setSelectedCategory] = useState<string>("All Categories");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
-  const [flashMessage, setFlashMessage] = useState<string | null>(null);
+  const { toast, show, dismiss } = useToast();
+  const [removingDept, setRemovingDept] = useState<{ id: string; name: string } | null>(null);
 
   // Census modal state
   const [showCensusModal, setShowCensusModal] = useState<boolean>(false);
@@ -84,10 +86,7 @@ export function HospitalDashboardModule({}: { role: Role }) {
     refetchInterval: 30_000,
   });
 
-  const flash = (message: string) => {
-    setFlashMessage(message);
-    setTimeout(() => setFlashMessage(null), 4000);
-  };
+  const flash = show;
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -156,7 +155,7 @@ export function HospitalDashboardModule({}: { role: Role }) {
       void qc.invalidateQueries({ queryKey: ["hospital-overview"] });
       flash("Department removed.");
     },
-    onError: (err: unknown) => flash(errText(err, "Couldn't remove the department.")),
+    onError: (err: unknown) => flash(errText(err, "Couldn't remove the department."), "error"),
   });
 
   const facilitiesMutation = useMutation({
@@ -352,23 +351,20 @@ export function HospitalDashboardModule({}: { role: Role }) {
   return (
     <div className="space-y-6">
       {/* Flash Banner */}
-      {flashMessage && (
-        <div
-          role="status"
-          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-900 dark:text-emerald-100 flex items-center justify-between shadow-sm animate-in fade-in duration-200"
-        >
-          <div className="flex items-center gap-2">
-            <Fi name="check-circle" className="text-emerald-600 dark:text-emerald-400 text-base" />
-            <span>{flashMessage}</span>
-          </div>
-          <button
-            onClick={() => setFlashMessage(null)}
-            className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:underline"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
+      <Toast toast={toast} onDismiss={dismiss} />
+      <ConfirmDialog
+        open={Boolean(removingDept)}
+        onClose={() => setRemovingDept(null)}
+        onConfirm={() => removingDept && removeDeptMutation.mutate(removingDept.id, { onSettled: () => setRemovingDept(null) })}
+        busy={removeDeptMutation.isPending}
+        title="Remove this department?"
+        body={
+          <>
+            <strong className="font-semibold text-ink">{removingDept?.name}</strong> and its census history will be removed. This can’t be undone.
+          </>
+        }
+        confirmLabel="Remove department"
+      />
 
       {/* Hero Header */}
       <div className="p-module-tools flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-[var(--line)] pb-5">
@@ -787,7 +783,7 @@ export function HospitalDashboardModule({}: { role: Role }) {
                           variant="secondary"
                           size="sm"
                           onClick={() => {
-                            if (confirm(`Remove ${dept.name} and its census history?`)) removeDeptMutation.mutate(dept.id);
+                            setRemovingDept({ id: dept.id, name: dept.name });
                           }}
                           className="text-xs h-7 px-2.5"
                         >
@@ -1005,11 +1001,13 @@ export function HospitalDashboardModule({}: { role: Role }) {
 
       {/* MODAL 0: DEPARTMENT SET-UP */}
       {deptModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <DialogLayer onClose={() => setDeptModal(null)} label={deptModal.id ? "Edit department" : "Add department"}>
           <div className="w-full max-w-lg rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-xl overflow-hidden">
             <div className="flex items-center justify-between border-b border-[var(--line)] p-4">
               <h3 className="font-semibold text-base text-[var(--ink)]">{deptModal.id ? "Edit Department" : "Add Department"}</h3>
-              <button onClick={() => setDeptModal(null)} className="text-[var(--ink-3)] hover:text-[var(--ink)] text-sm p-1">✕</button>
+              <button type="button" onClick={() => setDeptModal(null)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
             <form
               className="p-4 space-y-3"
@@ -1073,19 +1071,21 @@ export function HospitalDashboardModule({}: { role: Role }) {
               </div>
             </form>
           </div>
-        </div>
+        </DialogLayer>
       )}
 
       {/* MODAL: HOSPITAL FACILITIES */}
       {showFacilities && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <DialogLayer onClose={() => setShowFacilities(false)} label="Hospital facilities">
           <div className="w-full max-w-md rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-xl overflow-hidden">
             <div className="flex items-center justify-between border-b border-[var(--line)] p-4">
               <div>
                 <h3 className="font-semibold text-base text-[var(--ink)]">Hospital Facilities</h3>
                 <p className="text-xs text-[var(--ink-2)]">Lab and blood-bank figures used for the NMC norm checks.</p>
               </div>
-              <button onClick={() => setShowFacilities(false)} className="text-[var(--ink-3)] hover:text-[var(--ink)] text-sm p-1">✕</button>
+              <button type="button" onClick={() => setShowFacilities(false)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
             <form
               className="p-4 space-y-3"
@@ -1130,24 +1130,21 @@ export function HospitalDashboardModule({}: { role: Role }) {
               </div>
             </form>
           </div>
-        </div>
+        </DialogLayer>
       )}
 
       {/* MODAL 1: UPDATE WARD CENSUS */}
       {showCensusModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <DialogLayer onClose={() => setShowCensusModal(false)} label="Record daily ward census">
           <div className="w-full max-w-lg rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-[var(--line)] p-4">
               <div>
                 <h3 className="font-semibold text-base text-[var(--ink)]">Record Daily Ward Census</h3>
                 <p className="text-xs text-[var(--ink-2)]">Update daily bed occupancy, OPD footfall and surgical counts.</p>
               </div>
-              <button
-                onClick={() => setShowCensusModal(false)}
-                className="text-[var(--ink-3)] hover:text-[var(--ink)] text-sm p-1"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setShowCensusModal(false)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
 
             <form onSubmit={handleCensusSubmit} className="p-4 space-y-4">
@@ -1296,24 +1293,21 @@ export function HospitalDashboardModule({}: { role: Role }) {
               </div>
             </form>
           </div>
-        </div>
+        </DialogLayer>
       )}
 
       {/* MODAL 2: CERTIFY ROTATION & SIGN-OFF */}
       {showCertifyModal && certifyingRotation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <DialogLayer onClose={() => setShowCertifyModal(false)} label="Certify clinical rotation">
           <div className="w-full max-w-md rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-[var(--line)] p-4">
               <div>
                 <h3 className="font-semibold text-base text-[var(--ink)]">Certify CBME Clinical Rotation</h3>
                 <p className="text-xs text-[var(--ink-2)]">Sign off competencies and update student attendance record.</p>
               </div>
-              <button
-                onClick={() => setShowCertifyModal(false)}
-                className="text-[var(--ink-3)] hover:text-[var(--ink)] text-sm p-1"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setShowCertifyModal(false)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
 
             <form onSubmit={handleCertifySubmit} className="p-4 space-y-4">
@@ -1396,7 +1390,7 @@ export function HospitalDashboardModule({}: { role: Role }) {
               </div>
             </form>
           </div>
-        </div>
+        </DialogLayer>
       )}
     </div>
   );

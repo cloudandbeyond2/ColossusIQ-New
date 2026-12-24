@@ -25,6 +25,7 @@ import { RoadmapBoard } from "@/lib/api/roadmap-schemas";
 import type { Role } from "@/lib/auth/roles";
 import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
+import { DialogLayer } from "./portal-kit";
 
 const LIST = ["curricula"] as const;
 const STATUS_TONE = { Draft: "amber", Published: "teal", Archived: "neutral" } as const;
@@ -233,12 +234,7 @@ function ConfirmModal({
 }: ConfirmModalProps) {
   if (!open) return null;
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      onClick={onCancel}
-    >
+    <DialogLayer onClose={onCancel} label={title}>
       <div
         className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
@@ -275,7 +271,7 @@ function ConfirmModal({
           </Button>
         </div>
       </div>
-    </div>
+    </DialogLayer>
   );
 }
 

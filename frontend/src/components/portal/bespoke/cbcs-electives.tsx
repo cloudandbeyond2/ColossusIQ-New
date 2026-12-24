@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/lib/auth/roles";
+import { DialogLayer, Toast, useToast } from "./portal-kit";
 
 type TabKey = "baskets" | "categories" | "enrolments" | "window-settings";
 
@@ -48,7 +49,7 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
   const [semesterFilter, setSemesterFilter] = useState<string>("All Semesters");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
-  const [flashMessage, setFlashMessage] = useState<string | null>(null);
+  const { toast, show, dismiss } = useToast();
 
   // View Course Details Modal State
   const [viewingCourse, setViewingCourse] = useState<CbcsCourse | null>(null);
@@ -93,10 +94,7 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
     refetchInterval: 60_000,
   });
 
-  const flash = (message: string) => {
-    setFlashMessage(message);
-    setTimeout(() => setFlashMessage(null), 4000);
-  };
+  const flash = show;
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -159,7 +157,7 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
     onError: (err: unknown) => {
       const message = err instanceof ApiError ? err.message : "Failed to enroll student.";
       setEnrollFormError(message);
-      flash(message);
+      flash(message, "error");
     },
   });
 
@@ -170,7 +168,7 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
       void qc.invalidateQueries({ queryKey: ["cbcs-electives"] });
       flash("Elective registration dropped.");
     },
-    onError: (err: unknown) => flash(err instanceof ApiError ? err.message : "Could not drop the registration."),
+    onError: (err: unknown) => flash(err instanceof ApiError ? err.message : "Could not drop the registration.", "error"),
   });
 
   const updateWindowMutation = useMutation({
@@ -324,23 +322,7 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
   return (
     <div className="space-y-6" data-role={role}>
       {/* Flash Banner */}
-      {flashMessage && (
-        <div
-          role="status"
-          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-900 dark:text-emerald-100 flex items-center justify-between shadow-sm animate-in fade-in duration-200"
-        >
-          <div className="flex items-center gap-2">
-            <Fi name="check-circle" className="text-emerald-600 dark:text-emerald-400 text-base" />
-            <span>{flashMessage}</span>
-          </div>
-          <button
-            onClick={() => setFlashMessage(null)}
-            className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:underline"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
+      <Toast toast={toast} onDismiss={dismiss} />
 
       {/* Header */}
       <div className="p-module-tools flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 border-b border-[var(--line)] pb-5">
@@ -918,19 +900,16 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
 
       {/* MODAL 1: ADD ELECTIVE COURSE */}
       {showAddCourseModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <DialogLayer onClose={() => setShowAddCourseModal(false)} label="Publish new elective course">
           <div className="w-full max-w-lg rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-[var(--line)] p-4">
               <div>
                 <h3 className="font-semibold text-base text-[var(--ink)]">Publish New Elective Course</h3>
                 <p className="text-xs text-[var(--ink-2)]">Create and offer an elective course in the CBCS basket.</p>
               </div>
-              <button
-                onClick={() => setShowAddCourseModal(false)}
-                className="text-[var(--ink-3)] hover:text-[var(--ink)] text-sm p-1"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setShowAddCourseModal(false)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
 
             <form onSubmit={handleCourseSubmit} className="p-4 space-y-4">
@@ -1099,24 +1078,21 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
               </div>
             </form>
           </div>
-        </div>
+        </DialogLayer>
       )}
 
       {/* MODAL 2: ADJUST SEATS CAPACITY */}
       {adjustingCourse && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <DialogLayer onClose={() => setAdjustingCourse(null)} label="Adjust seat capacity">
           <div className="w-full max-w-sm rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-[var(--line)] p-4">
               <div>
                 <h3 className="font-semibold text-base text-[var(--ink)]">Adjust Seat Capacity</h3>
                 <p className="text-xs text-[var(--ink-2)]">{adjustingCourse.code} &bull; {adjustingCourse.title}</p>
               </div>
-              <button
-                onClick={() => setAdjustingCourse(null)}
-                className="text-[var(--ink-3)] hover:text-[var(--ink)] text-sm p-1"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setAdjustingCourse(null)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
 
             <form onSubmit={handleAdjustSubmit} className="p-4 space-y-4">
@@ -1167,24 +1143,21 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
               </div>
             </form>
           </div>
-        </div>
+        </DialogLayer>
       )}
 
       {/* MODAL 3: ENROLL STUDENT */}
       {enrollingCourse && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <DialogLayer onClose={() => setEnrollingCourse(null)} label="Enrol student in elective">
           <div className="w-full max-w-md rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-[var(--line)] p-4">
               <div>
                 <h3 className="font-semibold text-base text-[var(--ink)]">Enroll Student in Elective</h3>
                 <p className="text-xs text-[var(--ink-2)]">{enrollingCourse.code} &bull; {enrollingCourse.title}</p>
               </div>
-              <button
-                onClick={() => setEnrollingCourse(null)}
-                className="text-[var(--ink-3)] hover:text-[var(--ink)] text-sm p-1"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setEnrollingCourse(null)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
 
             <form onSubmit={handleEnrollSubmit} className="p-4 space-y-4">
@@ -1275,24 +1248,21 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
               </div>
             </form>
           </div>
-        </div>
+        </DialogLayer>
       )}
 
       {/* MODAL 4: WINDOW SETTINGS */}
       {showWindowModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <DialogLayer onClose={() => setShowWindowModal(false)} label="Elective window settings">
           <div className="w-full max-w-md rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-[var(--line)] p-4">
               <div>
                 <h3 className="font-semibold text-base text-[var(--ink)]">Elective Window Settings</h3>
                 <p className="text-xs text-[var(--ink-2)]">Control student self-registration and closing dates.</p>
               </div>
-              <button
-                onClick={() => setShowWindowModal(false)}
-                className="text-[var(--ink-3)] hover:text-[var(--ink)] text-sm p-1"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setShowWindowModal(false)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
 
             <form onSubmit={handleWindowSubmit} className="p-4 space-y-4">
@@ -1359,12 +1329,12 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
               </div>
             </form>
           </div>
-        </div>
+        </DialogLayer>
       )}
 
       {/* MODAL 5: FULL COURSE DETAILS & SYLLABUS */}
       {viewingCourse && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+        <DialogLayer onClose={() => setViewingCourse(null)} label={viewingCourse.title}>
           <div className="w-full max-w-lg rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-start justify-between border-b border-[var(--line)] p-5">
               <div>
@@ -1380,12 +1350,9 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
                 <h3 className="font-bold text-lg text-[var(--ink)] mt-2">{viewingCourse.title}</h3>
                 <p className="text-xs text-[var(--ink-2)] mt-0.5">Department of {viewingCourse.offeringDepartment}</p>
               </div>
-              <button
-                onClick={() => setViewingCourse(null)}
-                className="text-[var(--ink-3)] hover:text-[var(--ink)] text-base p-1.5 rounded-lg hover:bg-[var(--surface-2)]"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setViewingCourse(null)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
 
             <div className="p-5 space-y-4 max-h-[72vh] overflow-y-auto">
@@ -1493,7 +1460,7 @@ export function CbcsElectivesModule({ role }: { role: Role }) {
               </div>
             </div>
           </div>
-        </div>
+        </DialogLayer>
       )}
     </div>
   );

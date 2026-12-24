@@ -69,7 +69,28 @@ const placementHeaders: typeof compactHeaders = {
   "notice-board": { icon: "megaphone", description: "Campus announcements, deadlines and updates for the placement office." },
 };
 
-const roleHeaders: Partial<Record<Role, typeof compactHeaders>> = { admin: adminHeaders, recruiter: recruiterHeaders, incubation: incubationHeaders, placement: placementHeaders };
+/** Head of Department wording: the department's people, results and students who need support. */
+const hodHeaders: typeof compactHeaders = {
+  "department-faculty": { icon: "users-alt", description: "Teaching staff by designation and department, with weekly load, skill development and AI adoption." },
+  "department-academics": { icon: "chart-histogram", description: "Pass rates and average marks for each of the department’s courses, from students’ quiz results." },
+  "department-skills": { icon: "target", description: "Compare student skills with industry demand, spot the gaps and plan bridge courses." },
+  "department-labs": { icon: "laptop-code", description: "The department’s practical labs and learning spaces." },
+  "early-warning": { icon: "triangle-warning", description: "Students showing signs of difficulty, why they were flagged and the support arranged for them." },
+  "competency-logbook": { icon: "list-check", description: "Review competency sign-off requests and maintain the list students are certified against." },
+  "project-review": { icon: "comment-alt-check", description: "Scores, strengths and gaps for every student project before you sign it off." },
+  projects: { icon: "layers", description: "Student projects by stage, with teams, mentors, links and faculty reviews." },
+  "quiz-builder": { icon: "clipboard-list", description: "Build quizzes with AI, publish them to students and see how each question performed." },
+  "question-generator": { icon: "document", description: "Draft question papers by course, units and marks, then reuse them from your saved papers." },
+  "certificate-requests": { icon: "diploma", description: "Ask the Principal to issue a certificate, preview it first and follow its status." },
+  "teaching-studio": { icon: "magic-wand", description: "Prepare lessons, slides and class material with AI, ready for you to edit." },
+  "skill-booster": { icon: "medal", description: "Earn points and badges from your teaching activity and short skill tracks." },
+  students: { icon: "graduation-cap", description: "Student profiles, departments and academic records." },
+  staff: { icon: "id-badge", description: "Find staff by name, employee ID or department and review their employment status." },
+  "notice-board": { icon: "megaphone", description: "Announcements, deadlines and updates for your department and the campus." },
+  "placement-board": { icon: "target", description: "Each student’s readiness for placement, the skills they are missing and who is ready to shortlist." },
+};
+
+const roleHeaders: Partial<Record<Role, typeof compactHeaders>> = { admin: adminHeaders, recruiter: recruiterHeaders, incubation: incubationHeaders, placement: placementHeaders, hod: hodHeaders };
 
 export function ModuleHeader({
   mod,
@@ -97,7 +118,7 @@ export function ModuleHeader({
     ...crumbs,
   ];
 
-  // Principal, Super Admin, Recruiter and Incubation Head portals: one calm page header everywhere (no gradient banner or grid texture),
+  // Refreshed portals (see usesProUi): one calm page header everywhere (no gradient banner or grid texture),
   // so every module, record and form page opens the same way: breadcrumb, icon, title, summary, then actions.
   if (usesProUi(role)) {
     const meta = roleHeaders[role]?.[mod.slug] ?? institutionHeaders[mod.slug] ?? compactHeaders[mod.slug];

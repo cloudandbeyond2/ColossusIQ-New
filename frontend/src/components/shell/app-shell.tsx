@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Building2, Landmark, Layers, Star, UserRound } from "lucide-react";
+import { Building2, Landmark, Layers, UserRound } from "@/components/ui/fi-icons";
 import { Logo } from "@/components/ui/logo";
 import { Fi, ModuleIcon } from "@/components/ui/icon";
 import type { IconName } from "@/config/modules";
@@ -323,7 +323,7 @@ function SidebarContent({
                   )}
                 >
                   <span className="flex items-center gap-1.5">
-                    <Star className={cn("size-3.5", favoritesOnly && "fill-current text-amber-300")} aria-hidden />
+                    <Fi name="star" solid={favoritesOnly} className={cn("text-sm", favoritesOnly && "text-amber-300")} />
                     {label}
                   </span>
                   <span className="text-[10px] font-medium text-white/60">
@@ -379,7 +379,7 @@ function SidebarContent({
                         className={cn("app-nav-fav grid size-10 shrink-0 place-items-center rounded-lg hover:bg-white/10", favorite ? "text-gold" : "text-white/65 hover:text-white")}
                         onClick={() => onToggleFavorite(item.slug)}
                       >
-                        <Star className={cn("size-4", favorite && "fill-current")} aria-hidden />
+                        <Fi name="star" solid={favorite} className="text-base" />
                       </button>
                     </li>
                   );

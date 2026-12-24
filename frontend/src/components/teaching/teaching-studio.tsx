@@ -51,7 +51,7 @@ export function TeachingStudioModule() {
   return (
     <div className="space-y-6">
       {/* Top Tabs: Switch between "Build teaching pack" (the older format) and "Shared summaries history" */}
-      <div className="flex border-b border-line gap-2" role="tablist" aria-label="Teaching studio sections">
+      <div className="p-segment" role="tablist" aria-label="Teaching studio sections">
         <button
           type="button"
           role="tab"
@@ -59,15 +59,8 @@ export function TeachingStudioModule() {
           aria-selected={mainTab === "builder"}
           aria-controls="panel-builder"
           onClick={() => setMainTab("builder")}
-          className={cn(
-            "inline-flex items-center gap-2 border-b-2 px-5 py-3.5 text-sm font-semibold transition-all",
-            mainTab === "builder"
-              ? "border-brand text-brand"
-              : "border-transparent text-ink-3 hover:border-line hover:text-ink"
-          )}
         >
-          <Fi name="chalkboard-user" className="text-base" />
-          <span>Build teaching pack</span>
+          <Fi name="chalkboard-user" /> Build teaching pack
         </button>
 
         <button
@@ -77,25 +70,9 @@ export function TeachingStudioModule() {
           aria-selected={mainTab === "history"}
           aria-controls="panel-history"
           onClick={() => setMainTab("history")}
-          className={cn(
-            "inline-flex items-center gap-2 border-b-2 px-5 py-3.5 text-sm font-semibold transition-all",
-            mainTab === "history"
-              ? "border-brand text-brand"
-              : "border-transparent text-ink-3 hover:border-line hover:text-ink"
-          )}
         >
-          <Fi name="share" className="text-base" />
-          <span>Shared summaries history</span>
-          {shared.data && shared.data.length > 0 && (
-            <span
-              className={cn(
-                "rounded-full px-2 py-0.5 text-xs font-semibold transition-colors",
-                mainTab === "history" ? "bg-brand text-white" : "bg-surface-2 text-ink-2"
-              )}
-            >
-              {shared.data.length}
-            </span>
-          )}
+          <Fi name="share" /> Shared summaries
+          {shared.data?.length ? <span className="p-count">{shared.data.length}</span> : null}
         </button>
       </div>
 
@@ -140,7 +117,8 @@ export function TeachingStudioModule() {
                     <Fi name="chalkboard-user" /> Open smart board
                   </Button>
                 </div>
-                <div role="tablist" aria-label="Teaching pack" className="flex gap-1 overflow-x-auto border-t border-line px-3" onKeyDown={(e) => tabKeys(e, tab, setTab)}>
+                <div className="overflow-x-auto border-t border-line p-3">
+                  <div role="tablist" aria-label="Teaching pack" className="p-segment" onKeyDown={(e) => tabKeys(e, tab, setTab)}>
                   {TABS.map((t) => (
                     <button
                       key={t.key}
@@ -150,11 +128,11 @@ export function TeachingStudioModule() {
                       aria-controls={`tp-${t.key}`}
                       tabIndex={tab === t.key ? 0 : -1}
                       onClick={() => setTab(t.key)}
-                      className={cn("inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium", tab === t.key ? "border-brand text-brand" : "border-transparent text-ink-3 hover:text-ink")}
                     >
                       <Fi name={t.icon} /> {t.label}
                     </button>
                   ))}
+                  </div>
                 </div>
               </Card>
 
@@ -221,12 +199,12 @@ function Chooser({ sources, onPack }: { sources: TeachingSources; onPack: (p: Te
     <Card>
       <CardHeader title="What are you teaching?" subtitle="Build a teaching pack for one class" />
       <CardBody>
-        <div className="mb-4 inline-flex rounded-xl border border-line p-1 text-sm" role="group" aria-label="Source">
+        <div className="p-segment mb-4" role="radiogroup" aria-label="Source">
           {[
             ["course", "From a course chapter"],
             ["topic", "Any topic"],
           ].map(([k, l]) => (
-            <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k as "course" | "topic")} className={cn("rounded-lg px-3 py-1.5", mode === k ? "bg-brand text-white" : "text-ink-2")}>
+            <button key={k} type="button" role="radio" aria-checked={mode === k} onClick={() => setMode(k as "course" | "topic")}>
               {l}
             </button>
           ))}
@@ -342,9 +320,9 @@ function BasicsTab({ pack, illustration, setIllustration }: { pack: TeachingPack
           <p className="eyebrow flex items-center gap-2">
             <Fi name="chart-network" className="text-gold" /> The idea in one picture
           </p>
-          <div className="inline-flex rounded-lg border border-line p-0.5 text-sm" role="group" aria-label="Illustration style">
+          <div className="p-segment" role="radiogroup" aria-label="Illustration style">
             {ILLUSTRATIONS.map((k) => (
-              <button key={k} type="button" aria-pressed={illustration === k} onClick={() => setIllustration(k)} className={cn("rounded-md px-3 py-1", illustration === k ? "bg-brand text-white" : "text-ink-2")}>
+              <button key={k} type="button" role="radio" aria-checked={illustration === k} onClick={() => setIllustration(k)}>
                 {ILL_LABEL[k]}
               </button>
             ))}
@@ -724,24 +702,20 @@ function SummaryTab({
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <div className="inline-flex rounded-xl border border-line bg-surface p-1 text-sm" role="group" aria-label="Summary view">
+        <div className="p-segment" role="radiogroup" aria-label="Summary view">
           <button
             type="button"
+            role="radio"
+            aria-checked={subView === "form"}
             onClick={() => setSubView("form")}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition-colors",
-              subView === "form" ? "bg-brand text-white shadow-sm" : "text-ink-2 hover:text-ink"
-            )}
           >
             <Fi name="paper-plane" /> Share class summary
           </button>
           <button
             type="button"
+            role="radio"
+            aria-checked={subView === "history"}
             onClick={() => setSubView("history")}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition-colors",
-              subView === "history" ? "bg-brand text-white shadow-sm" : "text-ink-2 hover:text-ink"
-            )}
           >
             <Fi name="share" /> Shared summaries history
           </button>
@@ -838,7 +812,7 @@ function SummaryTab({
                         else setSubView("history");
                       }}
                     >
-                      View in history →
+                      View in history <Fi name="arrow-right" />
                     </Button>
                   )}
                 </div>

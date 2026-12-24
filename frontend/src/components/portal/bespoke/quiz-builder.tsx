@@ -199,19 +199,17 @@ function QuizList({ onNew, onEdit, onResults }: { onNew: () => void; onEdit: (id
             </div>
 
             {/* Status Pills */}
-            <div className="flex h-10 items-center gap-1 rounded-xl border border-line bg-surface p-1 text-xs">
+            <div className="p-segment" role="radiogroup" aria-label="Filter by status">
               {["all", "Published", "Draft", "Closed"].map((s) => (
                 <button
                   key={s}
                   type="button"
+                  role="radio"
+                  aria-checked={statusFilter === s}
                   onClick={() => {
                     setStatusFilter(s);
                     setPage(1);
                   }}
-                  className={cn(
-                    "h-full rounded-lg px-3 py-1 font-medium transition-colors",
-                    statusFilter === s ? "bg-brand text-white shadow-xs" : "text-ink-2 hover:text-ink",
-                  )}
                 >
                   {s === "all" ? "All" : s}
                 </button>
@@ -235,7 +233,7 @@ function QuizList({ onNew, onEdit, onResults }: { onNew: () => void; onEdit: (id
             </Button>
           ) : null}
         </div>
-        <CardBody className="overflow-x-auto">
+        <CardBody className="overflow-x-auto p-0!">
           {!filteredRows.length ? (
             <div className="py-12 text-center text-sm text-ink-3">
               <p>No quizzes match your selected filters.</p>
@@ -256,35 +254,35 @@ function QuizList({ onNew, onEdit, onResults }: { onNew: () => void; onEdit: (id
           ) : (
             <table className="w-full min-w-[760px] text-sm">
               <thead>
-                <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-3">
-                  <th className="py-2 pr-3 font-medium">Quiz</th>
-                  <th className="py-2 pr-3 font-medium">Questions</th>
-                  <th className="py-2 pr-3 font-medium">Pass mark</th>
-                  <th className="py-2 pr-3 font-medium">Students</th>
-                  <th className="py-2 pr-3 font-medium">Average</th>
-                  <th className="py-2 pr-3 font-medium">Pass rate</th>
-                  <th className="py-2 pr-3 font-medium">Status</th>
-                  <th className="py-2 text-right font-medium">Actions</th>
+                <tr className="border-b border-line bg-surface-2/60 text-left text-xs font-medium text-ink-2">
+                  <th scope="col" className="px-4 py-3">Quiz</th>
+                  <th scope="col" className="px-4 py-3">Questions</th>
+                  <th scope="col" className="px-4 py-3">Pass mark</th>
+                  <th scope="col" className="px-4 py-3">Students</th>
+                  <th scope="col" className="px-4 py-3">Average</th>
+                  <th scope="col" className="px-4 py-3">Pass rate</th>
+                  <th scope="col" className="px-4 py-3">Status</th>
+                  <th scope="col" className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {paginatedRows.map((r) => (
                   <tr key={r.id} className="border-b border-line/60 last:border-0">
-                    <td className="py-3 pr-3">
+                    <td className="px-4 py-3">
                       <p className="font-medium text-ink">{r.title}</p>
                       <p className="text-xs text-ink-3">
                         {r.department} · {r.durationMin} min {r.certificateEnabled ? "· certificate" : ""}
                       </p>
                     </td>
-                    <td className="py-3 pr-3">{r.questions}</td>
-                    <td className="py-3 pr-3">{r.passMark}%</td>
-                    <td className="py-3 pr-3">{r.students}</td>
-                    <td className="py-3 pr-3">{r.attempts ? <Badge tone={toneForScore(r.average)}>{r.average}%</Badge> : "—"}</td>
-                    <td className="py-3 pr-3">{r.students ? `${r.passRate}%` : "—"}</td>
-                    <td className="py-3 pr-3">
+                    <td className="px-4 py-3">{r.questions}</td>
+                    <td className="px-4 py-3">{r.passMark}%</td>
+                    <td className="px-4 py-3">{r.students}</td>
+                    <td className="px-4 py-3">{r.attempts ? <Badge tone={toneForScore(r.average)}>{r.average}%</Badge> : "—"}</td>
+                    <td className="px-4 py-3">{r.students ? `${r.passRate}%` : "—"}</td>
+                    <td className="px-4 py-3">
                       <Badge tone={toneForStatus(r.status)}>{r.status}</Badge>
                     </td>
-                    <td className="py-3 text-right">
+                    <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         <Button size="sm" variant="secondary" onClick={() => onResults(r.id)}>
                           <Fi name="chart-histogram" /> Results
@@ -301,9 +299,9 @@ function QuizList({ onNew, onEdit, onResults }: { onNew: () => void; onEdit: (id
                             Close
                           </Button>
                         )}
-                        <Button size="sm" variant="ghost" className="text-rose hover:bg-rose-soft" aria-label={`Delete ${r.title}`} onClick={() => setToDelete(r)}>
+                        <button type="button" className="p-icon-action" data-tone="danger" aria-label={`Delete ${r.title}`} title="Delete" onClick={() => setToDelete(r)}>
                           <Fi name="trash" />
-                        </Button>
+                        </button>
                       </div>
                     </td>
                   </tr>

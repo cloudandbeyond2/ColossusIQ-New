@@ -537,8 +537,9 @@
 }
 
 /* ---------- 11. Portal components (lists, drawers, dashboards) ------------ */
-/* Segmented status filter (lists). */
-[data-ui="pro"] .p-segment {
+/* Segmented status filter (lists). Like the preview drawer below, it works in every portal: faculty and student
+   screens share these components. `:root` keeps the weight of the scoped rules. */
+:root .p-segment {
   display: inline-flex;
   max-width: 100%;
   gap: 2px;
@@ -551,7 +552,7 @@
   scrollbar-color: color-mix(in oklab, var(--ink-3) 60%, transparent) transparent;
   scroll-padding-inline: 0.5rem;
 }
-[data-ui="pro"] .p-segment > button {
+:root .p-segment > button {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -565,17 +566,17 @@
   white-space: nowrap;
   transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
-[data-ui="pro"] .p-segment > button:enabled:hover {
+:root .p-segment > button:enabled:hover {
   color: var(--ink);
   background-color: color-mix(in oklab, var(--surface) 65%, transparent);
 }
-[data-ui="pro"] .p-segment > button:is([aria-selected="true"], [aria-checked="true"]):enabled {
+:root .p-segment > button:is([aria-selected="true"], [aria-checked="true"]):enabled {
   background-color: var(--surface);
   color: var(--brand);
   font-weight: 600;
   box-shadow: 0 1px 2px rgb(16 24 40 / 0.08), 0 0 0 1px var(--line);
 }
-[data-ui="pro"] .p-segment .p-count {
+:root .p-segment .p-count {
   min-width: 1.5rem;
   padding: 0 0.375rem;
   border-radius: 999px;
@@ -587,7 +588,7 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-[data-ui="pro"] .p-segment > button[aria-selected="true"] .p-count {
+:root .p-segment > button[aria-selected="true"] .p-count {
   background-color: var(--brand);
   color: var(--on-brand);
 }
@@ -621,7 +622,7 @@
 }
 
 /* Preview drawer (record quick view). */
-[data-ui="pro"] .p-drawer {
+:root .p-drawer {
   position: fixed;
   inset: 0 0 0 auto;
   margin: 0 0 0 auto;
@@ -634,13 +635,13 @@
   border-left: 1px solid var(--line);
   background-color: var(--surface);
   color: var(--ink);
-  box-shadow: var(--p-shadow-lg);
+  box-shadow: var(--p-shadow-lg, 0 16px 40px -16px rgb(16 24 40 / 0.22));
 }
-[data-ui="pro"] .p-drawer::backdrop {
+:root .p-drawer::backdrop {
   background-color: rgb(10 14 25 / 0.38);
   backdrop-filter: blur(2px);
 }
-[data-ui="pro"] .p-drawer[open] {
+:root .p-drawer[open] {
   animation: p-drawer-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 @keyframes p-drawer-in {

@@ -27,6 +27,7 @@ import {
   inputClass,
 } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
+import { DialogLayer, Toast, useToast } from "./portal-kit";
 
 type TabKey = "scorecard" | "departments" | "committees" | "actions" | "profile";
 
@@ -37,7 +38,7 @@ export function NmcComplianceModule() {
   const [deptSearch, setDeptSearch] = useState<string>("");
   const [actionStatusFilter, setActionStatusFilter] = useState<string>("All");
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
-  const [flashMessage, setFlashMessage] = useState<string | null>(null);
+  const { toast, show, dismiss } = useToast();
 
   // Add Action Modal State
   const [showAddActionModal, setShowAddActionModal] = useState<boolean>(false);
@@ -84,10 +85,7 @@ export function NmcComplianceModule() {
     queryFn: () => apiFetch("/api/v1/nmc-compliance", NmcComplianceDataSchema),
   });
 
-  const flash = (message: string) => {
-    setFlashMessage(message);
-    setTimeout(() => setFlashMessage(null), 4000);
-  };
+  const flash = show;
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -175,7 +173,7 @@ export function NmcComplianceModule() {
       void qc.invalidateQueries({ queryKey: ["nmc-compliance"] });
       flash(r.added > 0 ? `Added ${r.added} statutory committees. Fill in their details.` : "All standard committees are already listed.");
     },
-    onError: (err: unknown) => flash(err instanceof ApiError ? err.message : "Could not add the committees."),
+    onError: (err: unknown) => flash(err instanceof ApiError ? err.message : "Could not add the committees.", "error"),
   });
 
   const updateNormMutation = useMutation({
@@ -342,23 +340,7 @@ export function NmcComplianceModule() {
   return (
     <div className="space-y-6">
       {/* Flash Banner */}
-      {flashMessage && (
-        <div
-          role="status"
-          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-900 dark:text-emerald-100 flex items-center justify-between shadow-sm animate-in fade-in duration-200"
-        >
-          <div className="flex items-center gap-2">
-            <Fi name="check-circle" className="text-emerald-600 dark:text-emerald-400 text-base" />
-            <span>{flashMessage}</span>
-          </div>
-          <button
-            onClick={() => setFlashMessage(null)}
-            className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:underline"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
+      <Toast toast={toast} onDismiss={dismiss} />
 
       {/* Header */}
       <div className="p-module-tools flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-[var(--line)] pb-5">
@@ -986,19 +968,16 @@ export function NmcComplianceModule() {
 
       {/* MODAL 1: ADD ACTION ITEM */}
       {showAddActionModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <DialogLayer onClose={() => setShowAddActionModal(false)} label="Add compliance action item">
           <div className="w-full max-w-lg rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-[var(--line)] p-4">
               <div>
                 <h3 className="font-semibold text-base text-[var(--ink)]">Add Compliance Action Item</h3>
                 <p className="text-xs text-[var(--ink-2)]">Log an action to address an NMC council deficiency or inspection notice.</p>
               </div>
-              <button
-                onClick={() => setShowAddActionModal(false)}
-                className="text-[var(--ink-3)] hover:text-[var(--ink)] text-sm p-1"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setShowAddActionModal(false)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
 
             <form onSubmit={handleActionSubmit} className="p-4 space-y-4">
@@ -1107,24 +1086,21 @@ export function NmcComplianceModule() {
               </div>
             </form>
           </div>
-        </div>
+        </DialogLayer>
       )}
 
       {/* MODAL 2: EDIT COMMITTEE */}
       {editingCommittee && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <DialogLayer onClose={() => setEditingCommittee(null)} label={`Edit committee: ${editingCommittee.name}`}>
           <div className="w-full max-w-lg rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-[var(--line)] p-4">
               <div>
                 <h3 className="font-semibold text-base text-[var(--ink)]">Edit Committee: {editingCommittee.name}</h3>
                 <p className="text-xs text-[var(--ink-2)]">Update office-bearers, members, and meeting compliance.</p>
               </div>
-              <button
-                onClick={() => setEditingCommittee(null)}
-                className="text-[var(--ink-3)] hover:text-[var(--ink)] text-sm p-1"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setEditingCommittee(null)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
 
             <form onSubmit={handleCommitteeSubmit} className="p-4 space-y-4">
@@ -1225,19 +1201,21 @@ export function NmcComplianceModule() {
               </div>
             </form>
           </div>
-        </div>
+        </DialogLayer>
       )}
 
       {/* MODAL 4: DEPARTMENT NORMS */}
       {normDept && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <DialogLayer onClose={() => setNormDept(null)} label={`${normDept.name} norms`}>
           <div className="w-full max-w-md rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-xl overflow-hidden">
             <div className="flex items-center justify-between border-b border-[var(--line)] p-4">
               <div>
                 <h3 className="font-semibold text-base text-[var(--ink)]">{normDept.name}: Norms</h3>
                 <p className="text-xs text-[var(--ink-2)]">Faculty in post is counted from your staff records.</p>
               </div>
-              <button onClick={() => setNormDept(null)} className="text-[var(--ink-3)] hover:text-[var(--ink)] text-sm p-1">✕</button>
+              <button type="button" onClick={() => setNormDept(null)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
             <form onSubmit={handleNormSubmit} className="p-4 space-y-4">
               {normFormError && (
@@ -1262,24 +1240,21 @@ export function NmcComplianceModule() {
               </div>
             </form>
           </div>
-        </div>
+        </DialogLayer>
       )}
 
       {/* MODAL 3: EDIT PROFILE */}
       {showEditProfileModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <DialogLayer onClose={() => setShowEditProfileModal(false)} label="Edit NMC college profile">
           <div className="w-full max-w-md rounded-2xl bg-[var(--surface)] border border-[var(--line)] shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-[var(--line)] p-4">
               <div>
                 <h3 className="font-semibold text-base text-[var(--ink)]">Edit NMC College Profile</h3>
                 <p className="text-xs text-[var(--ink-2)]">Update code, MBBS intake, and surveillance parameters.</p>
               </div>
-              <button
-                onClick={() => setShowEditProfileModal(false)}
-                className="text-[var(--ink-3)] hover:text-[var(--ink)] text-sm p-1"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setShowEditProfileModal(false)} className="p-icon-action shrink-0" aria-label="Close">
+<Fi name="cross-small" />
+</button>
             </div>
 
             <form onSubmit={handleProfileSubmit} className="p-4 space-y-4 max-h-[75vh] overflow-y-auto">
@@ -1354,7 +1329,7 @@ export function NmcComplianceModule() {
               </div>
             </form>
           </div>
-        </div>
+        </DialogLayer>
       )}
     </div>
   );

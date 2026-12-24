@@ -27,6 +27,7 @@ import { TemplateSkeleton } from "@/components/modules/shared";
 import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 import { STREAM_DEFS, streamOfType, type Stream } from "@/config/streams";
+import { ConfirmDialog, DialogLayer, Toast, useToast } from "./portal-kit";
 
 /* ── Types ──────────────────────────────────────────── */
 
@@ -220,7 +221,7 @@ function CourseModal({
     currentStream === "polytechnic" ? "e.g. Mr. A. Selvam" : "e.g. Dr. R. Rajesh";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+    <DialogLayer onClose={onClose} label={initial.name ? "Edit course" : "Add course"}>
       <Card className="w-full max-w-xl p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl border border-(--border)">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold text-base">{initial.name ? "Edit Course" : "Add Course"}</h3>
@@ -376,7 +377,7 @@ function CourseModal({
           </Button>
         </div>
       </Card>
-    </div>
+    </DialogLayer>
   );
 }
 
@@ -395,12 +396,8 @@ export function CourseManagementModule({ role }: { role: Role }) {
     error: null,
   });
   const [deleteConfirm, setDeleteConfirm] = useState<Course | null>(null);
-  const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
-
-  const showToast = (msg: string, ok = true) => {
-    setToast({ msg, ok });
-    setTimeout(() => setToast(null), 3000);
-  };
+  const { toast, show, dismiss } = useToast();
+  const showToast = (msg: string, ok = true) => show(msg, ok ? "ok" : "error");
 
   const { data: sessionData } = useQuery<{ college?: string; department?: string; name?: string; stream?: string }>({
     queryKey: ["auth-session"],
@@ -861,75 +858,21 @@ export function CourseManagementModule({ role }: { role: Role }) {
         />
       )}
 
-      {/* Centered Delete Confirmation Modal */}
-      {deleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150">
-          <Card className="w-full max-w-md p-6 space-y-4 shadow-2xl border border-(--border)">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-full bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 mt-0.5">
-                <Trash2 className="h-5 w-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <h3 className="font-semibold text-base text-(--fg)">Delete Course</h3>
-                <p className="text-xs text-(--fg-muted) mt-0.5">
-                  This action cannot be undone.
-                </p>
-              </div>
-              <button
-                onClick={() => !deleteMutation.isPending && setDeleteConfirm(null)}
-                aria-label="Close"
-                disabled={deleteMutation.isPending}
-                className="text-(--fg-muted) hover:text-(--fg) p-1 rounded-lg hover:bg-(--bg-subtle)"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      <ConfirmDialog
+        open={Boolean(deleteConfirm)}
+        onClose={() => setDeleteConfirm(null)}
+        onConfirm={() => deleteConfirm && deleteMutation.mutate(deleteConfirm.id)}
+        busy={deleteMutation.isPending}
+        title="Delete this course?"
+        body={
+          <>
+            <strong className="font-semibold text-ink">{deleteConfirm?.name}</strong> ({deleteConfirm?.code}) will be deleted. This can’t be undone.
+          </>
+        }
+        confirmLabel="Delete course"
+      />
 
-            <p className="text-sm text-(--fg-muted)">
-              Are you sure you want to remove{" "}
-              <strong className="text-(--fg) font-medium">{deleteConfirm.name}</strong>{" "}
-              (<span className="font-mono text-xs text-(--fg)">{deleteConfirm.code}</span>)?
-            </p>
-
-            <div className="flex justify-end items-center gap-2 pt-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={deleteMutation.isPending}
-                onClick={() => setDeleteConfirm(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                disabled={deleteMutation.isPending}
-                onClick={() => deleteMutation.mutate(deleteConfirm.id)}
-              >
-                {deleteMutation.isPending ? (
-                  <span className="flex items-center gap-1.5">
-                    <Spinner className="h-3.5 w-3.5" />
-                    Deleting...
-                  </span>
-                ) : (
-                  "Delete Course"
-                )}
-              </Button>
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {/* Toast Notification - placed after modal in DOM to appear cleanly on top */}
-      {toast && (
-        <div className={cn(
-          "fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-lg shadow-xl text-sm font-medium",
-          toast.ok ? "bg-emerald-600 text-white" : "bg-rose-600 text-white"
-        )}>
-          {toast.ok ? <CheckCircle2 className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
-          {toast.msg}
-        </div>
-      )}
+      <Toast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }

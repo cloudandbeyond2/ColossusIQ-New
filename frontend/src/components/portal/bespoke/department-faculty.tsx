@@ -1,35 +1,40 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Search,
-  Filter,
-  UserPlus,
-  Trash2,
-  Edit3,
-  CheckCircle2,
-  AlertCircle,
-  X,
-  Users,
-  BookOpen,
-  TrendingUp,
-  Zap,
-} from "@/components/ui/fi-icons";
+import { useMemo, useState, type ChangeEvent, type ReactNode } from "react";
+import { z } from "zod";
 import { apiFetch } from "@/lib/api/client";
 import type { Role } from "@/lib/auth/roles";
-import {
-  Button,
-  Card,
-  Field,
-  Spinner,
-  inputClass,
-} from "@/components/ui/primitives";
-import { cn } from "@/lib/utils";
 import { ALL_DEPARTMENTS } from "@/config/streams";
-
-/* ── Types ─────────────────────────────────────────── */
+import { downloadCsv } from "@/lib/csv";
+import { Fi } from "@/components/ui/icon";
+import { LoadError } from "@/components/ui/load-error";
+import { Badge, Button, Card, EmptyState, Field, Skeleton, Spinner, inputClass } from "@/components/ui/primitives";
+import { SideDrawer } from "@/components/ui/side-drawer";
+import { cn } from "@/lib/utils";
+import {
+  ConfirmDialog,
+  DetailList,
+  FilterChip,
+  FilterSelect,
+  FormDialog,
+  FormError,
+  FormSection,
+  Glance,
+  Pager,
+  PersonAvatar,
+  ScoreMeter,
+  SearchField,
+  StatTile,
+  Toast,
+  ViewToggle,
+  dialogBodyClass,
+  dialogFooterClass,
+  drawerBodyClass,
+  drawerFooterClass,
+  errorText,
+  useToast,
+} from "./portal-kit";
 
 export interface FacultyItem {
   id: string;
@@ -66,83 +71,24 @@ const FacultyListSchema = z.object({
   total: z.number().optional(),
 });
 
-/* ── constants ──────────────────────────────────────── */
 const DESIGNATIONS = ["Professor", "Associate Professor", "Assistant Professor"] as const;
 const AI_LEVELS = ["High", "Medium", "Starting"] as const;
+const AI_TONE = { High: "teal", Medium: "amber", Starting: "sky" } as const;
+const PAGE_SIZE = 12;
 
-function aiBadgeClass(ai: FacultyItem["ai"]) {
-  if (ai === "High")    return "bg-emerald-100 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300";
-  if (ai === "Medium")  return "bg-amber-100 text-amber-700 border border-amber-200 dark:bg-amber-900/30 dark:text-amber-300";
-  return "bg-sky-100 text-sky-700 border border-sky-200 dark:bg-sky-900/30 dark:text-sky-300";
-}
+const VIEWS = [
+  { id: "table", label: "Table view", icon: "list" },
+  { id: "cards", label: "Card view", icon: "apps" },
+] as const;
 
-function devBarColor(pct: number) {
-  if (pct >= 75) return "bg-emerald-500";
-  if (pct >= 45) return "bg-amber-400";
-  return "bg-rose-400";
-}
+type View = (typeof VIEWS)[number]["id"];
+type Sort = "name" | "load" | "development";
 
-/* ── Toast ───────────────────────────────────────────── */
-function Toast({ msg, ok }: { msg: string; ok: boolean }) {
-  return (
-    <div
-      className={cn(
-        "fixed bottom-6 right-6 z-[200] flex items-center gap-2.5 rounded-xl px-4 py-3 text-sm font-medium shadow-xl animate-in slide-in-from-bottom-2",
-        ok ? "bg-emerald-600 text-white" : "bg-rose-600 text-white"
-      )}
-    >
-      {ok ? <CheckCircle2 className="size-4 shrink-0" /> : <AlertCircle className="size-4 shrink-0" />}
-      {msg}
-    </div>
-  );
-}
+const SORTS: ReadonlyArray<{ value: Sort; label: string }> = [
+  { value: "load", label: "Highest load first" },
+  { value: "development", label: "Lowest development first" },
+];
 
-/* ── Stat Card ───────────────────────────────────────── */
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  color,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: string | number;
-  color: string;
-}) {
-  return (
-    <Card className="flex items-center gap-4 p-4">
-      <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", color)}>
-        <Icon className="size-[18px] text-white" />
-      </div>
-      <div className="min-w-0">
-        <p className="text-xs text-ink-3 truncate">{label}</p>
-        <p className="text-xl font-bold text-ink">{value}</p>
-      </div>
-    </Card>
-  );
-}
-
-/* ── Modal Shell ─────────────────────────────────────── */
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-      <Card className="w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-line px-6 py-4">
-          <h2 className="text-base font-semibold text-ink">{title}</h2>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink transition-colors"
-          >
-            <X className="size-[18px]" />
-          </button>
-        </div>
-        <div className="p-6">{children}</div>
-      </Card>
-    </div>
-  );
-}
-
-/* ── Faculty Form ─────────────────────────────────────── */
 interface FacultyFormData {
   name: string;
   designation: FacultyItem["designation"];
@@ -165,377 +111,502 @@ const EMPTY_FORM: FacultyFormData = {
   ai: "Starting",
 };
 
-function FacultyForm({
-  initial = EMPTY_FORM,
-  onSubmit,
-  submitting,
-  submitLabel,
-}: {
-  initial?: FacultyFormData;
-  onSubmit: (data: FacultyFormData) => Promise<void>;
-  submitting: boolean;
-  submitLabel: string;
-}) {
-  const [form, setForm] = useState<FacultyFormData>(initial);
+const mean = (list: FacultyItem[], pick: (f: FacultyItem) => number) => (list.length ? Math.round(list.reduce((a, f) => a + pick(f), 0) / list.length) : 0);
 
-  const setStr = (k: keyof FacultyFormData) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setForm((p) => ({ ...p, [k]: e.target.value }));
-  const setNum = (k: keyof FacultyFormData) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setForm((p) => ({ ...p, [k]: Number(e.target.value) }));
+/** Department → Faculty: the teaching team, with a quick preview, add/edit form and CSV export. */
+export function DepartmentFacultyModule({ role }: { role: Role }) {
+  const qc = useQueryClient();
+  const { toast, show, dismiss } = useToast();
+  const [search, setSearch] = useState("");
+  const [designation, setDesignation] = useState<FacultyItem["designation"] | "all">("all");
+  const [ai, setAi] = useState("All");
+  const [department, setDepartment] = useState("All");
+  const [sort, setSort] = useState<string>("name");
+  const [view, setView] = useState<View>("table");
+  const [page, setPage] = useState(1);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [form, setForm] = useState<{ faculty: FacultyItem | null } | null>(null);
+  const [removeId, setRemoveId] = useState<string | null>(null);
+
+  // The whole list is loaded once and filtered here, so every tab can show its count.
+  const q = useQuery({
+    queryKey: ["faculty-list", ""],
+    queryFn: () => apiFetch("/api/v1/faculty", FacultyListSchema),
+  });
+  const refresh = () => void qc.invalidateQueries({ queryKey: ["faculty-list"] });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/v1/faculty/${id}`, z.any(), { method: "DELETE" }),
+    onSuccess: () => {
+      refresh();
+      setRemoveId(null);
+      setPreviewId(null);
+      show("Faculty member removed");
+    },
+    onError: (err) => show(errorText(err, "Failed to delete faculty"), "error"),
+  });
+
+  const all = useMemo(() => q.data?.faculty ?? [], [q.data?.faculty]);
+  const departments = useMemo(() => [...new Set(all.map((f) => f.department))].sort((a, b) => a.localeCompare(b)), [all]);
+  const narrowed = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return all
+      .filter(
+        (f) =>
+          (department === "All" || f.department === department) &&
+          (ai === "All" || f.ai === ai) &&
+          (!needle || `${f.name} ${f.designation} ${f.department} ${f.email ?? ""}`.toLowerCase().includes(needle)),
+      )
+      .sort((a, b) => (sort === "load" ? b.load - a.load : sort === "development" ? a.development - b.development : 0) || a.name.localeCompare(b.name));
+  }, [all, search, department, ai, sort]);
+
+  if (q.isPending) {
+    return (
+      <div className="space-y-6">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }, (_, i) => (
+            <Skeleton key={i} className="h-24" />
+          ))}
+        </div>
+        <Skeleton className="h-72" />
+      </div>
+    );
+  }
+  if (q.isError) return <LoadError error={q.error} onRetry={() => void q.refetch()} />;
+
+  const canManage = role === "hod" || role === "institution" || role === "admin";
+  const items = designation === "all" ? narrowed : narrowed.filter((f) => f.designation === designation);
+  const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const paged = items.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const preview = all.find((f) => f.id === previewId) ?? null;
+  const removing = all.find((f) => f.id === removeId) ?? null;
+  const filtered = Boolean(search) || department !== "All" || ai !== "All";
+  const highAi = all.filter((f) => f.ai === "High").length;
+
+  const go = (fn: () => void) => {
+    fn();
+    setPage(1);
+  };
+  const resetFilters = () =>
+    go(() => {
+      setSearch("");
+      setDesignation("all");
+      setDepartment("All");
+      setAi("All");
+    });
+
+  const exportCsv = () => {
+    if (!items.length) return;
+    downloadCsv("department-faculty.csv", [
+      ["Name", "Designation", "Department", "Email", "Phone", "Teaching load (hrs/wk)", "Skill development (%)", "AI adoption"],
+      ...items.map((f) => [f.name, f.designation, f.department, f.email ?? "", f.phone ?? "", f.load, f.development, f.ai]),
+    ]);
+    show(`Downloaded ${items.length} faculty record${items.length === 1 ? "" : "s"} as CSV.`);
+  };
+
+  const actions = (f: FacultyItem) => (
+    <div className="flex items-center justify-end gap-1">
+      <button type="button" className="p-icon-action" onClick={() => setPreviewId(f.id)} aria-label={`Preview ${f.name}`} title="Preview">
+        <Fi name="eye" />
+      </button>
+      {canManage ? (
+        <>
+          <button type="button" className="p-icon-action" onClick={() => setForm({ faculty: f })} aria-label={`Edit ${f.name}`} title="Edit">
+            <Fi name="pencil" />
+          </button>
+          <button type="button" className="p-icon-action" data-tone="danger" onClick={() => setRemoveId(f.id)} aria-label={`Remove ${f.name}`} title="Remove">
+            <Fi name="trash" />
+          </button>
+        </>
+      ) : null}
+    </div>
+  );
+
+  const addButton = (
+    <Button size="sm" onClick={() => setForm({ faculty: null })}>
+      <Fi name="user-add" /> Add faculty
+    </Button>
+  );
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); void onSubmit(form); }} className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Full Name *" htmlFor="ff-name">
-          <input id="ff-name" className={inputClass} value={form.name} onChange={setStr("name")}
-            placeholder="Dr. Jane Smith" required maxLength={120} />
-        </Field>
-        <Field label="Designation *" htmlFor="ff-desg">
-          <select id="ff-desg" className={inputClass} value={form.designation} onChange={setStr("designation")}>
-            {DESIGNATIONS.map((d) => <option key={d} value={d}>{d}</option>)}
-          </select>
-        </Field>
-        <Field label="Department *" htmlFor="ff-dept">
-          <select id="ff-dept" className={inputClass} value={form.department} onChange={setStr("department")}>
-            {ALL_DEPARTMENTS.map((d) => (
-              <option key={d} value={d}>{d}</option>
+    <div className="@container space-y-6">
+      <Toast toast={toast} onDismiss={dismiss} />
+
+      <section aria-label="Faculty overview" className="grid grid-cols-1 gap-3 @min-[19rem]:grid-cols-2 @min-[56rem]:grid-cols-4">
+        <StatTile label="Faculty" value={all.length} note={departments.length > 1 ? `Across ${departments.length} departments` : (departments[0] ?? "No records yet")} tone="brand" icon="users-alt" onClick={resetFilters} active={!filtered && designation === "all"} />
+        <StatTile label="Average teaching load" value={all.length ? mean(all, (f) => f.load) : "—"} note="Hours per week" tone="sky" icon="clock" />
+        <StatTile label="Average skill development" value={all.length ? `${mean(all, (f) => f.development)}%` : "—"} note="Across all faculty" tone="teal" icon="chart-line-up" />
+        <StatTile label="High AI adoption" value={highAi} note={all.length ? `${Math.round((highAi / all.length) * 100)}% of faculty` : "No records yet"} tone="gold" icon="sparkles" onClick={() => go(() => setAi(ai === "High" ? "All" : "High"))} active={ai === "High"} />
+      </section>
+
+      <Card className="overflow-hidden">
+        <div className="space-y-3 border-b border-line p-3 sm:p-4">
+          <div className="flex flex-col gap-3 @4xl:flex-row @4xl:items-center @4xl:justify-between">
+            <div className="overflow-x-auto">
+              <div className="p-segment" role="tablist" aria-label="Filter by designation">
+                <button type="button" role="tab" aria-selected={designation === "all"} onClick={() => go(() => setDesignation("all"))}>
+                  All <span className="p-count">{narrowed.length}</span>
+                </button>
+                {DESIGNATIONS.map((d) => (
+                  <button key={d} type="button" role="tab" aria-selected={designation === d} onClick={() => go(() => setDesignation(d))}>
+                    {d} <span className="p-count">{narrowed.filter((f) => f.designation === d).length}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <SearchField id="fac-search" label="Search faculty" value={search} onChange={(v) => go(() => setSearch(v))} placeholder="Search name, email or department…" className="flex-[1_1_16rem] @4xl:w-72 @4xl:flex-none" />
+              <ViewToggle value={view} onChange={setView} options={VIEWS} />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {departments.length > 1 ? <FilterSelect id="fac-department" label="Department" value={department} onChange={(v) => go(() => setDepartment(v))} allLabel="All departments" options={departments} /> : null}
+            <FilterSelect id="fac-ai-filter" label="AI adoption" value={ai} onChange={(v) => go(() => setAi(v))} allLabel="All AI levels" options={AI_LEVELS} />
+            <FilterSelect id="fac-sort" label="Sort by" value={sort} onChange={(v) => go(() => setSort(v))} allLabel="Name A–Z" allValue="name" options={SORTS} />
+            {filtered ? (
+              <span className="flex flex-wrap items-center gap-1.5">
+                {search ? <FilterChip label={`“${search}”`} onRemove={() => go(() => setSearch(""))} /> : null}
+                {department !== "All" ? <FilterChip label={department} onRemove={() => go(() => setDepartment("All"))} /> : null}
+                {ai !== "All" ? <FilterChip label={`${ai} AI adoption`} onRemove={() => go(() => setAi("All"))} /> : null}
+              </span>
+            ) : null}
+            <span className="ml-auto flex flex-wrap items-center gap-2">
+              <Button variant="secondary" size="sm" onClick={exportCsv} disabled={!items.length}>
+                <Fi name="download" /> Export CSV
+              </Button>
+              {canManage ? addButton : null}
+            </span>
+          </div>
+        </div>
+
+        {all.length === 0 ? (
+          <div className="p-6">
+            <EmptyState title="No faculty yet" body="Add your teaching team to track load, development and AI adoption." action={canManage ? addButton : undefined} />
+          </div>
+        ) : items.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              title="No matching faculty"
+              body="Try another designation, department, AI level or search term."
+              action={
+                <Button variant="secondary" onClick={resetFilters}>
+                  <Fi name="rotate-left" /> Reset filters
+                </Button>
+              }
+            />
+          </div>
+        ) : view === "cards" ? (
+          <div className="grid gap-3 p-3 sm:p-4 @3xl:grid-cols-2 @6xl:grid-cols-3">
+            {paged.map((f) => (
+              <FacultyCard key={f.id} f={f} onOpen={() => setPreviewId(f.id)} actions={actions(f)} />
             ))}
-          </select>
-        </Field>
-        <Field label="Email" htmlFor="ff-email">
-          <input id="ff-email" type="email" className={inputClass} value={form.email} onChange={setStr("email")}
-            placeholder="faculty@campus.edu" maxLength={120} />
-        </Field>
-        <Field label="Phone" htmlFor="ff-phone">
-          <input id="ff-phone" className={inputClass} value={form.phone} onChange={setStr("phone")}
-            placeholder="+91 9876543210" maxLength={20} />
-        </Field>
-        <Field label="Teaching Load (hrs/wk) *" htmlFor="ff-load">
-          <input id="ff-load" type="number" min={1} max={40} className={inputClass}
-            value={form.load} onChange={setNum("load")} required />
-        </Field>
-        <Field label="Skill Development (%)" htmlFor="ff-dev">
-          <input id="ff-dev" type="number" min={0} max={100} className={inputClass}
-            value={form.development} onChange={setNum("development")} />
-        </Field>
-        <Field label="AI Adoption Level" htmlFor="ff-ai">
-          <select id="ff-ai" className={inputClass} value={form.ai} onChange={setStr("ai")}>
-            {AI_LEVELS.map((a) => <option key={a} value={a}>{a}</option>)}
-          </select>
-        </Field>
-      </div>
-      <div className="flex justify-end pt-2">
-        <Button type="submit" disabled={submitting} className="min-w-[140px]">
-          {submitting ? <Spinner /> : submitLabel}
-        </Button>
-      </div>
-    </form>
+          </div>
+        ) : (
+          <>
+            <div className="hidden overflow-x-auto @3xl:block">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr>
+                    <th scope="col" className="px-4 py-3">Faculty</th>
+                    <th scope="col" className="px-4 py-3">Designation</th>
+                    <th scope="col" className="hidden px-4 py-3 @5xl:table-cell">Department</th>
+                    <th scope="col" className="px-4 py-3 text-right">Load (hrs/wk)</th>
+                    <th scope="col" className="px-4 py-3">Skill development</th>
+                    <th scope="col" className="px-4 py-3">AI adoption</th>
+                    <th scope="col" className="px-4 py-3 text-right">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {paged.map((f) => (
+                    <tr key={f.id}>
+                      <td className="px-4 py-3">
+                        <div className="flex min-w-48 max-w-72 items-center gap-3">
+                          <PersonAvatar name={f.name} size="sm" />
+                          <div className="min-w-0">
+                            <button type="button" onClick={() => setPreviewId(f.id)} className="block max-w-full truncate text-left font-medium text-ink hover:text-brand">
+                              {f.name}
+                            </button>
+                            {f.email ? <p className="truncate text-xs text-ink-3">{f.email}</p> : null}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-ink-2">{f.designation}</td>
+                      <td className="hidden max-w-56 truncate px-4 py-3 text-ink-2 @5xl:table-cell">{f.department}</td>
+                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-ink">{f.load}</td>
+                      <td className="px-4 py-3">
+                        <ScoreMeter value={f.development} label={`${f.name} skill development`} />
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge tone={AI_TONE[f.ai]}>{f.ai}</Badge>
+                      </td>
+                      <td className="px-4 py-3">{actions(f)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="divide-y divide-line @3xl:hidden">
+              {paged.map((f) => (
+                <li key={f.id}>
+                  <button type="button" onClick={() => setPreviewId(f.id)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-surface-2/60">
+                    <PersonAvatar name={f.name} size="sm" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium text-ink">{f.name}</span>
+                      <span className="block truncate text-xs text-ink-3">
+                        {f.designation} · {f.load} hrs/wk
+                      </span>
+                    </span>
+                    <Badge tone={AI_TONE[f.ai]}>{f.ai}</Badge>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <Pager page={current} pageSize={PAGE_SIZE} total={items.length} noun="faculty" onPage={setPage} />
+      </Card>
+
+      <SideDrawer open={Boolean(preview)} onClose={() => setPreviewId(null)} label="Faculty profile" icon="user" labelledBy="fp-title">
+        {preview ? <FacultyPreview f={preview} canManage={canManage} onEdit={() => setForm({ faculty: preview })} onRemove={() => setRemoveId(preview.id)} /> : null}
+      </SideDrawer>
+
+      <FormDialog
+        open={form !== null}
+        onClose={() => setForm(null)}
+        title={form?.faculty ? `Edit ${form.faculty.name}` : "Add a faculty member"}
+        description={form?.faculty ? "Update their role, contact details and workload." : "Record their role, contact details and workload."}
+        icon={form?.faculty ? "pencil" : "user-add"}
+        size="lg"
+      >
+        {form ? (
+          <FacultyForm
+            faculty={form.faculty}
+            onClose={() => setForm(null)}
+            onSaved={(created) => {
+              setForm(null);
+              refresh();
+              show(created ? "Faculty member added successfully" : "Faculty member updated successfully");
+            }}
+          />
+        ) : null}
+      </FormDialog>
+
+      <ConfirmDialog
+        open={Boolean(removing)}
+        onClose={() => setRemoveId(null)}
+        onConfirm={() => removing && deleteMutation.mutate(removing.id)}
+        busy={deleteMutation.isPending}
+        title="Remove this faculty member?"
+        body={
+          <>
+            <strong className="font-semibold text-ink">{removing?.name}</strong> will be removed from the faculty directory. This can’t be undone.
+          </>
+        }
+        confirmLabel="Remove faculty"
+      />
+    </div>
   );
 }
 
-/* ── Main Module ──────────────────────────────────────── */
-export function DepartmentFacultyModule({ role }: { role: Role }) {
-  const qc = useQueryClient();
-  const [search, setSearch] = useState("");
-  const [designFilter, setDesignFilter] = useState("all");
-  const [aiFilter, setAiFilter] = useState("all");
+function FacultyCard({ f, onOpen, actions }: { f: FacultyItem; onOpen: () => void; actions: ReactNode }) {
+  return (
+    <article className="flex flex-col rounded-xl border border-line bg-surface p-4 shadow-xs transition-shadow hover:shadow-md">
+      <div className="flex items-start gap-3">
+        <PersonAvatar name={f.name} />
+        <div className="min-w-0 flex-1">
+          <button type="button" onClick={onOpen} className="block max-w-full truncate text-left font-semibold text-ink hover:text-brand">
+            {f.name}
+          </button>
+          <p className="truncate text-xs text-ink-3">{f.designation}</p>
+        </div>
+        <Badge tone={AI_TONE[f.ai]}>{f.ai} AI</Badge>
+      </div>
+      <p className="mt-3 truncate text-xs text-ink-2">{f.department}</p>
+      <dl className="mt-3 space-y-2 border-t border-line pt-3 text-xs">
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-ink-3">Teaching load</dt>
+          <dd className="font-semibold tabular-nums text-ink">{f.load} hrs/wk</dd>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-ink-3">Skill development</dt>
+          <dd>
+            <ScoreMeter value={f.development} label={`${f.name} skill development`} />
+          </dd>
+        </div>
+      </dl>
+      <div className="mt-3 flex justify-end border-t border-line pt-2">{actions}</div>
+    </article>
+  );
+}
 
-  const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
-  const [showAdd, setShowAdd] = useState(false);
-  const [editing, setEditing] = useState<FacultyItem | null>(null);
-  const [deleting, setDeleting] = useState<FacultyItem | null>(null);
+function FacultyPreview({ f, canManage, onEdit, onRemove }: { f: FacultyItem; canManage: boolean; onEdit: () => void; onRemove: () => void }) {
+  return (
+    <>
+      <div className={drawerBodyClass}>
+        <div className="flex items-start gap-3">
+          <PersonAvatar name={f.name} size="lg" />
+          <div className="min-w-0">
+            <h2 id="fp-title" className="text-lg font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
+              {f.name}
+            </h2>
+            <p className="text-sm text-ink-3">{f.designation}</p>
+            <div className="mt-2">
+              <Badge tone={AI_TONE[f.ai]}>{f.ai} AI adoption</Badge>
+            </div>
+          </div>
+        </div>
+        <Glance
+          items={[
+            ["Teaching load", `${f.load} hrs/wk`],
+            ["Development", `${f.development}%`],
+            ["AI adoption", f.ai],
+          ]}
+        />
+        <section>
+          <h3 className="eyebrow mb-2">Contact</h3>
+          <DetailList
+            rows={[
+              ["Department", f.department],
+              [
+                "Email",
+                f.email ? (
+                  <a key="email" href={`mailto:${f.email}`} className="font-medium text-brand [overflow-wrap:anywhere] hover:underline">
+                    {f.email}
+                  </a>
+                ) : (
+                  "—"
+                ),
+              ],
+              [
+                "Phone",
+                f.phone ? (
+                  <a key="phone" href={`tel:${f.phone.replace(/[^\d+]/g, "")}`} className="font-medium text-brand hover:underline">
+                    {f.phone}
+                  </a>
+                ) : (
+                  "—"
+                ),
+              ],
+            ]}
+          />
+        </section>
+      </div>
+      {canManage ? (
+        <div className={drawerFooterClass}>
+          <Button onClick={onEdit}>
+            <Fi name="pencil" /> Edit
+          </Button>
+          <Button variant="secondary" className="ui-btn-danger-outline ml-auto" onClick={onRemove}>
+            <Fi name="trash" /> Remove
+          </Button>
+        </div>
+      ) : null}
+    </>
+  );
+}
 
-  const showToast = (msg: string, ok = true) => {
-    setToast({ msg, ok });
-    setTimeout(() => setToast(null), 4000);
-  };
-
-  const params = useMemo(() => {
-    const p = new URLSearchParams();
-    if (search) p.set("q", search);
-    if (designFilter !== "all") p.set("designation", designFilter);
-    if (aiFilter !== "all") p.set("ai", aiFilter);
-    return p.toString();
-  }, [search, designFilter, aiFilter]);
-
-  /* ── GET ───────────────────────────────────────────── */
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["faculty-list", params],
-    queryFn: async () => {
-      return await apiFetch(
-        `/api/v1/faculty${params ? `?${params}` : ""}`,
-        FacultyListSchema
-      );
-    },
+function FacultyForm({ faculty, onClose, onSaved }: { faculty: FacultyItem | null; onClose: () => void; onSaved: (created: boolean) => void }) {
+  const [form, setForm] = useState<FacultyFormData>(
+    faculty
+      ? {
+          name: faculty.name,
+          designation: faculty.designation,
+          department: faculty.department,
+          email: faculty.email ?? "",
+          phone: faculty.phone ?? "",
+          load: faculty.load,
+          development: faculty.development,
+          ai: faculty.ai,
+        }
+      : EMPTY_FORM,
+  );
+  const save = useMutation({
+    mutationFn: (body: FacultyFormData) =>
+      faculty ? apiFetch(`/api/v1/faculty/${faculty.id}`, z.any(), { method: "PUT", body }) : apiFetch("/api/v1/faculty", z.any(), { method: "POST", body }),
+    onSuccess: () => onSaved(!faculty),
   });
 
-  const faculty = data?.faculty ?? [];
-  const total = data?.total ?? faculty.length;
-
-  /* ── POST ──────────────────────────────────────────── */
-  const addMutation = useMutation({
-    mutationFn: async (body: FacultyFormData) =>
-      apiFetch("/api/v1/faculty", z.any(), { method: "POST", body }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["faculty-list"] });
-      setShowAdd(false);
-      showToast("Faculty member added successfully");
-    },
-    onError: (err) => {
-      const msg = err?.message || "Failed to add faculty";
-      showToast(msg, false);
-    },
-  });
-
-  /* ── PUT ───────────────────────────────────────────── */
-  const editMutation = useMutation({
-    mutationFn: async ({ id, body }: { id: string; body: FacultyFormData }) =>
-      apiFetch(`/api/v1/faculty/${id}`, z.any(), { method: "PUT", body }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["faculty-list"] });
-      setEditing(null);
-      showToast("Faculty member updated successfully");
-    },
-    onError: (err) => {
-      const msg = err?.message || "Failed to update faculty";
-      showToast(msg, false);
-    },
-  });
-
-  /* ── DELETE ─────────────────────────────────────────── */
-  const deleteMutation = useMutation({
-    mutationFn: async (id: string) =>
-      apiFetch(`/api/v1/faculty/${id}`, z.any(), { method: "DELETE" }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["faculty-list"] });
-      setDeleting(null);
-      showToast("Faculty member removed");
-    },
-    onError: (err) => {
-      const msg = err?.message || "Failed to delete faculty";
-      showToast(msg, false);
-    },
-  });
-
-  const canManage = role === "hod" || role === "institution" || role === "admin";
-
-  /* ── Stats ──────────────────────────────────────────── */
-  const avgDev = faculty.length
-    ? Math.round(faculty.reduce((a, f) => a + f.development, 0) / faculty.length)
-    : 0;
-  const avgLoad = faculty.length
-    ? Math.round(faculty.reduce((a, f) => a + f.load, 0) / faculty.length)
-    : 0;
-  const highAi = faculty.filter((f) => f.ai === "High").length;
+  const setStr = (k: keyof FacultyFormData) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((p) => ({ ...p, [k]: e.target.value }));
+  const setNum = (k: keyof FacultyFormData) => (e: ChangeEvent<HTMLInputElement>) => setForm((p) => ({ ...p, [k]: Number(e.target.value) }));
+  // Older records can hold a short department name that isn't in the standard list; keep it selectable.
+  const departments = ALL_DEPARTMENTS.includes(form.department) ? ALL_DEPARTMENTS : [form.department, ...ALL_DEPARTMENTS];
 
   return (
-    <div className="space-y-6 pb-10">
-      {toast && <Toast msg={toast.msg} ok={toast.ok} />}
-
-      {/* Stats Row */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <StatCard icon={Users}     label="Total Faculty"       value={total}         color="bg-brand" />
-        <StatCard icon={BookOpen}  label="Avg. Load (hrs/wk)" value={avgLoad}        color="bg-indigo-500" />
-        <StatCard icon={TrendingUp} label="Avg. Skill Dev."   value={`${avgDev}%`}  color="bg-emerald-500" />
-        <StatCard icon={Zap}       label="High AI Adoption"   value={highAi}         color="bg-amber-500" />
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate(form);
+      }}
+    >
+      <div className={cn(dialogBodyClass, "space-y-6!")}>
+        {save.isError ? <FormError error={save.error} fallback={faculty ? "Failed to update faculty" : "Failed to add faculty"} /> : null}
+        <FormSection title="Role">
+          <Field label="Full name" htmlFor="ff-name">
+            <input id="ff-name" className={inputClass} value={form.name} onChange={setStr("name")} placeholder="Dr. Jane Smith" required maxLength={120} />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Designation" htmlFor="ff-desg">
+              <select id="ff-desg" className={inputClass} value={form.designation} onChange={setStr("designation")}>
+                {DESIGNATIONS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Department" htmlFor="ff-dept">
+              <select id="ff-dept" className={inputClass} value={form.department} onChange={setStr("department")}>
+                {departments.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+        </FormSection>
+        <FormSection title="Contact (optional)">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Email" htmlFor="ff-email">
+              <input id="ff-email" type="email" className={inputClass} value={form.email} onChange={setStr("email")} placeholder="faculty@campus.edu" maxLength={120} />
+            </Field>
+            <Field label="Phone" htmlFor="ff-phone">
+              <input id="ff-phone" type="tel" className={inputClass} value={form.phone} onChange={setStr("phone")} placeholder="+91 9876543210" maxLength={20} />
+            </Field>
+          </div>
+        </FormSection>
+        <FormSection title="Workload and development">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Teaching load (hrs/wk)" htmlFor="ff-load">
+              <input id="ff-load" type="number" min={1} max={40} className={inputClass} value={form.load} onChange={setNum("load")} required />
+            </Field>
+            <Field label="Skill development (%)" htmlFor="ff-dev">
+              <input id="ff-dev" type="number" min={0} max={100} className={inputClass} value={form.development} onChange={setNum("development")} />
+            </Field>
+            <Field label="AI adoption" htmlFor="ff-ai">
+              <select id="ff-ai" className={inputClass} value={form.ai} onChange={setStr("ai")}>
+                {AI_LEVELS.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+        </FormSection>
       </div>
-
-      {/* Toolbar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
-            <input
-              id="fac-search"
-              className={cn(inputClass, "pl-9")}
-              placeholder="Search faculty..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <Filter className="size-4 shrink-0 text-ink-3" />
-            <select
-              id="fac-design-filter"
-              className={cn(inputClass, "min-w-[170px]")}
-              value={designFilter}
-              onChange={(e) => setDesignFilter(e.target.value)}
-            >
-              <option value="all">All designations</option>
-              {DESIGNATIONS.map((d) => <option key={d} value={d}>{d}</option>)}
-            </select>
-          </div>
-          <select
-            id="fac-ai-filter"
-            className={cn(inputClass, "min-w-[130px]")}
-            value={aiFilter}
-            onChange={(e) => setAiFilter(e.target.value)}
-          >
-            <option value="all">All AI levels</option>
-            {AI_LEVELS.map((a) => <option key={a} value={a}>{a}</option>)}
-          </select>
-        </div>
-        {canManage && (
-          <Button id="fac-add-btn" onClick={() => setShowAdd(true)} className="gap-2 shrink-0">
-            <UserPlus className="size-4" />
-            Add faculty
-          </Button>
-        )}
+      <div className={dialogFooterClass}>
+        <Button variant="secondary" onClick={onClose} disabled={save.isPending}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={save.isPending}>
+          {save.isPending ? <Spinner /> : <Fi name="check" />} {faculty ? "Save changes" : "Add faculty"}
+        </Button>
       </div>
-
-      {/* Table */}
-      <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-line bg-surface-2/70">
-                <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-ink-3">Faculty</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-ink-3">Designation</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-ink-3">Teaching Load (hrs/wk)</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-ink-3 min-w-[180px]">Skill Development</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-ink-3">AI Adoption</th>
-                {canManage && (
-                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-ink-3">Actions</th>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading && (
-                <tr>
-                  <td colSpan={canManage ? 6 : 5} className="py-12 text-center">
-                    <Spinner />
-                  </td>
-                </tr>
-              )}
-              {isError && (
-                <tr>
-                  <td colSpan={canManage ? 6 : 5} className="py-12 text-center text-rose-500 text-sm">
-                    Failed to load faculty. Please refresh.
-                  </td>
-                </tr>
-              )}
-              {!isLoading && !isError && faculty.length === 0 && (
-                <tr>
-                  <td colSpan={canManage ? 6 : 5} className="py-12 text-center text-ink-3 text-sm">
-                    No faculty members found.
-                  </td>
-                </tr>
-              )}
-              {faculty.map((f, i) => (
-                <tr
-                  key={f.id}
-                  className={cn(
-                    "border-b border-line transition-colors hover:bg-surface-2/50",
-                    i % 2 !== 0 && "bg-surface/30"
-                  )}
-                >
-                  <td className="px-5 py-3.5">
-                    <div className="font-medium text-brand">{f.name}</div>
-                    {f.email && <div className="text-xs text-ink-3 mt-0.5">{f.email}</div>}
-                  </td>
-                  <td className="px-4 py-3.5 text-ink-2">{f.designation}</td>
-                  <td className="px-4 py-3.5 font-semibold text-ink">{f.load}</td>
-                  <td className="px-4 py-3.5">
-                    <div className="flex items-center gap-2">
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2 max-w-[110px]">
-                        <div
-                          className={cn("h-full rounded-full transition-all duration-500", devBarColor(f.development))}
-                          style={{ width: `${f.development}%` }}
-                        />
-                      </div>
-                      <span className="w-9 text-right text-xs text-ink-2">{f.development}%</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <span className={cn("inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold", aiBadgeClass(f.ai))}>
-                      {f.ai}
-                    </span>
-                  </td>
-                  {canManage && (
-                    <td className="px-4 py-3.5">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          id={`fac-edit-${f.id}`}
-                          onClick={() => setEditing(f)}
-                          className="rounded-lg p-1.5 text-ink-3 transition-colors hover:bg-brand/10 hover:text-brand"
-                          title="Edit"
-                        >
-                          <Edit3 className="size-[14px]" />
-                        </button>
-                        <button
-                          id={`fac-delete-${f.id}`}
-                          onClick={() => setDeleting(f)}
-                          className="rounded-lg p-1.5 text-ink-3 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
-                          title="Delete"
-                        >
-                          <Trash2 className="size-[14px]" />
-                        </button>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="border-t border-line px-5 py-3 text-xs text-ink-3">
-          Showing {faculty.length} of {total} faculty member{total !== 1 ? "s" : ""}
-        </div>
-      </Card>
-
-      {/* Add Modal */}
-      {showAdd && (
-        <Modal title="Add Faculty Member" onClose={() => setShowAdd(false)}>
-          <FacultyForm
-            onSubmit={async (data) => { await addMutation.mutateAsync(data); }}
-            submitting={addMutation.isPending}
-            submitLabel="Add Faculty"
-          />
-        </Modal>
-      )}
-
-      {/* Edit Modal */}
-      {editing && (
-        <Modal title="Edit Faculty Member" onClose={() => setEditing(null)}>
-          <FacultyForm
-            initial={{
-              name: editing.name,
-              designation: editing.designation,
-              department: editing.department,
-              email: editing.email ?? "",
-              phone: editing.phone ?? "",
-              load: editing.load,
-              development: editing.development,
-              ai: editing.ai,
-            }}
-            onSubmit={async (data) => { await editMutation.mutateAsync({ id: editing.id, body: data }); }}
-            submitting={editMutation.isPending}
-            submitLabel="Save Changes"
-          />
-        </Modal>
-      )}
-
-      {/* Delete Confirm Modal */}
-      {deleting && (
-        <Modal title="Remove Faculty Member" onClose={() => setDeleting(null)}>
-          <p className="mb-6 text-sm text-ink-2">
-            Are you sure you want to remove <strong className="text-ink">{deleting.name}</strong> from the faculty
-            directory? This action cannot be undone.
-          </p>
-          <div className="flex justify-end gap-3">
-            <Button variant="secondary" onClick={() => setDeleting(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              disabled={deleteMutation.isPending}
-              onClick={() => void deleteMutation.mutateAsync(deleting.id)}
-            >
-              {deleteMutation.isPending ? <Spinner /> : "Remove Faculty"}
-            </Button>
-          </div>
-        </Modal>
-      )}
-    </div>
+    </form>
   );
 }

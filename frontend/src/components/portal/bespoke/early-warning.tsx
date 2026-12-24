@@ -7,179 +7,174 @@ import { apiFetch, ApiError } from "@/lib/api/client";
 import {
   CreateSupportActionInput,
   EarlyWarningData,
+  type EarlyWarningIntervention,
   type EarlyWarningStudent,
+  type Tone,
   UpdateReviewStatusInput,
   UpdateReviewStatusResponse,
 } from "@/lib/api/schemas";
-import { toCsv } from "@/lib/csv";
+import { downloadCsv } from "@/lib/csv";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { ChartCard } from "@/components/charts/chart-card";
 import { Fi } from "@/components/ui/icon";
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  EmptyState,
-  Spinner,
-  inputClass,
-} from "@/components/ui/primitives";
+import { Badge, Button, Card, CardHeader, EmptyState, Field, Spinner, inputClass, toneBar } from "@/components/ui/primitives";
+import { SideDrawer } from "@/components/ui/side-drawer";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/lib/auth/roles";
+import {
+  ConfirmDialog,
+  DetailList,
+  FilterChip,
+  FilterSelect,
+  FormDialog,
+  FormError,
+  Glance,
+  Pager,
+  PersonAvatar,
+  ScoreMeter,
+  SearchField,
+  StatTile,
+  Toast,
+  dialogBodyClass,
+  dialogFooterClass,
+  drawerBodyClass,
+  drawerFooterClass,
+  errorText,
+  shortDate,
+  useToast,
+} from "./portal-kit";
 
-type TabKey = "roster" | "analytics" | "interventions";
+type TabKey = "roster" | "interventions" | "analytics";
+
+const ALL_DEPTS = "All Departments";
+const ALL_LEVELS = "All Levels";
+const ALL_STATUSES = "All Statuses";
+const PAGE_SIZE = 12;
 
 const reviewStatuses = ["Pending review", "In progress", "Resolved"] as const;
-const filterClass = cn(inputClass, "h-10 min-w-0 flex-[1_1_9rem] cursor-pointer py-2! text-xs!");
-const rowClass = "grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 @min-[56rem]:grid-cols-[minmax(0,1.25fr)_6rem_5rem_minmax(0,1fr)_9rem_9rem]";
+const RISK_TONE: Record<EarlyWarningStudent["riskLevel"], Tone> = { Critical: "rose", Moderate: "amber", Watchlist: "sky", "Low Risk": "teal" };
+const PLAN_TONE: Record<EarlyWarningIntervention["status"], Tone> = { Scheduled: "amber", "In progress": "sky", Completed: "teal" };
+const SEVERITY = { critical: { tone: "rose", text: "Critical" }, moderate: { tone: "amber", text: "Moderate" }, low: { tone: "sky", text: "Low" } } as const;
+/** In the order the API sends its KPIs. */
+const KPI_ICONS = ["users-alt", "triangle-warning", "clipboard-list", "check-circle", "chart-histogram"];
 
+const STRATEGIES = [
+  "1-on-1 Faculty Mentorship",
+  "Remedial Course & Lab Sessions",
+  "Enroll in Skill Booster & Certification Clinic",
+  "Placement Cell Mock Interview Practice",
+  "Resume Studio Polish & Career Counsellor Check-in",
+  "Academic Counsellor Advisory Session",
+] as const;
+
+/** A sensible first choice for the student's strongest signal. */
+function suggestedStrategy(s: EarlyWarningStudent | null): string {
+  if (!s) return STRATEGIES[0];
+  if (s.signals.some((x) => x.type === "academic")) return "1-on-1 Faculty Mentorship";
+  if (s.signals.some((x) => x.type === "certification")) return "Enroll in Skill Booster & Certification Clinic";
+  if (s.signals.some((x) => x.type === "interview")) return "Placement Cell Mock Interview Practice";
+  return "Academic Counsellor Advisory Session";
+}
+
+/** Early Warning (HOD, faculty, principal): students who need support, the plans made for them, and trends. */
 export const EarlyWarningModule: FC<{ role: Role }> = () => {
   const qc = useQueryClient();
-  const [activeTab, setActiveTab] = useState<TabKey>("roster");
-  const [selectedDept, setSelectedDept] = useState<string>("All Departments");
-  const [selectedRiskLevel, setSelectedRiskLevel] = useState<string>("All Levels");
-  const [selectedStatus, setSelectedStatus] = useState<string>("All Statuses");
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
-  const [flashMessage, setFlashMessage] = useState<string | null>(null);
-
-  // Modals state
-  const [showActionModal, setShowActionModal] = useState<boolean>(false);
-  const [selectedStudent, setSelectedStudent] = useState<EarlyWarningStudent | null>(null);
-  const [inspectStudent, setInspectStudent] = useState<EarlyWarningStudent | null>(null);
-
-  // Form state for support action
-  const [targetStudentId, setTargetStudentId] = useState<string>("");
-  const [targetStudentName, setTargetStudentName] = useState<string>("");
-  const [actionStrategy, setActionStrategy] = useState<string>("1-on-1 Faculty Mentorship");
-  const [actionFacultyLead, setActionFacultyLead] = useState<string>("");
-  const [actionTargetDate, setActionTargetDate] = useState<string>("");
-  const [actionNotes, setActionNotes] = useState<string>("");
-  const [formError, setFormError] = useState<string | null>(null);
+  const { toast, show, dismiss } = useToast();
+  const [tab, setTab] = useState<TabKey>("roster");
+  const [dept, setDept] = useState(ALL_DEPTS);
+  const [risk, setRisk] = useState(ALL_LEVELS);
+  const [status, setStatus] = useState(ALL_STATUSES);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [studentId, setStudentId] = useState<string | null>(null);
+  const [planId, setPlanId] = useState<string | null>(null);
+  const [planning, setPlanning] = useState<{ student: EarlyWarningStudent | null } | null>(null);
+  const [removeId, setRemoveId] = useState<string | null>(null);
 
   const queryParams = useMemo(() => {
     const p = new URLSearchParams();
-    if (selectedDept !== "All Departments") p.set("department", selectedDept);
-    if (selectedRiskLevel !== "All Levels") p.set("riskLevel", selectedRiskLevel);
-    if (searchQuery.trim()) p.set("q", searchQuery.trim());
+    if (dept !== ALL_DEPTS) p.set("department", dept);
+    if (risk !== ALL_LEVELS) p.set("riskLevel", risk);
+    if (search.trim()) p.set("q", search.trim());
     const qs = p.toString();
     return qs ? `?${qs}` : "";
-  }, [selectedDept, selectedRiskLevel, searchQuery]);
+  }, [dept, risk, search]);
 
   const q = useQuery({
-    queryKey: ["early-warning", selectedDept, selectedRiskLevel, searchQuery],
+    queryKey: ["early-warning", dept, risk, search],
     placeholderData: keepPreviousData,
     queryFn: () => apiFetch(`/api/v1/early-warning${queryParams}`, EarlyWarningData),
   });
+  const refresh = () => void qc.invalidateQueries({ queryKey: ["early-warning"] });
 
-  const createActionMut = useMutation({
-    mutationFn: (input: CreateSupportActionInput) =>
-      apiFetch("/api/v1/early-warning/interventions", CreateSupportActionInput, {
-        method: "POST",
-        body: input,
-      }),
-    onSuccess: (created) => {
-      void qc.invalidateQueries({ queryKey: ["early-warning"] });
-      setShowActionModal(false);
-      setSelectedStudent(null);
-      setFlashMessage(`Successfully logged support plan for ${created.studentName}`);
-      setActionNotes("");
-      setTimeout(() => setFlashMessage(null), 5000);
-    },
-    onError: (err) => {
-      setFormError(err instanceof ApiError ? err.message : "Failed to record support plan");
-    },
-  });
-
-  const updateStatusMut = useMutation({
+  const updateStatus = useMutation({
     mutationFn: (input: UpdateReviewStatusInput) =>
-      apiFetch(`/api/v1/early-warning/reviews/${encodeURIComponent(input.studentId)}`, UpdateReviewStatusResponse, {
-        method: "PATCH",
-        body: input,
-      }),
+      apiFetch(`/api/v1/early-warning/reviews/${encodeURIComponent(input.studentId)}`, UpdateReviewStatusResponse, { method: "PATCH", body: input }),
     onSuccess: (_data, vars) => {
-      void qc.invalidateQueries({ queryKey: ["early-warning"] });
-      setFlashMessage(`Case review status updated to "${vars.reviewStatus}"`);
-      setTimeout(() => setFlashMessage(null), 4000);
+      refresh();
+      show(`Review status changed to “${vars.reviewStatus}”.`);
     },
+    onError: (err) => show(errorText(err, "Failed to update the review status"), "error"),
   });
 
-  const deleteActionMut = useMutation({
+  const removePlan = useMutation({
     mutationFn: (id: string) =>
-      apiFetch(`/api/v1/early-warning/interventions/${encodeURIComponent(id)}`, z.object({ ok: z.boolean(), id: z.string() }), {
-        method: "DELETE",
-      }),
+      apiFetch(`/api/v1/early-warning/interventions/${encodeURIComponent(id)}`, z.object({ ok: z.boolean(), id: z.string() }), { method: "DELETE" }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["early-warning"] });
-      setFlashMessage("Support plan deleted");
-      setTimeout(() => setFlashMessage(null), 4000);
+      refresh();
+      setRemoveId(null);
+      setPlanId(null);
+      show("Support plan deleted");
     },
-    onError: (err) => {
-      setFlashMessage(err instanceof ApiError ? err.message : "Failed to delete support plan");
-      setTimeout(() => setFlashMessage(null), 4000);
-    },
+    onError: (err) => show(errorText(err, "Failed to delete support plan"), "error"),
   });
 
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
-    await q.refetch();
-    setTimeout(() => setIsRefreshing(false), 500);
-  };
+  if (q.isLoading) return <TemplateSkeleton />;
+  if (q.error || !q.data) {
+    return (
+      <EmptyState
+        title="Early Warning unavailable"
+        body={q.error instanceof ApiError ? q.error.message : "Failed to load early warning indicators."}
+        action={
+          <Button onClick={() => void q.refetch()}>
+            <Fi name="refresh" /> Try again
+          </Button>
+        }
+      />
+    );
+  }
 
-  const handleOpenActionModal = (student?: EarlyWarningStudent) => {
-    setFormError(null);
-    if (student) {
-      setSelectedStudent(student);
-      setTargetStudentId(student.id);
-      setTargetStudentName(student.studentName);
-      if (student.signals.some((s) => s.type === "academic")) {
-        setActionStrategy("1-on-1 Faculty Mentorship");
-      } else if (student.signals.some((s) => s.type === "certification")) {
-        setActionStrategy("Enroll in Skill Booster & Certification Clinic");
-      } else if (student.signals.some((s) => s.type === "interview")) {
-        setActionStrategy("Placement Cell Mock Interview Practice");
-      } else {
-        setActionStrategy("Academic Advisory & Counsellor Check-in");
-      }
-    } else {
-      setSelectedStudent(null);
-      const first = q.data?.students[0];
-      setTargetStudentId(first?.id || "");
-      setTargetStudentName(first?.studentName || "");
-      setActionStrategy("1-on-1 Faculty Mentorship");
-    }
-    setActionFacultyLead(q.data?.availableFaculty[0] || "");
-    setActionTargetDate(new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10));
-    setActionNotes("");
-    setShowActionModal(true);
-  };
+  const d = q.data;
+  const students = d.students.filter((s) => status === ALL_STATUSES || s.reviewStatus === status);
+  const plans = d.interventions;
+  const total = tab === "roster" ? students.length : plans.length;
+  const current = Math.min(page, Math.max(1, Math.ceil(total / PAGE_SIZE)));
+  const slice = <T,>(list: T[]) => list.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const filtered = Boolean(search) || dept !== ALL_DEPTS || risk !== ALL_LEVELS || status !== ALL_STATUSES;
+  const student = d.students.find((s) => s.id === studentId) ?? null;
+  const plan = plans.find((p) => p.id === planId) ?? null;
+  const removing = plans.find((p) => p.id === removeId) ?? null;
 
-  const handleExportCsv = () => {
-    if (!q.data) return;
-    const { students, college, department } = q.data;
-    const rows = [
-      ["Student Success & Early Warning Audit", college.name],
-      ["Department Scope", department],
+  const go = (fn: () => void) => {
+    fn();
+    setPage(1);
+  };
+  const resetFilters = () =>
+    go(() => {
+      setSearch("");
+      setDept(ALL_DEPTS);
+      setRisk(ALL_LEVELS);
+      setStatus(ALL_STATUSES);
+    });
+
+  const exportCsv = () => {
+    downloadCsv(`Early-Warning-Report-${new Date().toISOString().slice(0, 10)}.csv`, [
+      ["Student Success & Early Warning Audit", d.college.name],
+      ["Department Scope", d.department],
       ["Generated", new Date().toLocaleString("en-IN")],
       [],
-      [
-        "Student Name",
-        "Roll No",
-        "Department",
-        "Batch",
-        "Quiz Avg (%)",
-        "Certifications",
-        "Mock Interview",
-        "Resume ATS",
-        "Overall Score",
-        "Risk Tier",
-        "Observed Signals",
-        "Recommended Action",
-        "Review Status",
-        "Assigned Mentor",
-        "Last Action Date",
-      ],
-      ...students.map((s) => [
+      ["Student Name", "Roll No", "Department", "Batch", "Quiz Avg (%)", "Certifications", "Mock Interview", "Resume ATS", "Overall Score", "Risk Tier", "Observed Signals", "Recommended Action", "Review Status", "Assigned Mentor", "Last Action Date"],
+      ...d.students.map((s) => [
         s.studentName,
         s.rollNo,
         s.department,
@@ -196,640 +191,533 @@ export const EarlyWarningModule: FC<{ role: Role }> = () => {
         s.assignedMentor || "Unassigned",
         s.lastActionDate || "N/A",
       ]),
-    ];
-
-    const csvContent = toCsv(rows);
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `Early-Warning-Report-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    ]);
+    show(`Downloaded ${d.students.length} student record${d.students.length === 1 ? "" : "s"} as CSV.`);
   };
 
-  if (q.isLoading) return <TemplateSkeleton />;
-  if (q.error || !q.data) {
-    return (
-      <EmptyState
-        title="Student Success & Early Warning unavailable"
-        body={q.error instanceof ApiError ? q.error.message : "Failed to load early warning indicators."}
-        action={<Button onClick={() => void q.refetch()}>Retry</Button>}
-      />
-    );
-  }
+  const statusSelect = (s: EarlyWarningStudent, className?: string) => (
+    <select
+      aria-label={`Review status for ${s.studentName}`}
+      value={s.reviewStatus}
+      disabled={updateStatus.isPending && updateStatus.variables?.studentId === s.id}
+      onChange={(e) => updateStatus.mutate({ studentId: s.id, reviewStatus: e.target.value as (typeof reviewStatuses)[number] })}
+      className={cn(inputClass, "h-9 cursor-pointer py-0! text-xs!", className)}
+    >
+      {reviewStatuses.map((x) => (
+        <option key={x}>{x}</option>
+      ))}
+    </select>
+  );
 
-  const {
-    availableDepartments,
-    availableRiskLevels,
-    availableFaculty,
-    kpis,
-    riskDistribution,
-    signalsBreakdown,
-    departmentRiskComparison,
-    students,
-    interventions,
-    insights,
-  } = q.data;
-
-  const hasFilters = Boolean(searchQuery || selectedDept !== "All Departments" ||
-    selectedRiskLevel !== "All Levels" || selectedStatus !== "All Statuses");
-  function clearFilters() {
-    setSearchQuery("");
-    setSelectedDept("All Departments");
-    setSelectedRiskLevel("All Levels");
-    setSelectedStatus("All Statuses");
-  }
-
-  const displayStudents = students.filter((s) => {
-    if (selectedStatus !== "All Statuses" && s.reviewStatus !== selectedStatus) return false;
-    return true;
-  });
+  const tabs: Array<{ id: TabKey; label: string; icon: string; n?: number }> = [
+    { id: "roster", label: "Students", icon: "users-alt", n: students.length },
+    { id: "interventions", label: "Support plans", icon: "clipboard-list", n: plans.length },
+    { id: "analytics", label: "Trends", icon: "chart-histogram" },
+  ];
 
   return (
-    <div className="@container space-y-4 pb-10">
-      {/* Flash message */}
-      {flashMessage && (
-        <div className="rounded-xl border border-teal/30 bg-teal-soft/80 p-3.5 text-sm font-medium text-teal backdrop-blur animate-in fade-in slide-in-from-top-2">
-          <div className="flex items-center gap-2">
-            <Fi name="check-circle" className="size-4 shrink-0" />
-            <span>{flashMessage}</span>
-          </div>
-        </div>
-      )}
+    <div className="@container space-y-6">
+      <Toast toast={toast} onDismiss={dismiss} />
 
-      <Card className="grid grid-cols-2 gap-px overflow-hidden bg-line! shadow-none! @min-[48rem]:grid-cols-5">
-        {kpis.map((kpi, index) => (
-          <div key={kpi.label} title={kpi.hint} className="bg-surface px-4 py-3 last:col-span-2 @min-[48rem]:last:col-span-1">
-            <div className="flex items-center gap-2 text-xs font-medium text-ink-2">
-              <Fi name={["users", "triangle-warning", "clipboard-list", "check-circle", "chart-histogram"][index] ?? "chart-histogram"}
-                className={cn("size-4 shrink-0", ["text-brand", "text-rose", "text-sky", "text-teal", "text-brand"][index])} />
-              {kpi.label}
-            </div>
-            <div className="mt-1.5 text-2xl font-semibold tabular-nums tracking-tight text-ink">{kpi.value}</div>
-          </div>
+      <section aria-label="Early warning overview" className="grid grid-cols-1 gap-3 @min-[19rem]:grid-cols-2 @min-[48rem]:grid-cols-3 @min-[72rem]:grid-cols-5">
+        {d.kpis.map((k, i) => (
+          <StatTile key={k.label} label={k.label} value={k.value} note={k.delta ?? k.hint} tone={k.tone} icon={KPI_ICONS[i] ?? "chart-histogram"} />
         ))}
-      </Card>
+      </section>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Early warning views" className="flex flex-wrap gap-1 rounded-xl border border-line bg-surface p-1">
-          {([
-            ["roster", "Students", displayStudents.length],
-            ["analytics", "Analytics", null],
-            ["interventions", "Support plans", interventions.length],
-          ] as const).map(([key, label, count]) => (
-            <button key={key} type="button" onClick={() => setActiveTab(key)}
-              aria-pressed={activeTab === key}
-              className={cn("flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors sm:px-3 sm:text-sm",
-                activeTab === key ? "bg-brand text-white" : "text-ink-2 hover:bg-surface-2")}>
-              {label}
-              {count !== null && <span className="text-xs tabular-nums opacity-80">{count}</span>}
-            </button>
-          ))}
-        </nav>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="ghost" aria-label="Refresh data" title="Refresh data"
-            onClick={() => void handleRefresh()} disabled={isRefreshing || q.isFetching} className="size-9 px-0!">
-            <Fi name="refresh" className={cn("size-4", (isRefreshing || q.isFetching) && "animate-spin")} />
-          </Button>
-          <Button size="sm" variant="secondary" onClick={handleExportCsv} disabled={q.isPlaceholderData} className="h-9 text-xs!">
-            <Fi name="download" className="size-4" /> Audit CSV
-          </Button>
-          <Button size="sm" onClick={() => handleOpenActionModal()} disabled={!students.length || q.isPlaceholderData} className="h-9 text-xs!">
-            <Fi name="plus" className="size-4" /> Log support plan
-          </Button>
-        </div>
-      </div>
-
-      <Card className="overflow-hidden shadow-none!">
-        <div className="flex flex-wrap items-center gap-2 p-3">
-          <div className="relative min-w-0 flex-[2_1_15rem]">
-            <Fi name="search" className="pointer-events-none absolute left-3 top-3 size-4 text-ink-3" />
-            <input type="search" aria-label="Search by student name or roll number" placeholder="Search by name or roll no."
-              value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-              className={cn(inputClass, "h-10 py-2! pl-9! text-sm")} />
-          </div>
-          <select aria-label="Filter department" value={selectedDept} onChange={(e) => setSelectedDept(e.target.value)}
-            className={cn(filterClass, "basis-44")}>
-            {availableDepartments.map((d) => <option key={d}>{d}</option>)}
-          </select>
-          <select aria-label="Filter risk level" value={selectedRiskLevel} onChange={(e) => setSelectedRiskLevel(e.target.value)}
-            className={filterClass}>
-            {availableRiskLevels.map((level) => <option key={level} value={level}>{level === "All Levels" ? "All risk levels" : level}</option>)}
-          </select>
-          {activeTab === "roster" && (
-            <select aria-label="Filter review status" value={selectedStatus} onChange={(e) => setSelectedStatus(e.target.value)}
-              className={filterClass}>
-              <option value="All Statuses">All statuses</option>
-              {reviewStatuses.map((status) => <option key={status}>{status}</option>)}
-            </select>
-          )}
-          {hasFilters && <Button size="sm" variant="ghost" onClick={clearFilters} className="text-xs text-brand">Clear filters</Button>}
-        </div>
-
-        {activeTab === "roster" && (
-          <section aria-label="Student reviews" aria-busy={q.isFetching} className="border-t border-line">
-            <div aria-hidden="true" className={cn(rowClass, "hidden bg-surface-2 py-2.5 text-xs font-medium text-ink-2 @min-[56rem]:grid")}>
-              <span>Student</span><span>Risk level</span><span>Readiness</span>
-              <span>Signals</span><span>Review status</span><span className="text-right">Actions</span>
-            </div>
-            {q.isPlaceholderData ? (
-              <p role="status" className="p-8 text-center text-sm text-ink-2">Updating results…</p>
-            ) : displayStudents.length === 0 ? (
-              <div role="status" className="p-8 text-center text-sm text-ink-2">
-                {hasFilters ? "No students match these filters." : "No students to review."}
-              </div>
-            ) : (
-              <ul className="divide-y divide-line">
-                {displayStudents.map((st) => (
-                  <li key={st.id} className={cn(rowClass, "grid py-4 text-sm hover:bg-surface-2/40")}>
-                    <div className="min-w-0">
-                      <button type="button" onClick={() => setInspectStudent(st)}
-                        className="block text-left font-semibold text-ink hover:text-brand hover:underline [overflow-wrap:anywhere]">
-                        {st.studentName}
-                      </button>
-                      <p className="mt-0.5 text-xs text-ink-2">{st.rollNo} · {st.batch}</p>
-                      <p className="mt-0.5 truncate text-xs text-ink-2" title={st.department}>{st.department}</p>
-                    </div>
-                    <div className="justify-self-end @min-[56rem]:justify-self-start">
-                      <Badge tone={st.riskLevel === "Critical" ? "rose" : st.riskLevel === "Moderate" ? "amber" : st.riskLevel === "Watchlist" ? "sky" : "teal"}>
-                        {st.riskLevel}
-                      </Badge>
-                    </div>
-                    <div className="col-span-2 tabular-nums @min-[56rem]:col-span-1">
-                      <span className="text-xs text-ink-2 @min-[56rem]:hidden">Readiness </span>
-                      <strong className="font-semibold text-ink">{st.overallScore}</strong>
-                      <span className="text-xs text-ink-3"> / 100</span>
-                    </div>
-                    <button type="button" onClick={() => setInspectStudent(st)}
-                      className="col-span-2 text-left text-xs leading-5 text-ink-2 hover:underline @min-[56rem]:col-span-1">
-                      {st.signals[0]?.title ?? "No signals"}
-                      {st.signals.length > 1 && <span className="ml-1 whitespace-nowrap font-semibold text-brand">+{st.signals.length - 1} more</span>}
-                    </button>
-                    <div className="col-span-2 min-w-0 @min-[56rem]:col-span-1">
-                      <select aria-label={`Review status for ${st.studentName}`} value={st.reviewStatus}
-                        className={cn(inputClass, "h-9 cursor-pointer rounded-lg px-2! py-1! text-xs!")}
-                        onChange={(e) => updateStatusMut.mutate({
-                          studentId: st.id,
-                          reviewStatus: e.target.value as typeof reviewStatuses[number],
-                        })}>
-                        {reviewStatuses.map((status) => <option key={status}>{status}</option>)}
-                      </select>
-                      {st.assignedMentor && <p title={st.assignedMentor} className="mt-1 truncate text-xs text-ink-2">Lead: {st.assignedMentor}</p>}
-                    </div>
-                    <div className="col-span-2 flex items-center gap-1 @min-[56rem]:col-span-1 @min-[56rem]:justify-end">
-                      <Button size="sm" variant="ghost" className="h-9 px-2! text-xs!" onClick={() => setInspectStudent(st)}>Details</Button>
-                      <Button size="sm" variant="secondary" className="h-9 px-2! text-xs! text-brand" onClick={() => handleOpenActionModal(st)}>
-                        <Fi name="plus" className="size-3.5" /> Plan
-                      </Button>
-                    </div>
-                  </li>
+      <Card className="overflow-hidden">
+        <div className={cn("space-y-3 p-3 sm:p-4", tab !== "analytics" && "border-b border-line")}>
+          <div className="flex flex-col gap-3 @4xl:flex-row @4xl:items-center @4xl:justify-between">
+            <div className="overflow-x-auto">
+              <div className="p-segment" role="tablist" aria-label="Early warning views">
+                {tabs.map((t) => (
+                  <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => go(() => setTab(t.id))}>
+                    <Fi name={t.icon} /> {t.label} {t.n !== undefined ? <span className="p-count">{t.n}</span> : null}
+                  </button>
                 ))}
-              </ul>
-            )}
-          </section>
-        )}
-      </Card>
-
-      {/* Tab 2: Analytics & Cohort Trends */}
-      {activeTab === "analytics" && (
-        <div className="space-y-6">
-          <div className="grid gap-6 lg:grid-cols-2">
-            <ChartCard spec={riskDistribution} />
-            <ChartCard spec={signalsBreakdown} />
-          </div>
-
-          <div className="grid gap-6 lg:grid-cols-2">
-            <ChartCard spec={departmentRiskComparison} />
-
-            {/* AI Insights & Advisory Summary */}
-            <Card className="border-line">
-              <div className="border-b border-line px-4 py-3">
-                <h3 className="text-sm font-semibold text-ink">Institutional Observations & Guidance</h3>
               </div>
-              <CardBody className="p-4 space-y-3.5">
-                {insights.map((ins, i) => (
-                  <div
-                    key={i}
-                    className={cn(
-                      "rounded-xl border p-3.5 text-xs transition-all",
-                      ins.tone === "rose"
-                        ? "border-rose/30 bg-rose-soft/50 text-ink"
-                        : ins.tone === "amber"
-                        ? "border-amber/30 bg-amber-soft/50 text-ink"
-                        : ins.tone === "teal"
-                        ? "border-teal/30 bg-teal-soft/50 text-ink"
-                        : "border-line bg-surface-2 text-ink"
-                    )}
-                  >
-                    <div className="flex items-center gap-2 font-semibold">
-                      <Fi
-                        name={ins.tone === "rose" ? "triangle-warning" : "info"}
-                        className={cn(
-                          "size-4 shrink-0",
-                          ins.tone === "rose"
-                            ? "text-rose"
-                            : ins.tone === "amber"
-                            ? "text-amber"
-                            : "text-brand"
-                        )}
-                      />
-                      <span>{ins.title}</span>
-                    </div>
-                    <p className="mt-1 text-ink-2 leading-relaxed">{ins.body}</p>
-                    <div className="mt-2 text-[11px] font-medium text-ink-3">
-                      Data evidence: {ins.evidence}
-                    </div>
-                  </div>
-                ))}
-              </CardBody>
-            </Card>
+            </div>
+            <SearchField id="ew-search" label="Search by student name or roll number" value={search} onChange={(v) => go(() => setSearch(v))} placeholder="Search name or roll no…" className="@4xl:w-72" />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <FilterSelect id="ew-dept" label="Department" value={dept} onChange={(v) => go(() => setDept(v))} allLabel="All departments" allValue={ALL_DEPTS} options={d.availableDepartments.filter((x) => x !== ALL_DEPTS)} />
+            <FilterSelect id="ew-risk" label="Risk level" value={risk} onChange={(v) => go(() => setRisk(v))} allLabel="All risk levels" allValue={ALL_LEVELS} options={d.availableRiskLevels.filter((x) => x !== ALL_LEVELS)} />
+            {tab === "roster" ? <FilterSelect id="ew-status" label="Review status" value={status} onChange={(v) => go(() => setStatus(v))} allLabel="All review statuses" allValue={ALL_STATUSES} options={reviewStatuses} /> : null}
+            {filtered ? (
+              <span className="flex flex-wrap items-center gap-1.5">
+                {search ? <FilterChip label={`“${search}”`} onRemove={() => go(() => setSearch(""))} /> : null}
+                {dept !== ALL_DEPTS ? <FilterChip label={dept} onRemove={() => go(() => setDept(ALL_DEPTS))} /> : null}
+                {risk !== ALL_LEVELS ? <FilterChip label={risk} onRemove={() => go(() => setRisk(ALL_LEVELS))} /> : null}
+                {status !== ALL_STATUSES ? <FilterChip label={status} onRemove={() => go(() => setStatus(ALL_STATUSES))} /> : null}
+              </span>
+            ) : null}
+            <span className="ml-auto flex flex-wrap items-center gap-2">
+              <button type="button" className="p-icon-action" onClick={() => void q.refetch()} disabled={q.isFetching} aria-label="Refresh data" title="Refresh">
+                <Fi name="refresh" className={q.isFetching ? "animate-spin" : undefined} />
+              </button>
+              <Button variant="secondary" size="sm" onClick={exportCsv} disabled={q.isPlaceholderData}>
+                <Fi name="download" /> Export CSV
+              </Button>
+              <Button size="sm" onClick={() => setPlanning({ student: null })} disabled={!d.students.length || q.isPlaceholderData}>
+                <Fi name="plus" /> Support plan
+              </Button>
+            </span>
           </div>
         </div>
-      )}
 
-      {/* Tab 3: Case Interventions Log */}
-      {activeTab === "interventions" && (
-        <Card className="overflow-hidden border-line">
-          <div className="flex flex-col gap-1 border-b border-line bg-surface-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-base font-semibold text-ink">Support Action Plans & Mentorship Log</h2>
-              <p className="text-xs text-ink-2">
-                Active interventions scheduled by academic advisors, department heads, and counsellors.
-              </p>
+        {tab === "roster" ? (
+          students.length === 0 ? (
+            <div className="p-6">
+              <EmptyState
+                title={filtered ? "No matching students" : "No students to review"}
+                body={filtered ? "Try another department, risk level, status or search term." : "Students appear here once they have quiz, certificate, interview or resume records."}
+                action={filtered ? <ResetButton onClick={resetFilters} /> : undefined}
+              />
             </div>
-
-          </div>
-          <CardBody className="p-0">
-            {interventions.length === 0 ? (
-              <div className="p-8 text-center">
-                <Fi name="clipboard-list" className="mx-auto size-10 text-ink-3" />
-                <h4 className="mt-3 text-sm font-medium text-ink">No Support Plans Logged Yet</h4>
-                <p className="mt-1 text-xs text-ink-3">
-                  Select Log support plan to record mentoring, remedial sessions or counselling.
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-line bg-surface-2/60 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
+          ) : (
+            <div className={cn("transition-opacity", q.isPlaceholderData && "opacity-60")} aria-busy={q.isPlaceholderData}>
+              <div className="hidden overflow-x-auto @3xl:block">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-surface-2/60 text-xs font-medium text-ink-2">
                     <tr>
-                      <th className="px-4 py-3">Case ID</th>
-                      <th className="px-4 py-3">Student</th>
-                      <th className="px-3 py-3">Department</th>
-                      <th className="px-3 py-3">Strategy</th>
-                      <th className="px-3 py-3">Faculty / Advisor Lead</th>
-                      <th className="px-3 py-3">Target Date</th>
-                      <th className="px-3 py-3">Status</th>
-                      <th className="px-4 py-3">Case Notes</th>
-                      <th className="px-4 py-3 text-right">Actions</th>
+                      <th scope="col" className="px-4 py-3">Student</th>
+                      <th scope="col" className="px-4 py-3">Risk</th>
+                      <th scope="col" className="px-4 py-3">Readiness</th>
+                      <th scope="col" className="hidden px-4 py-3 @5xl:table-cell">Main signal</th>
+                      <th scope="col" className="px-4 py-3">Review status</th>
+                      <th scope="col" className="px-4 py-3 text-right">
+                        <span className="sr-only">Actions</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
-                    {interventions.map((item) => (
-                      <tr key={item.id} className="hover:bg-surface-2 transition-colors">
-                        <td className="px-4 py-3 font-mono font-medium text-ink-3">{item.id}</td>
-                        <td className="px-4 py-3 font-semibold text-ink">
-                          {item.studentName}
-                          {item.rollNo && (
-                            <span className="block font-mono text-[10px] text-ink-3">{item.rollNo}</span>
-                          )}
+                    {slice(students).map((s) => (
+                      <tr key={s.id}>
+                        <td className="px-4 py-3">
+                          <div className="flex min-w-48 max-w-72 items-center gap-3">
+                            <PersonAvatar name={s.studentName} size="sm" />
+                            <div className="min-w-0">
+                              <button type="button" onClick={() => setStudentId(s.id)} className="block max-w-full truncate text-left font-medium text-ink hover:text-brand">
+                                {s.studentName}
+                              </button>
+                              <p className="truncate text-xs text-ink-3" title={`${s.department} · ${s.batch}`}>
+                                {s.rollNo} · {s.department}
+                              </p>
+                            </div>
+                          </div>
                         </td>
-                        <td className="px-3 py-3 text-ink-2">{item.department || "General"}</td>
-                        <td className="px-3 py-3 font-medium text-brand">{item.strategy}</td>
-                        <td className="px-3 py-3 text-ink-2">{item.facultyLead}</td>
-                        <td className="px-3 py-3 text-ink-3">{item.targetDate}</td>
-                        <td className="px-3 py-3">
-                          <Badge
-                            tone={
-                              item.status === "Completed"
-                                ? "teal"
-                                : item.status === "In progress"
-                                ? "sky"
-                                : "amber"
-                            }
-                          >
-                            {item.status}
-                          </Badge>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <Badge tone={RISK_TONE[s.riskLevel]}>{s.riskLevel}</Badge>
                         </td>
-                        <td className="px-4 py-3 text-ink-2 max-w-60 truncate" title={item.notes}>
-                          {item.notes || "—"}
+                        <td className="px-4 py-3">
+                          <ScoreMeter value={s.overallScore} suffix="" label={`${s.studentName} readiness`} />
                         </td>
-                        <td className="px-4 py-3 text-right">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={deleteActionMut.isPending}
-                            onClick={() => deleteActionMut.mutate(item.id)}
-                            className="h-7 px-2 text-xs text-rose hover:bg-rose-soft/60 hover:text-rose"
-                            aria-label={`Delete support plan ${item.id}`}
-                          >
-                            <Fi name="trash" className="size-3.5" />
-                            Delete
-                          </Button>
+                        <td className="hidden max-w-60 px-4 py-3 text-ink-2 @5xl:table-cell">
+                          <span className="block truncate" title={s.signals[0]?.title}>
+                            {s.signals[0]?.title ?? "No signals"}
+                          </span>
+                          {s.signals.length > 1 ? <span className="text-xs text-ink-3">and {s.signals.length - 1} more</span> : null}
+                        </td>
+                        <td className="px-4 py-3">
+                          {statusSelect(s, "w-36")}
+                          {s.assignedMentor ? <p className="mt-1 max-w-36 truncate text-xs text-ink-3">Lead: {s.assignedMentor}</p> : null}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button type="button" className="p-icon-action" onClick={() => setStudentId(s.id)} aria-label={`Preview ${s.studentName}`} title="Preview">
+                              <Fi name="eye" />
+                            </button>
+                            <Button size="sm" variant="secondary" onClick={() => setPlanning({ student: s })}>
+                              Plan support
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            )}
-          </CardBody>
-        </Card>
-      )}
-
-      {/* Modal: Schedule Support Action */}
-      {showActionModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in">
-          <div className="relative w-full max-w-lg rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between border-b border-line px-5 py-4 bg-surface-2">
-              <div className="flex items-center gap-2">
-                <Fi name="user-check" className="size-5 text-brand" />
-                <h3 className="text-base font-semibold text-ink">
-                  {selectedStudent ? `Support Plan for ${selectedStudent.studentName}` : "Schedule Student Support Plan"}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowActionModal(false)}
-                className="rounded-lg p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink transition-colors"
-              >
-                <Fi name="cross" className="size-4" />
-              </button>
+              <ul className="divide-y divide-line @3xl:hidden">
+                {slice(students).map((s) => (
+                  <li key={s.id}>
+                    <button type="button" onClick={() => setStudentId(s.id)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-surface-2/60">
+                      <PersonAvatar name={s.studentName} size="sm" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium text-ink">{s.studentName}</span>
+                        <span className="block truncate text-xs text-ink-3">
+                          {s.overallScore}/100 · {s.reviewStatus}
+                        </span>
+                      </span>
+                      <Badge tone={RISK_TONE[s.riskLevel]}>{s.riskLevel}</Badge>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <Pager page={current} pageSize={PAGE_SIZE} total={students.length} noun="students" onPage={setPage} />
             </div>
+          )
+        ) : null}
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setFormError(null);
-                createActionMut.mutate({
-                  studentId: targetStudentId,
-                  studentName: targetStudentName,
-                  strategy: actionStrategy,
-                  facultyLead: actionFacultyLead,
-                  targetDate: actionTargetDate,
-                  notes: actionNotes,
-                });
-              }}
-              className="p-5 space-y-4"
-            >
-              {formError && (
-                <div className="rounded-lg bg-rose-soft/80 p-3 text-xs font-medium text-rose border border-rose/30">
-                  {formError}
-                </div>
-              )}
-
-              {/* Student Selection */}
-              <div>
-                <label className="block text-xs font-semibold text-ink mb-1.5">Target Student</label>
-                {selectedStudent ? (
-                  <div className="rounded-xl border border-line bg-surface-2/60 p-3 text-xs">
-                    <span className="font-semibold text-ink">{selectedStudent.studentName}</span>
-                    <span className="text-ink-3 ml-2">({selectedStudent.rollNo} · {selectedStudent.department})</span>
-                    <div className="mt-1 text-[11px] text-rose font-medium">
-                      Risk Tier: {selectedStudent.riskLevel} · Overall: {selectedStudent.overallScore}/100
-                    </div>
-                  </div>
-                ) : (
-                  <select
-                    value={targetStudentId}
-                    onChange={(e) => {
-                      const st = q.data?.students.find((s) => s.id === e.target.value);
-                      setTargetStudentId(e.target.value);
-                      setTargetStudentName(st?.studentName || "");
-                    }}
-                    className={cn(inputClass, "w-full text-xs")}
-                    required
-                  >
-                    {q.data?.students.map((st) => (
-                      <option key={st.id} value={st.id}>
-                        {st.studentName} ({st.rollNo} · {st.department}) - {st.riskLevel}
-                      </option>
+        {tab === "interventions" ? (
+          plans.length === 0 ? (
+            <div className="p-6">
+              <EmptyState
+                title={filtered ? "No matching support plans" : "No support plans yet"}
+                body={filtered ? "Try another department, risk level or search term." : "Record mentoring, remedial sessions or counselling for a student."}
+                action={
+                  filtered ? (
+                    <ResetButton onClick={resetFilters} />
+                  ) : d.students.length ? (
+                    <Button onClick={() => setPlanning({ student: null })}>
+                      <Fi name="plus" /> Add a support plan
+                    </Button>
+                  ) : undefined
+                }
+              />
+            </div>
+          ) : (
+            <>
+              <div className="hidden overflow-x-auto @3xl:block">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-surface-2/60 text-xs font-medium text-ink-2">
+                    <tr>
+                      <th scope="col" className="px-4 py-3">Student</th>
+                      <th scope="col" className="px-4 py-3">Support</th>
+                      <th scope="col" className="px-4 py-3">Lead</th>
+                      <th scope="col" className="px-4 py-3">Follow-up date</th>
+                      <th scope="col" className="px-4 py-3">Status</th>
+                      <th scope="col" className="px-4 py-3 text-right">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {slice(plans).map((p) => (
+                      <tr key={p.id}>
+                        <td className="max-w-60 px-4 py-3">
+                          <button type="button" onClick={() => setPlanId(p.id)} className="block max-w-full truncate text-left font-medium text-ink hover:text-brand">
+                            {p.studentName}
+                          </button>
+                          <p className="truncate text-xs text-ink-3">{[p.rollNo, p.department || "General"].filter(Boolean).join(" · ")}</p>
+                        </td>
+                        <td className="max-w-64 px-4 py-3 text-ink-2">{p.strategy}</td>
+                        <td className="px-4 py-3 text-ink-2">{p.facultyLead}</td>
+                        <td className="whitespace-nowrap px-4 py-3 tabular-nums text-ink-2">{shortDate(p.targetDate)}</td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <Badge tone={PLAN_TONE[p.status]}>{p.status}</Badge>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex justify-end gap-1">
+                            <button type="button" className="p-icon-action" onClick={() => setPlanId(p.id)} aria-label={`Preview plan for ${p.studentName}`} title="Preview">
+                              <Fi name="eye" />
+                            </button>
+                            <button type="button" className="p-icon-action" data-tone="danger" onClick={() => setRemoveId(p.id)} aria-label={`Delete support plan ${p.id}`} title="Delete">
+                              <Fi name="trash" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
                     ))}
-                  </select>
-                )}
+                  </tbody>
+                </table>
               </div>
+              <ul className="divide-y divide-line @3xl:hidden">
+                {slice(plans).map((p) => (
+                  <li key={p.id}>
+                    <button type="button" onClick={() => setPlanId(p.id)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-surface-2/60">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium text-ink">{p.studentName}</span>
+                        <span className="block truncate text-xs text-ink-3">{p.strategy}</span>
+                      </span>
+                      <Badge tone={PLAN_TONE[p.status]}>{p.status}</Badge>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <Pager page={current} pageSize={PAGE_SIZE} total={plans.length} noun="support plans" onPage={setPage} />
+            </>
+          )
+        ) : null}
+      </Card>
 
-              {/* Support Strategy */}
-              <div>
-                <label className="block text-xs font-semibold text-ink mb-1.5">Support Strategy</label>
-                <select
-                  value={actionStrategy}
-                  onChange={(e) => setActionStrategy(e.target.value)}
-                  className={cn(inputClass, "w-full text-xs")}
-                >
-                  <option value="1-on-1 Faculty Mentorship">1-on-1 Faculty Mentorship</option>
-                  <option value="Remedial Course & Lab Sessions">Remedial Course & Lab Sessions</option>
-                  <option value="Enroll in Skill Booster & Certification Clinic">Enroll in Skill Booster & Certification Clinic</option>
-                  <option value="Placement Cell Mock Interview Practice">Placement Cell Mock Interview Practice</option>
-                  <option value="Resume Studio Polish & Career Counsellor Check-in">Resume Studio Polish & Career Counsellor Check-in</option>
-                  <option value="Academic Counsellor Advisory Session">Academic Counsellor Advisory Session</option>
-                </select>
-              </div>
-
-              {/* Faculty Lead */}
-              <div>
-                <label className="block text-xs font-semibold text-ink mb-1.5">Assigned Faculty / Advisor Lead</label>
-                <select
-                  value={actionFacultyLead}
-                  onChange={(e) => setActionFacultyLead(e.target.value)}
-                  className={cn(inputClass, "w-full text-xs")}
-                  required
-                >
-                  {availableFaculty.length > 0 ? (
-                    availableFaculty.map((f) => (
-                      <option key={f} value={f}>
-                        {f}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="Department Mentor">Department Mentor</option>
-                  )}
-                </select>
-              </div>
-
-              {/* Target Date */}
-              <div>
-                <label className="block text-xs font-semibold text-ink mb-1.5">Target Review / Follow-up Date</label>
-                <input
-                  type="date"
-                  value={actionTargetDate}
-                  onChange={(e) => setActionTargetDate(e.target.value)}
-                  className={cn(inputClass, "w-full text-xs")}
-                  required
-                />
-              </div>
-
-              {/* Notes */}
-              <div>
-                <label className="block text-xs font-semibold text-ink mb-1.5">Case Notes & Specific Instructions</label>
-                <textarea
-                  rows={3}
-                  value={actionNotes}
-                  onChange={(e) => setActionNotes(e.target.value)}
-                  placeholder="Record specific topics, weakness patterns, or next meeting agenda..."
-                  className={cn(inputClass, "w-full text-xs py-2")}
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-line">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setShowActionModal(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="sm"
-                  disabled={createActionMut.isPending}
-                  className="gap-1.5"
-                >
-                  {createActionMut.isPending ? <Spinner className="size-3.5" /> : <Fi name="check" className="size-3.5" />}
-                  Confirm Support Plan
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Student Detailed Signals Inspection */}
-      {inspectStudent && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in">
-          <div className="relative flex max-h-[92dvh] w-full max-w-xl flex-col rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between border-b border-line px-5 py-4 bg-surface-2">
-              <div>
-                <h3 className="text-base font-semibold text-ink">{inspectStudent.studentName}</h3>
-                <p className="text-xs text-ink-3">
-                  {inspectStudent.rollNo} · {inspectStudent.department} · {inspectStudent.batch}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInspectStudent(null)}
-                className="rounded-lg p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink transition-colors"
-              >
-                <Fi name="cross" className="size-4" />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
-              {/* Summary Scorecard */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 rounded-xl bg-surface-2/60 p-3 text-center text-xs">
-                <div>
-                  <span className="text-[10px] text-ink-3 block">Quiz Avg</span>
-                  <span className={cn("font-bold text-sm", inspectStudent.quizAverage < 50 ? "text-rose" : "text-ink")}>
-                    {inspectStudent.quizAverage}%
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-ink-3 block">Certs</span>
-                  <span className={cn("font-bold text-sm", inspectStudent.certificatesCount === 0 ? "text-amber" : "text-ink")}>
-                    {inspectStudent.certificatesCount}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-ink-3 block">Interview</span>
-                  <span className={cn("font-bold text-sm", inspectStudent.interviewScore < 50 ? "text-amber" : "text-ink")}>
-                    {inspectStudent.interviewScore}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-ink-3 block">Resume ATS</span>
-                  <span className={cn("font-bold text-sm", inspectStudent.resumeScore < 50 ? "text-amber" : "text-ink")}>
-                    {inspectStudent.resumeScore}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-ink-3 block">Readiness</span>
-                  <span className="font-bold text-sm text-brand">{inspectStudent.overallScore}/100</span>
-                </div>
-              </div>
-
-              {/* Signals breakdown */}
-              <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-2 mb-2">
-                  Observed signals ({inspectStudent.signals.length})
-                </h4>
-                <div className="space-y-2">
-                  {inspectStudent.signals.length === 0 ? (
-                    <div className="rounded-lg border border-teal/20 bg-teal-soft/40 p-3 text-xs text-teal">
-                      No active negative signals detected for this student.
+      {tab === "analytics" ? (
+        <div className="grid gap-6 @min-[53rem]:grid-cols-2">
+          <ChartCard spec={d.riskDistribution} />
+          <ChartCard spec={d.signalsBreakdown} />
+          <ChartCard spec={d.departmentRiskComparison} />
+          <Card>
+            <CardHeader title="What the data shows" subtitle="Based on current student records" />
+            {d.insights.length ? (
+              <ul className="divide-y divide-line border-t border-line">
+                {d.insights.map((ins) => (
+                  <li key={ins.title} className="flex gap-3.5 px-5 py-4">
+                    <span className={cn("w-1 shrink-0 self-stretch rounded-full", toneBar[ins.tone])} aria-hidden />
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-semibold text-ink">{ins.title}</h3>
+                      <p className="mt-1 text-sm leading-relaxed text-ink-2">{ins.body}</p>
+                      <p className="mt-2 flex items-start gap-1.5 text-xs leading-5 text-ink-3">
+                        <Fi name="info" className="mt-0.5" /> {ins.evidence}
+                      </p>
                     </div>
-                  ) : (
-                    inspectStudent.signals.map((sig) => (
-                      <div
-                        key={sig.id}
-                        className={cn(
-                          "rounded-xl border p-3 text-xs space-y-1",
-                          sig.severity === "critical"
-                            ? "border-rose/30 bg-rose-soft/40"
-                            : sig.severity === "moderate"
-                            ? "border-amber/30 bg-amber-soft/40"
-                            : "border-line bg-surface-2"
-                        )}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-semibold text-ink">{sig.title}</span>
-                          <Badge tone={sig.severity === "critical" ? "rose" : sig.severity === "moderate" ? "amber" : "sky"}>
-                            {sig.severity}
-                          </Badge>
-                        </div>
-                        <p className="text-ink-2 leading-relaxed">{sig.detail}</p>
-                        <div className="text-[10px] text-ink-3">Source: {sig.detectedAt}</div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              {/* Recommendation */}
-              <div className="rounded-xl border border-brand/20 bg-brand-soft/40 p-3.5 text-xs space-y-1">
-                <span className="font-semibold text-brand">Algorithmic Recommendation:</span>
-                <p className="text-ink-2">{inspectStudent.recommendation}</p>
-              </div>
-
-              {/* Case notes if any */}
-              {inspectStudent.actionNotes && (
-                <div className="rounded-xl border border-line bg-surface-2 p-3 text-xs space-y-1">
-                  <span className="font-semibold text-ink">Last Advisor Action Notes:</span>
-                  <p className="text-ink-2">{inspectStudent.actionNotes}</p>
-                  {inspectStudent.lastActionDate && (
-                    <div className="text-[10px] text-ink-3">Recorded on: {inspectStudent.lastActionDate}</div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 border-t border-line px-5 py-3 bg-surface-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => setInspectStudent(null)}
-              >
-                Close
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={() => {
-                  const target = inspectStudent;
-                  setInspectStudent(null);
-                  handleOpenActionModal(target);
-                }}
-                className="gap-1.5"
-              >
-                <Fi name="plus" className="size-3.5" />
-                Log support plan
-              </Button>
-            </div>
-          </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="border-t border-line px-5 py-6 text-sm text-ink-3">Nothing to report yet.</p>
+            )}
+          </Card>
         </div>
-      )}
+      ) : null}
+
+      {/* Student preview */}
+      <SideDrawer open={Boolean(student)} onClose={() => setStudentId(null)} label="Student details" icon="user" labelledBy="ew-student">
+        {student ? (
+          <>
+            <div className={drawerBodyClass}>
+              <div className="flex items-start gap-3">
+                <PersonAvatar name={student.studentName} size="lg" />
+                <div className="min-w-0">
+                  <h2 id="ew-student" className="text-lg font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
+                    {student.studentName}
+                  </h2>
+                  <p className="text-sm text-ink-3">
+                    {student.rollNo} · {student.batch}
+                  </p>
+                  <div className="mt-2">
+                    <Badge tone={RISK_TONE[student.riskLevel]}>{student.riskLevel}</Badge>
+                  </div>
+                </div>
+              </div>
+              <Glance
+                items={[
+                  ["Readiness", `${student.overallScore}/100`],
+                  ["Quiz average", `${student.quizAverage}%`],
+                  ["Certificates", student.certificatesCount],
+                  ["Mock interview", student.interviewScore],
+                  ["Aptitude", student.aptitudeScore],
+                  ["Resume", student.resumeScore],
+                ]}
+              />
+              <DetailList
+                rows={[
+                  ["Department", student.department],
+                  ["Mentor", student.assignedMentor ?? "Not assigned"],
+                  ["Review status", <span key="status">{statusSelect(student)}</span>],
+                ]}
+              />
+              <section>
+                <h3 className="eyebrow mb-2">Signals ({student.signals.length})</h3>
+                {student.signals.length ? (
+                  <ul className="divide-y divide-line rounded-xl border border-line">
+                    {student.signals.map((x) => (
+                      <li key={x.id} className="px-3.5 py-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <p className="text-sm font-medium text-ink">{x.title}</p>
+                          <Badge tone={SEVERITY[x.severity].tone}>{SEVERITY[x.severity].text}</Badge>
+                        </div>
+                        <p className="mt-1 text-sm leading-relaxed text-ink-2">{x.detail}</p>
+                        <p className="mt-1 text-xs text-ink-3">Source: {x.detectedAt}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="rounded-xl border border-dashed border-line px-3.5 py-3 text-sm text-ink-3">No concerns found for this student.</p>
+                )}
+              </section>
+              <p className="flex items-start gap-2 rounded-xl border border-line bg-surface-2/50 px-3.5 py-3 text-sm leading-relaxed text-ink-2">
+                <Fi name="bulb" className="mt-0.5 text-gold" />
+                <span>
+                  <strong className="block font-semibold text-ink">Suggested action</strong>
+                  {student.recommendation}
+                </span>
+              </p>
+              {student.actionNotes ? (
+                <section>
+                  <h3 className="eyebrow mb-2">Latest notes</h3>
+                  <p className="text-sm leading-relaxed text-ink-2">{student.actionNotes}</p>
+                  {student.lastActionDate ? <p className="mt-1 text-xs text-ink-3">Recorded {student.lastActionDate}</p> : null}
+                </section>
+              ) : null}
+            </div>
+            <div className={drawerFooterClass}>
+              <Button onClick={() => setPlanning({ student })}>
+                <Fi name="plus" /> Plan support
+              </Button>
+            </div>
+          </>
+        ) : null}
+      </SideDrawer>
+
+      {/* Support plan preview */}
+      <SideDrawer open={Boolean(plan)} onClose={() => setPlanId(null)} label="Support plan" icon="clipboard-list" labelledBy="ew-plan">
+        {plan ? (
+          <>
+            <div className={drawerBodyClass}>
+              <div>
+                <Badge tone={PLAN_TONE[plan.status]}>{plan.status}</Badge>
+                <h2 id="ew-plan" className="mt-2 text-lg font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
+                  {plan.studentName}
+                </h2>
+                <p className="text-sm text-ink-3">{plan.strategy}</p>
+              </div>
+              <DetailList
+                rows={[
+                  ["Roll number", plan.rollNo],
+                  ["Department", plan.department || "General"],
+                  ["Lead", plan.facultyLead],
+                  ["Follow-up date", shortDate(plan.targetDate)],
+                  ["Case ID", plan.id],
+                ]}
+              />
+              <section>
+                <h3 className="eyebrow mb-2">Notes</h3>
+                <p className="whitespace-pre-line text-sm leading-relaxed text-ink-2 [overflow-wrap:anywhere]">{plan.notes || "No notes were added."}</p>
+              </section>
+            </div>
+            <div className={drawerFooterClass}>
+              <Button variant="secondary" className="ui-btn-danger-outline ml-auto" onClick={() => setRemoveId(plan.id)}>
+                <Fi name="trash" /> Delete plan
+              </Button>
+            </div>
+          </>
+        ) : null}
+      </SideDrawer>
+
+      <FormDialog open={planning !== null} onClose={() => setPlanning(null)} title={planning?.student ? `Plan support for ${planning.student.studentName}` : "Add a support plan"} description="Choose the support, who leads it and when to follow up." icon="clipboard-list">
+        {planning ? (
+          <SupportPlanForm
+            student={planning.student}
+            students={d.students}
+            faculty={d.availableFaculty}
+            onClose={() => setPlanning(null)}
+            onSaved={(name) => {
+              refresh();
+              setPlanning(null);
+              setStudentId(null);
+              show(`Support plan saved for ${name}.`);
+            }}
+          />
+        ) : null}
+      </FormDialog>
+
+      <ConfirmDialog
+        open={Boolean(removing)}
+        onClose={() => setRemoveId(null)}
+        onConfirm={() => removing && removePlan.mutate(removing.id)}
+        busy={removePlan.isPending}
+        title="Delete this support plan?"
+        body={
+          <>
+            The plan “{removing?.strategy}” for <strong className="font-semibold text-ink">{removing?.studentName}</strong> will be deleted. This can’t be undone.
+          </>
+        }
+        confirmLabel="Delete plan"
+      />
     </div>
   );
 };
+
+function ResetButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button variant="secondary" onClick={onClick}>
+      <Fi name="rotate-left" /> Reset filters
+    </Button>
+  );
+}
+
+function SupportPlanForm({
+  student,
+  students,
+  faculty,
+  onClose,
+  onSaved,
+}: {
+  student: EarlyWarningStudent | null;
+  students: EarlyWarningStudent[];
+  faculty: string[];
+  onClose: () => void;
+  onSaved: (studentName: string) => void;
+}) {
+  const leads = faculty.length ? faculty : ["Department Mentor"];
+  const [target, setTarget] = useState(student?.id ?? students[0]?.id ?? "");
+  const [strategy, setStrategy] = useState(() => suggestedStrategy(student));
+  const [lead, setLead] = useState(leads[0]!);
+  const [date, setDate] = useState(() => new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10));
+  const [notes, setNotes] = useState("");
+  const chosen = student ?? students.find((s) => s.id === target) ?? null;
+
+  const create = useMutation({
+    mutationFn: (input: CreateSupportActionInput) => apiFetch("/api/v1/early-warning/interventions", CreateSupportActionInput, { method: "POST", body: input }),
+    onSuccess: (created) => onSaved(created.studentName),
+  });
+
+  return (
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(e) => {
+        e.preventDefault();
+        create.mutate({ studentId: target, studentName: chosen?.studentName ?? "", strategy, facultyLead: lead, targetDate: date, notes });
+      }}
+    >
+      <div className={dialogBodyClass}>
+        {create.isError ? <FormError error={create.error} fallback="Failed to record support plan" /> : null}
+        {student ? (
+          <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-2/50 px-3.5 py-3">
+            <PersonAvatar name={student.studentName} size="sm" />
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="truncate font-medium text-ink">{student.studentName}</p>
+              <p className="truncate text-xs text-ink-3">
+                {student.rollNo} · readiness {student.overallScore}/100
+              </p>
+            </div>
+            <Badge tone={RISK_TONE[student.riskLevel]}>{student.riskLevel}</Badge>
+          </div>
+        ) : (
+          <Field label="Student" htmlFor="ew-target">
+            <select id="ew-target" className={inputClass} value={target} onChange={(e) => setTarget(e.target.value)} required>
+              {students.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.studentName} ({s.rollNo}) · {s.riskLevel}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <Field label="Type of support" htmlFor="ew-strategy">
+          <select id="ew-strategy" className={inputClass} value={strategy} onChange={(e) => setStrategy(e.target.value)}>
+            {STRATEGIES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Faculty lead" htmlFor="ew-lead">
+            <select id="ew-lead" className={inputClass} value={lead} onChange={(e) => setLead(e.target.value)} required>
+              {leads.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Follow-up date" htmlFor="ew-date">
+            <input id="ew-date" type="date" className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} required />
+          </Field>
+        </div>
+        <Field label="Notes (optional)" htmlFor="ew-notes" hint={`${notes.length}/500`}>
+          <textarea id="ew-notes" rows={4} maxLength={500} className={inputClass} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Topics to cover, weak areas or the next meeting" />
+        </Field>
+      </div>
+      <div className={dialogFooterClass}>
+        <Button variant="secondary" onClick={onClose} disabled={create.isPending}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={create.isPending}>
+          {create.isPending ? <Spinner /> : <Fi name="check" />} Save plan
+        </Button>
+      </div>
+    </form>
+  );
+}

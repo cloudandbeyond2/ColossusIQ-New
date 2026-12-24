@@ -1,19 +1,41 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Award, Check, Clock, ExternalLink, Filter, Pencil, Plus, Printer, RotateCcw, Search, ShieldCheck, Trash2 } from "@/components/ui/fi-icons";
+import { Award, ExternalLink, Pencil, Plus, Printer, Search, ShieldCheck, Trash2 } from "@/components/ui/fi-icons";
+import { Fi } from "@/components/ui/icon";
 import { useRef, useState } from "react";
 import { z } from "zod";
 import { LoadError } from "@/components/ui/load-error";
 import { Badge, Button, Card, CardBody, EmptyState, Field, Skeleton, Spinner, inputClass } from "@/components/ui/primitives";
 import { apiFetch } from "@/lib/api/client";
 import { EXPERIENCE_CATEGORIES, ExperienceItem, ExperienceOverview, type ExperienceStatus } from "@/lib/api/experience-schemas";
+import { SideDrawer } from "@/components/ui/side-drawer";
 import { cn } from "@/lib/utils";
 import { Modal, problemOf } from "./assignments-shared";
 import { GoldSeal } from "@/components/certificate/seals";
 import { printCertificate } from "@/lib/certificate-print";
+import {
+  ConfirmDialog,
+  DetailList,
+  FilterChip,
+  FilterSelect,
+  FormDialog,
+  LinkChip,
+  Pager,
+  PersonAvatar,
+  SearchField,
+  StatTile,
+  Toast,
+  dialogBodyClass,
+  dialogFooterClass,
+  drawerBodyClass,
+  drawerFooterClass,
+  errorText,
+  useToast,
+} from "./portal-kit";
 
 const KEY = ["experience"] as const;
+const PAGE_SIZE = 12;
 const ExperienceOverviewOk = z.object({ ok: z.boolean() });
 const TONE: Record<ExperienceStatus, "teal" | "amber" | "rose"> = { Verified: "teal", Pending: "amber", Rejected: "rose" };
 const STATUS_LABEL: Record<ExperienceStatus, string> = { Verified: "Verified", Pending: "Waiting for verification", Rejected: "Needs changes" };
@@ -31,32 +53,15 @@ export function ExperienceModule() {
 }
 
 function Tiles({ s, labels }: { s: ExperienceOverview["summary"]; labels: [string, string, string, string] }) {
-  const v = [s.total, s.verified, s.pending, s.rejected];
-  const meta = [
-    { label: labels[0], count: v[0], icon: Award, tone: "text-brand", bg: "bg-brand/10" },
-    { label: labels[1], count: v[1], icon: ShieldCheck, tone: "text-teal", bg: "bg-teal/10" },
-    { label: labels[2], count: v[2], icon: Clock, tone: "text-amber", bg: "bg-amber/10" },
-    { label: labels[3], count: v[3], icon: RotateCcw, tone: "text-rose", bg: "bg-rose/10" },
-  ];
   return (
-    <Card className="overflow-hidden border-line/70 bg-gradient-to-br from-surface via-surface to-brand/[0.02] shadow-sm">
-      <div className="grid grid-cols-2 divide-y divide-line/60 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
-        {meta.map((m) => {
-          const Icon = m.icon;
-          return (
-            <div key={m.label} className="flex items-center gap-3.5 px-5 py-4">
-              <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", m.bg)}>
-                <Icon className={cn("size-5", m.tone)} />
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-[11px] font-medium uppercase tracking-wider text-ink-3">{m.label}</p>
-                <p className="mt-0.5 text-xl font-bold tracking-tight text-ink tabular-nums">{m.count}</p>
-              </div>
-            </div>
-          );
-        })}
+    <div className="@container">
+      <div className="grid grid-cols-1 gap-3 @min-[19rem]:grid-cols-2 @min-[56rem]:grid-cols-4">
+        <StatTile label={labels[0]} value={s.total} tone="brand" icon="medal" />
+        <StatTile label={labels[1]} value={s.verified} tone="teal" icon="shield-check" />
+        <StatTile label={labels[2]} value={s.pending} tone="amber" icon="clock" />
+        <StatTile label={labels[3]} value={s.rejected} tone="rose" icon="rotate-left" />
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -283,11 +288,16 @@ function ActivityDialog({ item, onClose }: { item: ExperienceItem | null; onClos
 }
 
 /* ───────────────────────────── faculty / HOD ───────────────────────────── */
+const REVIEW_LABEL: Record<ExperienceStatus, string> = { Verified: "Verified", Pending: "To verify", Rejected: "Sent back" };
+
 function Review({ data }: { data: ExperienceOverview }) {
   const qc = useQueryClient();
+  const { toast, show, dismiss } = useToast();
   const [tab, setTab] = useState<"Pending" | "Verified" | "Rejected" | "All">("Pending");
   const [category, setCategory] = useState("All");
   const [text, setText] = useState("");
+  const [page, setPage] = useState(1);
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<{ item: ExperienceItem; decision: "Verified" | "Rejected" } | null>(null);
   const [removing, setRemoving] = useState<ExperienceItem | null>(null);
   const [viewingCertificate, setViewingCertificate] = useState<ExperienceItem | null>(null);
@@ -296,278 +306,299 @@ function Review({ data }: { data: ExperienceOverview }) {
     mutationFn: (id: string) => apiFetch(`/api/v1/experience/${encodeURIComponent(id)}`, ExperienceOverviewOk, { method: "DELETE" }),
     onSuccess: () => {
       setRemoving(null);
+      setPreviewId(null);
       void qc.invalidateQueries({ queryKey: KEY });
+      show("Activity deleted.");
     },
+    onError: (err) => show(errorText(err, "Could not delete it. Try again."), "error"),
   });
 
-  const shown = data.items.filter((x) => {
-    const matchesTab = tab === "All" || x.status === tab;
-    const matchesCat = category === "All" || x.category === category;
-    const matchesText = `${x.studentName} ${x.rollNo} ${x.title} ${x.organisation} ${x.role}`.toLowerCase().includes(text.trim().toLowerCase());
-    return matchesTab && matchesCat && matchesText;
-  });
+  const needle = text.trim().toLowerCase();
+  const matched = data.items.filter((x) => (category === "All" || x.category === category) && `${x.studentName} ${x.rollNo} ${x.title} ${x.organisation} ${x.role}`.toLowerCase().includes(needle));
+  const shown = tab === "All" ? matched : matched.filter((x) => x.status === tab);
+  const current = Math.min(page, Math.max(1, Math.ceil(shown.length / PAGE_SIZE)));
+  const paged = shown.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const preview = data.items.find((x) => x.id === previewId) ?? null;
+  const filtered = Boolean(text) || category !== "All";
 
+  const go = (fn: () => void) => {
+    fn();
+    setPage(1);
+  };
   const tabs = [
-    ["Pending", data.summary.pending, "To verify"],
-    ["Verified", data.summary.verified, "Verified History"],
-    ["Rejected", data.summary.rejected, "Sent back"],
-    ["All", data.summary.total, "All Activities"],
+    ["Pending", "To verify"],
+    ["Verified", "Verified"],
+    ["Rejected", "Sent back"],
+    ["All", "All"],
   ] as const;
 
   return (
-    <div className="space-y-6">
+    <div className="@container space-y-6">
+      <Toast toast={toast} onDismiss={dismiss} />
       <Tiles s={data.summary} labels={["Activities in college", "Verified", "Waiting for you", "Sent back"]} />
-      <Card className="overflow-hidden border-line/70 bg-surface">
-        <div className="flex flex-col gap-3 border-b border-line/70 px-5 pt-2 pb-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar -mb-3 pb-0" role="tablist" aria-label="Status">
-            {tabs.map(([t, n, label]) => {
-              const isActive = tab === t;
-              return (
-                <button
-                  key={t}
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setTab(t)}
-                  className={cn(
-                    "flex items-center gap-2 border-b-2 px-3 py-3 text-xs font-medium transition-colors whitespace-nowrap",
-                    isActive
-                      ? "border-brand text-brand font-semibold"
-                      : "border-transparent text-ink-3 hover:border-line hover:text-ink"
-                  )}
-                >
-                  <span>{label}</span>
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
-                      isActive ? "bg-brand/10 text-brand" : "bg-surface-2 text-ink-3"
-                    )}
-                  >
-                    {n}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 lg:pb-0">
-            <div className="relative min-w-[210px] flex-1 sm:flex-initial">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
-              <input
-                aria-label="Search"
-                className="h-9 w-full rounded-xl border border-line/80 bg-surface-2/40 pl-9 pr-3 text-xs text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 sm:w-64"
-                placeholder="Search student, roll number, activity..."
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-              />
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <Filter className="size-3.5 text-ink-3" aria-hidden="true" />
-              <select
-                aria-label="Filter by Category"
-                className="h-9 rounded-xl border border-line/80 bg-surface-2/40 px-3 text-xs font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-              >
-                <option value="All">All Categories</option>
-                {EXPERIENCE_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
+      <Card className="overflow-hidden">
+        <div className="space-y-3 border-b border-line p-3 sm:p-4">
+          <div className="flex flex-col gap-3 @4xl:flex-row @4xl:items-center @4xl:justify-between">
+            <div className="overflow-x-auto">
+              <div className="p-segment" role="tablist" aria-label="Status">
+                {tabs.map(([t, label]) => (
+                  <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => go(() => setTab(t))}>
+                    {label} <span className="p-count">{t === "All" ? matched.length : matched.filter((x) => x.status === t).length}</span>
+                  </button>
                 ))}
-              </select>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <SearchField id="ex-search" label="Search activities" value={text} onChange={(v) => go(() => setText(v))} placeholder="Search student or activity…" className="flex-[1_1_16rem] @4xl:w-72 @4xl:flex-none" />
+              <FilterSelect id="ex-category" label="Category" value={category} onChange={(v) => go(() => setCategory(v))} allLabel="All categories" options={EXPERIENCE_CATEGORIES} />
             </div>
           </div>
+          {filtered ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {text ? <FilterChip label={`“${text}”`} onRemove={() => go(() => setText(""))} /> : null}
+              {category !== "All" ? <FilterChip label={category} onRemove={() => go(() => setCategory("All"))} /> : null}
+            </div>
+          ) : null}
         </div>
 
-        <CardBody className="p-0">
-          {!shown.length ? (
-            <div className="p-8 text-center">
-              <EmptyState
-                title={tab === "Pending" ? "Nothing to verify" : tab === "Verified" ? "No verified activities yet" : "No matching activities"}
-                body={
-                  tab === "Pending"
-                    ? "When students submit co-curricular activities, they will appear here for verification."
-                    : "Try adjusting your search keywords or category filter."
-                }
-              />
-            </div>
-          ) : (
-            <ul className="divide-y divide-line">
-              {shown.map((x) => (
-                <li key={x.id} className="p-5 transition-colors hover:bg-surface-2/40">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex items-start gap-3.5 min-w-0">
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand/10 font-bold text-brand text-xs ring-2 ring-brand/20">
-                        {x.studentName ? x.studentName.split(" ").map((n) => n[0]).slice(0, 2).join("").toUpperCase() : "ST"}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-ink">{x.studentName}</span>
-                          {x.rollNo ? <Badge tone="neutral" className="text-[11px] font-mono">{x.rollNo}</Badge> : null}
-                          <span className="text-xs text-ink-3">· submitted {date(x.createdAt)}</span>
-                        </div>
-
-                        <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                          <h3 className="text-base font-semibold text-ink">{x.title}</h3>
-                          <Badge tone="neutral">{x.category}</Badge>
-                          <Badge tone={TONE[x.status]}>
-                            {x.status === "Rejected" ? "Sent back" : x.status === "Pending" ? "To verify" : "Verified"}
-                          </Badge>
-                        </div>
-
-                        <p className="mt-1 text-sm text-ink-2">
-                          <span className="font-medium text-ink">{x.role}</span>
-                          {x.organisation ? ` · ${x.organisation}` : ""}
-                          <span className="text-ink-3"> ({x.period})</span>
-                        </p>
-
-                        {x.description ? (
-                          <div className="mt-3 rounded-xl border border-line bg-surface-2/60 p-3 text-sm text-ink-2">
-                            <p className="font-medium text-xs text-ink-3 uppercase tracking-wider mb-1">Key Achievement / Impact</p>
-                            {x.description}
+        {!shown.length ? (
+          <div className="p-6">
+            <EmptyState
+              title={filtered ? "No matching activities" : tab === "Pending" ? "Nothing to verify" : tab === "Verified" ? "No verified activities yet" : tab === "Rejected" ? "Nothing sent back" : "No activities yet"}
+              body={filtered ? "Try another category, status or search term." : "Activities that students submit appear here for verification."}
+              action={
+                filtered ? (
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      go(() => {
+                        setText("");
+                        setCategory("All");
+                      })
+                    }
+                  >
+                    <Fi name="rotate-left" /> Reset filters
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
+        ) : (
+          <>
+            <div className="hidden overflow-x-auto @3xl:block">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-surface-2/60 text-xs font-medium text-ink-2">
+                  <tr>
+                    <th scope="col" className="px-4 py-3">Student</th>
+                    <th scope="col" className="px-4 py-3">Activity</th>
+                    <th scope="col" className="hidden px-4 py-3 @5xl:table-cell">Category</th>
+                    <th scope="col" className="hidden px-4 py-3 @5xl:table-cell">Submitted</th>
+                    <th scope="col" className="px-4 py-3">Status</th>
+                    <th scope="col" className="px-4 py-3 text-right">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {paged.map((x) => (
+                    <tr key={x.id}>
+                      <td className="px-4 py-3">
+                        <div className="flex min-w-40 max-w-60 items-center gap-3">
+                          <PersonAvatar name={x.studentName || "Student"} size="sm" />
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-ink">{x.studentName}</p>
+                            {x.rollNo ? <p className="truncate text-xs text-ink-3">{x.rollNo}</p> : null}
                           </div>
-                        ) : null}
-
-                        <div className="mt-3 flex flex-wrap items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => setViewingCertificate(x)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-brand shadow-xs transition hover:bg-surface-2 cursor-pointer"
-                          >
-                            <Award className="size-3.5" aria-hidden="true" />
-                            View Evidence Certificate
-                          </button>
-
-                          {x.link ? (
-                            <a
-                              href={x.link}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-xs text-ink-3 hover:text-brand hover:underline"
-                              title="Direct external link"
-                            >
-                              <ExternalLink className="size-3" aria-hidden="true" />
-                              External proof
-                            </a>
-                          ) : null}
-
-                          {x.status !== "Pending" && x.reviewedAt ? (
-                            <span className="text-xs text-ink-3">
-                              {x.status === "Verified" ? "Verified" : "Sent back"} by {x.reviewerName} ({x.reviewerRole}) on {date(x.reviewedAt)}
-                              {x.reviewNote ? ` — "${x.reviewNote}"` : ""}
-                            </span>
-                          ) : null}
                         </div>
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-2 sm:self-start">
-                      {x.status !== "Verified" ? (
-                        <Button
-                          size="sm"
-                          onClick={() => setDeciding({ item: x, decision: "Verified" })}
-                          className="gap-1.5 bg-teal hover:bg-teal/90 text-white border-transparent"
-                        >
-                          <Check className="size-4" /> Verify
-                        </Button>
-                      ) : null}
-                      {x.status !== "Rejected" ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => setDeciding({ item: x, decision: "Rejected" })}
-                          className="gap-1.5"
-                        >
-                          <RotateCcw className="size-3.5 text-rose" /> Send back
-                        </Button>
-                      ) : null}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Delete ${x.title}`}
-                        onClick={() => setRemoving(x)}
-                        className="text-ink-3 hover:text-rose hover:bg-rose-soft"
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
-                  </div>
+                      </td>
+                      <td className="max-w-72 px-4 py-3">
+                        <button type="button" onClick={() => setPreviewId(x.id)} className="block max-w-full truncate text-left font-medium text-ink hover:text-brand">
+                          {x.title}
+                        </button>
+                        <p className="truncate text-xs text-ink-3">{[x.role, x.organisation].filter(Boolean).join(" · ") || x.period}</p>
+                      </td>
+                      <td className="hidden px-4 py-3 text-ink-2 @5xl:table-cell">{x.category}</td>
+                      <td className="hidden whitespace-nowrap px-4 py-3 text-ink-2 @5xl:table-cell">{date(x.createdAt)}</td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <Badge tone={TONE[x.status]}>{REVIEW_LABEL[x.status]}</Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {x.status !== "Verified" ? (
+                            <Button size="sm" onClick={() => setDeciding({ item: x, decision: "Verified" })}>
+                              Verify
+                            </Button>
+                          ) : null}
+                          <button type="button" className="p-icon-action" onClick={() => setPreviewId(x.id)} aria-label={`Preview ${x.title}`} title="Preview">
+                            <Fi name="eye" />
+                          </button>
+                          <button type="button" className="p-icon-action" data-tone="danger" onClick={() => setRemoving(x)} aria-label={`Delete ${x.title}`} title="Delete">
+                            <Fi name="trash" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="divide-y divide-line @3xl:hidden">
+              {paged.map((x) => (
+                <li key={x.id}>
+                  <button type="button" onClick={() => setPreviewId(x.id)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-surface-2/60">
+                    <PersonAvatar name={x.studentName || "Student"} size="sm" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium text-ink">{x.title}</span>
+                      <span className="block truncate text-xs text-ink-3">{x.studentName}</span>
+                    </span>
+                    <Badge tone={TONE[x.status]}>{REVIEW_LABEL[x.status]}</Badge>
+                  </button>
                 </li>
               ))}
             </ul>
-          )}
-        </CardBody>
+          </>
+        )}
+        <Pager page={current} pageSize={PAGE_SIZE} total={shown.length} noun="activities" onPage={setPage} />
       </Card>
 
-      {deciding ? <DecisionDialog {...deciding} onClose={() => setDeciding(null)} /> : null}
+      <SideDrawer open={Boolean(preview)} onClose={() => setPreviewId(null)} label="Activity details" icon="medal" labelledBy="ex-preview">
+        {preview ? (
+          <>
+            <div className={drawerBodyClass}>
+              <div>
+                <Badge tone={TONE[preview.status]}>{REVIEW_LABEL[preview.status]}</Badge>
+                <h2 id="ex-preview" className="mt-2 text-lg font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
+                  {preview.title}
+                </h2>
+                <p className="text-sm text-ink-3">
+                  {preview.studentName}
+                  {preview.rollNo ? ` · ${preview.rollNo}` : ""}
+                </p>
+              </div>
+              <DetailList
+                rows={[
+                  ["Category", preview.category],
+                  ["Role", preview.role],
+                  ["Organisation", preview.organisation],
+                  ["Period", preview.period],
+                  ["Submitted", date(preview.createdAt)],
+                  ["Reviewed by", preview.status !== "Pending" && preview.reviewedAt ? `${preview.reviewerName} (${preview.reviewerRole}), ${date(preview.reviewedAt)}` : ""],
+                  ["Review note", preview.reviewNote ?? ""],
+                ]}
+              />
+              {preview.description ? (
+                <section>
+                  <h3 className="eyebrow mb-2">What they achieved</h3>
+                  <p className="whitespace-pre-line text-sm leading-relaxed text-ink-2 [overflow-wrap:anywhere]">{preview.description}</p>
+                </section>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                {preview.link ? (
+                  <LinkChip href={preview.link} icon="link-alt">
+                    Open evidence
+                  </LinkChip>
+                ) : (
+                  <p className="text-sm text-ink-3">No evidence link was added.</p>
+                )}
+              </div>
+            </div>
+            <div className={drawerFooterClass}>
+              {preview.status !== "Verified" ? (
+                <Button onClick={() => setDeciding({ item: preview, decision: "Verified" })}>
+                  <Fi name="check" /> Verify
+                </Button>
+              ) : null}
+              {preview.status !== "Rejected" ? (
+                <Button variant="secondary" onClick={() => setDeciding({ item: preview, decision: "Rejected" })}>
+                  <Fi name="rotate-left" /> Send back
+                </Button>
+              ) : null}
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setPreviewId(null);
+                  setViewingCertificate(preview);
+                }}
+              >
+                <Fi name="diploma" /> Certificate
+              </Button>
+            </div>
+          </>
+        ) : null}
+      </SideDrawer>
 
-      {removing ? (
-        <Modal title="Delete activity entry?" onClose={() => setRemoving(null)}>
-          <p className="text-sm text-ink-2">
-            Are you sure you want to permanently delete <strong className="text-ink">“{removing.title}”</strong> submitted by <strong className="text-ink">{removing.studentName}</strong>? This action cannot be undone.
-          </p>
-          <div className="mt-5 flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setRemoving(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              disabled={removeMutation.isPending}
-              onClick={() => removeMutation.mutate(removing.id)}
-            >
-              {removeMutation.isPending ? <Spinner /> : <Trash2 className="size-4" />} Delete entry
-            </Button>
-          </div>
-        </Modal>
+      {deciding ? (
+        <DecisionDialog
+          {...deciding}
+          onClose={() => setDeciding(null)}
+          onSaved={() => {
+            show(deciding.decision === "Verified" ? "Activity verified." : "Sent back to the student.");
+            setPreviewId(null);
+          }}
+        />
       ) : null}
+
+      <ConfirmDialog
+        open={Boolean(removing)}
+        onClose={() => setRemoving(null)}
+        onConfirm={() => removing && removeMutation.mutate(removing.id)}
+        busy={removeMutation.isPending}
+        title="Delete this activity?"
+        body={
+          <>
+            <strong className="font-semibold text-ink">{removing?.title}</strong>, submitted by {removing?.studentName}, will be deleted. This can’t be undone.
+          </>
+        }
+        confirmLabel="Delete activity"
+      />
 
       {viewingCertificate ? <EvidenceCertificateModal item={viewingCertificate} onClose={() => setViewingCertificate(null)} /> : null}
     </div>
   );
 }
 
-function DecisionDialog({ item, decision, onClose }: { item: ExperienceItem; decision: "Verified" | "Rejected"; onClose: () => void }) {
+function DecisionDialog({ item, decision, onClose, onSaved }: { item: ExperienceItem; decision: "Verified" | "Rejected"; onClose: () => void; onSaved: () => void }) {
   const qc = useQueryClient();
   const [note, setNote] = useState("");
   const save = useMutation({
     mutationFn: () => apiFetch(`/api/v1/experience/${encodeURIComponent(item.id)}/review`, ExperienceItem, { method: "POST", body: { decision, note } }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: KEY });
+      onSaved();
       onClose();
     },
   });
   const { fields, message } = problemOf(save.error, "Could not save your decision. Try again.");
+  const verify = decision === "Verified";
   return (
-    <Modal title={decision === "Verified" ? "Verify this activity" : "Send back to the student"} onClose={onClose}>
+    <FormDialog open onClose={onClose} title={verify ? "Verify this activity" : "Send back to the student"} description={`${item.studentName}: ${item.title} (${item.period})`} icon={verify ? "badge-check" : "rotate-left"} tone={verify ? "teal" : "amber"}>
       <form
-        className="space-y-4"
+        className="flex min-h-0 flex-1 flex-col"
         onSubmit={(e) => {
           e.preventDefault();
           save.mutate();
         }}
       >
-        <p className="text-sm text-ink-2">
-          <span className="font-medium text-ink">{item.studentName}</span>: {item.title} ({item.period})
-        </p>
-        <Field label={decision === "Verified" ? "Note for the student (optional)" : "What should the student fix?"} htmlFor="ex-note" error={fields.note}>
-          <textarea id="ex-note" rows={3} maxLength={500} required={decision === "Rejected"} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
-        {message ? (
-          <p role="alert" className="text-sm text-rose">
-            {message}
-          </p>
-        ) : null}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
+        <div className={dialogBodyClass}>
+          <Field label={verify ? "Note for the student (optional)" : "What should the student fix?"} htmlFor="ex-note" error={fields.note}>
+            <textarea id="ex-note" rows={3} maxLength={500} required={!verify} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+          {message ? (
+            <p role="alert" className="text-sm text-rose">
+              {message}
+            </p>
+          ) : null}
+        </div>
+        <div className={dialogFooterClass}>
+          <Button variant="secondary" onClick={onClose} disabled={save.isPending}>
             Cancel
           </Button>
-          <Button type="submit" variant={decision === "Verified" ? "primary" : "danger"} disabled={save.isPending}>
-            {save.isPending ? <Spinner /> : null} {decision === "Verified" ? "Verify" : "Send back"}
+          <Button type="submit" disabled={save.isPending}>
+            {save.isPending ? <Spinner /> : <Fi name={verify ? "check" : "paper-plane"} />} {verify ? "Verify" : "Send back"}
           </Button>
         </div>
       </form>
-    </Modal>
+    </FormDialog>
   );
 }
 

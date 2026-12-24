@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/primitives";
 import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
+import { DialogLayer, Toast, useToast } from "./portal-kit";
 
 type StudentTab = "active" | "competencies" | "roadmap" | "attendance";
 
@@ -107,7 +108,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
   const [newPatient, setNewPatient] = useState({ bed: "", name: "", age: "", diagnosis: "", complaints: "", faculty: "" });
   const [newProcedure, setNewProcedure] = useState({ code: "", name: "", level: "Performs", notes: "", supervisor: "" });
   const [viewingSkillNotes, setViewingSkillNotes] = useState<ProcedureSkill | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const { toast, show, dismiss } = useToast();
 
   // ── 1. Fetch Dynamic Rotations Records from API ──
   const { data: apiData, isLoading: isApiLoading, error: rotationError, refetch: retryRotations } = useQuery({
@@ -202,8 +203,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
   });
 
   const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3500);
+    show(msg);
   };
 
   // ── 4. Compute Dynamic Rotation Roadmap ──
@@ -351,12 +351,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
   return (
     <div className="space-y-6 pb-12">
       {/* Toast Notification */}
-      {toast ? (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl bg-brand px-4 py-3 text-xs font-medium text-white shadow-xl animate-in slide-in-from-bottom-2">
-          <Check className="size-4" />
-          <span>{toast}</span>
-        </div>
-      ) : null}
+      <Toast toast={toast} onDismiss={dismiss} />
 
       {/* ── 1. Top KPI Summary Cards (Matches standard portal styling) ── */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -1139,7 +1134,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
 
       {/* ── MODAL: CLERK BEDSIDE PATIENT ── */}
       {caseModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+        <DialogLayer onClose={() => setCaseModalOpen(false)} label="Clerk bedside patient">
           <Card className="w-full max-w-lg p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <div>
@@ -1237,12 +1232,12 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
               </Button>
             </div>
           </Card>
-        </div>
+        </DialogLayer>
       )}
 
       {/* ── MODAL: SUBMIT DOPS SKILL ── */}
       {procedureModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+        <DialogLayer onClose={() => setProcedureModalOpen(false)} label="Submit procedural skill">
           <Card className="w-full max-w-lg p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <div>
@@ -1341,12 +1336,12 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
               </Button>
             </div>
           </Card>
-        </div>
+        </DialogLayer>
       )}
 
       {/* ── MODAL: VIEW CLINICAL REFLECTION & NOTES ── */}
       {viewingSkillNotes && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+        <DialogLayer onClose={() => setViewingSkillNotes(null)} label="Skill notes">
           <Card className="w-full max-w-lg p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <div>
@@ -1406,7 +1401,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
               </div>
             </div>
           </Card>
-        </div>
+        </DialogLayer>
       )}
     </div>
   );
