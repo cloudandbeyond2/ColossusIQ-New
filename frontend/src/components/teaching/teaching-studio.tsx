@@ -5,7 +5,7 @@ import { useState, useMemo, type KeyboardEvent } from "react";
 import { z } from "zod";
 import { ChevronLeft, ChevronRight, RotateCcw } from "@/components/ui/fi-icons";
 import { apiFetch, ApiError } from "@/lib/api/client";
-import { ILLUSTRATIONS, SavedOutline, StaffSummary, TeachingPack, TeachingSources, type Illustration } from "@/lib/api/teaching-schemas";
+import { ILLUSTRATIONS, SavedOutline, SavedTeachingPack, SavedTeachingPackSummary, StaffSummary, TeachingPack, TeachingSources, type Illustration } from "@/lib/api/teaching-schemas";
 import { TopicIllustration } from "@/components/learning/illustration";
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { AiLabel } from "@/components/ui/notices";
@@ -31,13 +31,40 @@ const LENGTHS = [40, 50, 60, 90, 120];
 const ILL_LABEL: Record<Illustration, string> = { flow: "Flow", layers: "Layers", cycle: "Cycle" };
 
 export function TeachingStudioModule() {
+  const qc = useQueryClient();
   const sources = useQuery({ queryKey: ["teaching-sources"], queryFn: () => apiFetch("/api/v1/teaching/sources", TeachingSources) });
   const shared = useQuery({ queryKey: ["teaching-summaries"], queryFn: () => apiFetch("/api/v1/teaching/summaries", z.array(StaffSummary)) });
-  const [mainTab, setMainTab] = useState<"builder" | "history">("builder");
+  const savedPacks = useQuery({ queryKey: ["teaching-packs"], queryFn: () => apiFetch("/api/v1/teaching/packs", z.array(SavedTeachingPackSummary)) });
+  const [mainTab, setMainTab] = useState<"builder" | "packs" | "history">("builder");
   const [pack, setPack] = useState<TeachingPack | null>(null);
   const [tab, setTab] = useState<TabKey>("basics");
   const [illustration, setIllustration] = useState<Illustration>("flow");
   const [board, setBoard] = useState(false);
+
+  const openSavedPack = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/v1/teaching/packs/${id}`, SavedTeachingPack),
+    onSuccess: (res) => {
+      setPack(res.pack);
+      setIllustration(res.pack.illustration);
+      setTab("basics");
+      setMainTab("builder");
+    },
+  });
+
+  const deleteSavedPack = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/v1/teaching/packs/${id}`, z.object({ ok: z.boolean() }), { method: "DELETE" }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["teaching-packs"] }),
+  });
+
+  const [packSaved, setPackSaved] = useState(false);
+  const saveCurrentPack = useMutation({
+    mutationFn: (p: TeachingPack) => apiFetch("/api/v1/teaching/packs", z.object({ id: z.string().nullable() }), { method: "POST", body: p }),
+    onSuccess: () => {
+      setPackSaved(true);
+      setTimeout(() => setPackSaved(false), 2000);
+      void qc.invalidateQueries({ queryKey: ["teaching-packs"] });
+    },
+  });
 
   if (sources.isLoading) return <TemplateSkeleton />;
   if (sources.isError) return <LoadError error={sources.error} onRetry={() => void sources.refetch()} />;
@@ -66,6 +93,34 @@ export function TeachingStudioModule() {
         <button
           type="button"
           role="tab"
+          id="tab-packs"
+          aria-selected={mainTab === "packs"}
+          aria-controls="panel-packs"
+          onClick={() => setMainTab("packs")}
+          className={cn(
+            "inline-flex items-center gap-2 border-b-2 px-5 py-3.5 text-sm font-semibold transition-all",
+            mainTab === "packs"
+              ? "border-brand text-brand"
+              : "border-transparent text-ink-3 hover:border-line hover:text-ink"
+          )}
+        >
+          <Fi name="book-open-cover" className="text-base" />
+          <span>Saved packs</span>
+          {savedPacks.data && savedPacks.data.length > 0 && (
+            <span
+              className={cn(
+                "rounded-full px-2 py-0.5 text-xs font-semibold transition-colors",
+                mainTab === "packs" ? "bg-brand text-white" : "bg-surface-2 text-ink-2"
+              )}
+            >
+              {savedPacks.data.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
           id="tab-history"
           aria-selected={mainTab === "history"}
           aria-controls="panel-history"
@@ -80,6 +135,57 @@ export function TeachingStudioModule() {
         <div id="panel-history" role="tabpanel" aria-labelledby="tab-history">
           <SharedSummariesHistory sources={sources.data} />
         </div>
+      ) : mainTab === "packs" ? (
+        <div id="panel-packs" role="tabpanel" aria-labelledby="tab-packs">
+          <Card>
+            <CardHeader title="Saved teaching packs" subtitle="Reopen any previously generated subject or chapter in the 6-tab studio without regenerating" />
+            <CardBody>
+              {savedPacks.isLoading ? (
+                <div className="flex items-center gap-2 text-sm text-ink-3">
+                  <Spinner /> Loading saved packs…
+                </div>
+              ) : !savedPacks.data?.length ? (
+                <EmptyState
+                  title="No saved packs yet"
+                  body="Build a teaching pack from a course chapter or any topic — it will be saved here automatically so you can reopen it anytime."
+                />
+              ) : (
+                <ul className="divide-y divide-line">
+                  {savedPacks.data.map((sp) => (
+                    <li key={sp.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-ink">{sp.topic}</p>
+                        <p className="mt-0.5 text-xs text-ink-3">
+                          {sp.courseTitle ? `${sp.courseCode ? `${sp.courseCode} · ` : ""}${sp.courseTitle}` : sp.department} · {sp.minutes} min · Saved {new Date(sp.updatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          disabled={openSavedPack.isPending}
+                          onClick={() => openSavedPack.mutate(sp.id)}
+                        >
+                          {openSavedPack.isPending && openSavedPack.variables === sp.id ? <Spinner /> : <Fi name="eye" />}
+                          Open in 6-tab view
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-rose hover:bg-rose-soft hover:text-rose"
+                          disabled={deleteSavedPack.isPending && deleteSavedPack.variables === sp.id}
+                          onClick={() => deleteSavedPack.mutate(sp.id)}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardBody>
+          </Card>
+        </div>
       ) : (
         <div id="panel-builder" role="tabpanel" aria-labelledby="tab-builder" className="space-y-6">
           <Chooser
@@ -88,6 +194,7 @@ export function TeachingStudioModule() {
               setPack(p);
               setIllustration(p.illustration);
               setTab("basics");
+              void qc.invalidateQueries({ queryKey: ["teaching-packs"] });
             }}
           />
 
@@ -113,9 +220,20 @@ export function TeachingStudioModule() {
                       {pack.draft ? <Badge tone="amber">Generic draft — add your own notes</Badge> : <Badge tone="teal">From your course content</Badge>}
                     </div>
                   </div>
-                  <Button variant="gold" size="lg" onClick={openBoard}>
-                    <Fi name="chalkboard-user" /> Open smart board
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="lg"
+                      disabled={saveCurrentPack.isPending}
+                      onClick={() => saveCurrentPack.mutate({ ...pack, illustration })}
+                    >
+                      {saveCurrentPack.isPending ? <Spinner /> : <Fi name={packSaved ? "check" : "bookmark"} />}
+                      {packSaved ? "Saved to packs" : "Save pack"}
+                    </Button>
+                    <Button variant="gold" size="lg" onClick={openBoard}>
+                      <Fi name="chalkboard-user" /> Open smart board
+                    </Button>
+                  </div>
                 </div>
                 <div className="overflow-x-auto border-t border-line p-3">
                   <div role="tablist" aria-label="Teaching pack" className="p-segment" onKeyDown={(e) => tabKeys(e, tab, setTab)}>

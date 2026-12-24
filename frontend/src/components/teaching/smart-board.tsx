@@ -25,6 +25,55 @@ interface Slide {
   render: (dark: boolean) => ReactNode;
 }
 
+function splitWorkedSteps(text: string): Array<{ label: string; body: string }> | null {
+  const parts = text
+    .split(/(?=\bStep\s+\d+\s*[:.\-–])/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (parts.length < 2) return null;
+  const steps: Array<{ label: string; body: string }> = [];
+  for (const part of parts) {
+    const m = /^(Step\s+\d+)\s*[:.\-–]\s*([\s\S]+)$/i.exec(part);
+    if (!m) return null;
+    steps.push({ label: m[1]!, body: m[2]!.trim() });
+  }
+  return steps;
+}
+
+function WorkedExampleBody({ example, dark }: { example: string; dark: boolean }) {
+  const steps = splitWorkedSteps(example);
+  if (!steps) {
+    return (
+      <div className={cn("mt-6 max-w-5xl text-xl", dark && "board-md")}>
+        <SafeMarkdown className="text-[1.15rem] leading-8">{example}</SafeMarkdown>
+      </div>
+    );
+  }
+  return (
+    <ol className="mt-6 max-w-5xl space-y-3">
+      {steps.map((st, i) => (
+        <li
+          key={`${st.label}-${i}`}
+          className={cn(
+            "flex items-start gap-4 rounded-2xl p-4",
+            dark ? "bg-white/8 ring-1 ring-white/15" : "border border-line bg-white",
+          )}
+        >
+          <span
+            className={cn(
+              "shrink-0 rounded-lg px-3 py-1 font-sans text-sm font-bold uppercase tracking-wide",
+              dark ? "bg-[#e0b453] text-[#0f1530]" : "bg-brand text-white",
+            )}
+          >
+            {st.label}
+          </span>
+          <p className={cn("text-xl leading-relaxed", dark ? "text-white/95" : "text-ink")}>{st.body}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function useSlides(pack: TeachingPack): Slide[] {
   return useMemo(() => {
     const H = ({ children, dark }: { children: ReactNode; dark: boolean }) => <p className={cn("font-sans tabular-nums text-sm uppercase tracking-[0.12em]", dark ? "text-[#e0b453]" : "text-amber")}>{children}</p>;
@@ -86,7 +135,7 @@ function useSlides(pack: TeachingPack): Slide[] {
           <div>
             <H dark={dark}>The idea in one picture</H>
             <div className="mt-10">
-              <TopicIllustration title={pack.topic} points={pack.keyPoints} kind={pack.illustration} board={dark} />
+              <TopicIllustration title={pack.topic} points={pack.basics.bigIdea.length ? pack.basics.bigIdea : pack.keyPoints} kind={pack.illustration} board={dark} />
             </div>
           </div>
         ),
@@ -136,9 +185,7 @@ function useSlides(pack: TeachingPack): Slide[] {
         render: (dark) => (
           <div>
             <H dark={dark}>Worked example</H>
-            <div className={cn("mt-6 max-w-5xl text-xl", dark && "board-md")}>
-              <SafeMarkdown className="text-[1.15rem] leading-8">{pack.example}</SafeMarkdown>
-            </div>
+            <WorkedExampleBody example={pack.example} dark={dark} />
           </div>
         ),
       });
@@ -175,7 +222,7 @@ function useSlides(pack: TeachingPack): Slide[] {
           <div>
             <H dark={dark}>What we covered</H>
             <ul className="mt-6 space-y-4 text-2xl leading-snug">
-              {pack.keyPoints.map((p) => (
+              {(pack.summaryPoints?.length ? pack.summaryPoints : pack.keyPoints).map((p) => (
                 <li key={p} className="flex gap-4">
                   <Fi name="check" className={cn("mt-1.5", dark ? "text-[#5ee1d0]" : "text-teal")} /> {p}
                 </li>

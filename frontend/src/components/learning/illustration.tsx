@@ -28,19 +28,19 @@ export function TopicIllustration({ title, points, kind, board = false, classNam
 function Flow({ title, items, board }: { title: string; items: string[]; board: boolean }) {
   return (
     <div>
-      <p className={cn("mb-4 text-center font-sans tabular-nums text-[11px] uppercase tracking-[0.1em]", board ? "text-white/60" : "text-ink-3")}>{title} · step by step</p>
+      <p className={cn("mb-6 text-center font-sans tabular-nums uppercase tracking-[0.1em]", board ? "text-sm font-semibold text-white/70" : "text-[11px] text-ink-3")}>{title} · step by step</p>
       <ol className="flex flex-col items-stretch gap-3 md:flex-row md:items-stretch md:gap-0">
         {items.map((p, i) => (
           <li key={p} className="flex flex-col items-center md:flex-1 md:flex-row" aria-hidden>
-            <div className={cn("relative w-full rounded-2xl p-4 pt-7 text-center shadow-sm", board ? "bg-white/10 text-white ring-1 ring-white/15" : "border border-line bg-surface text-ink")}>
-              <span className="absolute -top-4 left-1/2 flex size-8 -translate-x-1/2 items-center justify-center rounded-full font-sans tabular-nums text-sm font-semibold text-white shadow" style={{ background: COLORS[i % COLORS.length] }}>
+            <div className={cn("relative flex w-full items-center justify-center rounded-2xl text-center shadow-sm", board ? "min-h-36 bg-white/10 p-6 pt-9 text-white ring-1 ring-white/15" : "border border-line bg-surface p-4 pt-7 text-ink")}>
+              <span className={cn("absolute left-1/2 flex -translate-x-1/2 items-center justify-center rounded-full font-sans tabular-nums font-semibold text-white shadow", board ? "-top-5 size-10 text-base" : "-top-4 size-8 text-sm")} style={{ background: COLORS[i % COLORS.length] }}>
                 {i + 1}
               </span>
-              <p className="text-[13.5px] leading-relaxed">{p}</p>
+              <p className={cn(board ? "text-xl font-semibold leading-snug" : "text-[13.5px] leading-relaxed")}>{p}</p>
             </div>
             {i < items.length - 1 ? (
-              <span className={cn("my-1 flex rotate-90 items-center justify-center md:mx-1 md:my-0 md:rotate-0", board ? "text-white/50" : "text-ink-3")}>
-                <Fi name="arrow-right" className="text-lg" />
+              <span className={cn("my-1 flex rotate-90 items-center justify-center md:mx-2 md:my-0 md:rotate-0", board ? "text-white/60" : "text-ink-3")}>
+                <Fi name="arrow-right" className={board ? "text-2xl" : "text-lg"} />
               </span>
             ) : null}
           </li>
@@ -62,11 +62,11 @@ function Layers({ title, items, board }: { title: string; items: string[]; board
         return (
           <div
             key={p}
-            className="flex items-center gap-3 rounded-xl px-4 py-3 text-white shadow-sm"
+            className={cn("flex items-center gap-3 rounded-xl text-white shadow-sm", board ? "px-5 py-4" : "px-4 py-3")}
             style={{ width: `${width}%`, backgroundImage: `linear-gradient(100deg, ${COLORS[i % COLORS.length]}, ${COLORS[(i + 1) % COLORS.length]})` }}
           >
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/20 font-sans tabular-nums text-xs font-semibold">{i + 1}</span>
-            <span className="text-[13.5px] leading-snug">{p}</span>
+            <span className={cn("flex shrink-0 items-center justify-center rounded-full bg-white/20 font-sans tabular-nums font-semibold", board ? "size-9 text-sm" : "size-7 text-xs")}>{i + 1}</span>
+            <span className={cn("leading-snug", board ? "text-lg font-semibold" : "text-[13.5px]")}>{p}</span>
           </div>
         );
       })}
@@ -104,7 +104,7 @@ function Cycle({ title, items, board }: { title: string; items: string[]; board:
           return (
             <div
               key={p}
-              className={cn("absolute w-[30%] -translate-x-1/2 -translate-y-1/2 rounded-xl p-3 text-[12.5px] leading-snug shadow-sm", board ? "bg-white/10 text-white ring-1 ring-white/15 backdrop-blur" : "border border-line bg-surface text-ink")}
+              className={cn("absolute w-[30%] -translate-x-1/2 -translate-y-1/2 rounded-xl shadow-sm", board ? "bg-white/10 p-4 text-base font-semibold leading-snug text-white ring-1 ring-white/15 backdrop-blur" : "border border-line bg-surface p-3 text-[12.5px] leading-snug text-ink")}
               style={{ left: `${50 + 36 * Math.cos(a)}%`, top: `${50 + 38 * Math.sin(a)}%` }}
             >
               <span className="mb-1 flex size-6 items-center justify-center rounded-full font-sans tabular-nums text-[11px] font-semibold text-white" style={{ background: COLORS[i % COLORS.length] }}>
