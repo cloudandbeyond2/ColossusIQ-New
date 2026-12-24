@@ -1205,12 +1205,18 @@ export async function getFacultyAllocationProfile(
           const extraSlots = EXTRA_TIMETABLE_SLOTS[facultyKey] ?? [];
           timetable.push(...extraSlots);
 
+          const sessionDept =
+            "department" in session && typeof session.department === "string" && session.department.trim()
+              ? session.department.trim()
+              : undefined;
+          const resolvedDept = sessionDept || facCourses[0]?.department?.name || "Computer Science & Engineering";
+
           return {
             facultyId: session.sub,
             name: session.name || facCourses[0]?.facultyName || "Faculty",
             designation: "Associate Professor",
-            department: facCourses[0]?.department?.name || "Computer Science & Engineering",
-            departmentCode: facCourses[0]?.department?.name?.includes("Computer") ? "CSE" : "DEPT",
+            department: resolvedDept,
+            departmentCode: resolvedDept.includes("Computer") ? "CSE" : "DEPT",
             stream: streamName,
             totalTeachingLoad,
             totalStudents,
