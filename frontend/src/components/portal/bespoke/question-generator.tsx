@@ -111,7 +111,9 @@ export function QuestionGeneratorModule({}: { role?: string }) {
 
   // ── Form State (matches original GeneratorTemplate) ──
   const [selectedCourse, setCourse] = useState("");
-  const course = selectedCourse || courseList[0] || FALLBACK_COURSES[0]!;
+  const isManualTopic = selectedCourse === "__manual__";
+  const [manualTopic, setManualTopic] = useState("");
+  const course = isManualTopic ? manualTopic : selectedCourse || courseList[0] || FALLBACK_COURSES[0]!;
   const [examType, setExamType] = useState<string>("Internal Assessment I");
   const [units, setUnits] = useState<string>(UNITS_OPTIONS[0]!);
   const [marks, setMarks] = useState<string>("50");
@@ -134,20 +136,18 @@ export function QuestionGeneratorModule({}: { role?: string }) {
       const cleanedPattern = cleanText(pattern, 100) || PATTERN_OPTIONS[0]!;
       const cleanedExamType = examType || "Internal Assessment I";
 
-      // 1. Generate with AI
-      const genRes = await apiFetch("/api/v1/ai/generate", z.object({
+      // 1. Generate with real Gemini AI
+      const genRes = await apiFetch("/api/v1/faculty/question-papers/generate", z.object({
         agent: z.string().optional(),
         markdown: z.string(),
       }), {
         method: "POST",
         body: {
-          module: "question-generator",
-          inputs: {
-            course: cleanedCourse,
-            units: cleanedUnits,
-            marks: cleanedMarks,
-            pattern: cleanedPattern,
-          },
+          course: cleanedCourse,
+          examType: cleanedExamType,
+          units: cleanedUnits,
+          marks: cleanedMarks,
+          pattern: cleanedPattern,
         },
       });
 
@@ -307,12 +307,12 @@ export function QuestionGeneratorModule({}: { role?: string }) {
                   generateMutation.mutate();
                 }}
               >
-                {/* Course Dropdown (populated dynamically from Course Management) */}
+                {/* Course Dropdown */}
                 <Field label="Course" htmlFor="gen-course">
                   <select
                     id="gen-course"
                     className={inputClass}
-                    value={course}
+                    value={isManualTopic ? "__manual__" : course}
                     onChange={(e) => setCourse(e.target.value)}
                   >
                     {courseList.map((c) => (
@@ -320,8 +320,25 @@ export function QuestionGeneratorModule({}: { role?: string }) {
                         {c}
                       </option>
                     ))}
+                    <option value="__manual__">Manual Topic…</option>
                   </select>
                 </Field>
+
+                {isManualTopic && (
+                  <Field label="Manual Topic *" htmlFor="gen-manual-topic">
+                    <input
+                      id="gen-manual-topic"
+                      type="text"
+                      required
+                      maxLength={200}
+                      className={inputClass}
+                      value={manualTopic}
+                      onChange={(e) => setManualTopic(e.target.value)}
+                      placeholder="e.g. CS401 Deep Learning & Transformers"
+                      autoFocus
+                    />
+                  </Field>
+                )}
 
                 {/* Exam Type */}
                 <Field label="Exam Type" htmlFor="gen-exam-type">

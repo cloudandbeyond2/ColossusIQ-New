@@ -285,6 +285,7 @@ import {
   updateQuestionPaper,
   deleteQuestionPaper,
 } from "./question-papers";
+import { QuestionPaperGenInput, aiGenerateQuestionPaper } from "./question-paper-ai";
 
 export interface MockResult {
   status: number;
@@ -2697,6 +2698,18 @@ async function dispatchFaculty(
       records: Array.isArray(rec.records) ? rec.records : [],
     }, session.college, session.sub, session.name);
     return ok({ ok: true, session: saved });
+  }
+
+  // POST /faculty/question-papers/generate — synthesize question paper with Gemini AI
+  if (method === "POST" && segs.length === 3 && segs[1] === "question-papers" && segs[2] === "generate") {
+    const parsed = QuestionPaperGenInput.safeParse(rawBody);
+    if (!parsed.success) {
+      return err(400, "invalid_body", parsed.error.issues[0]?.message ?? "Invalid question paper parameters.");
+    }
+    const res = await aiGenerateQuestionPaper(session, parsed.data);
+    if ("limited" in res) return res.limited;
+    if (!res.ok) return err(res.status, res.code, res.message);
+    return ok({ agent: "exam", markdown: res.markdown });
   }
 
   // GET /faculty/question-papers — question paper history & repository
