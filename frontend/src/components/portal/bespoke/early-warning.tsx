@@ -33,7 +33,6 @@ import {
   PersonAvatar,
   ScoreMeter,
   SearchField,
-  StatTile,
   Toast,
   dialogBodyClass,
   dialogFooterClass,
@@ -219,10 +218,70 @@ export const EarlyWarningModule: FC<{ role: Role }> = () => {
     <div className="@container space-y-6">
       <Toast toast={toast} onDismiss={dismiss} />
 
-      <section aria-label="Early warning overview" className="grid grid-cols-1 gap-3 @min-[19rem]:grid-cols-2 @min-[48rem]:grid-cols-3 @min-[72rem]:grid-cols-5">
-        {d.kpis.map((k, i) => (
-          <StatTile key={k.label} label={k.label} value={k.value} note={k.delta ?? k.hint} tone={k.tone} icon={KPI_ICONS[i] ?? "chart-histogram"} />
-        ))}
+      <section aria-label="Early warning overview" className="grid grid-cols-1 gap-3.5 @min-[19rem]:grid-cols-2 @min-[48rem]:grid-cols-3 @min-[72rem]:grid-cols-5">
+        {d.kpis.map((k, i) => {
+          const iconBg =
+            k.tone === "rose"
+              ? "bg-rose/10 text-rose"
+              : k.tone === "amber"
+              ? "bg-amber/10 text-amber"
+              : k.tone === "sky"
+              ? "bg-sky/10 text-sky"
+              : "bg-teal/10 text-teal";
+          const handleCardClick = () => {
+            if (i === 0) {
+              go(() => {
+                setTab("roster");
+                setRisk(ALL_LEVELS);
+                setStatus(ALL_STATUSES);
+              });
+            } else if (i === 1) {
+              go(() => {
+                setTab("roster");
+                setRisk("Critical");
+                setStatus(ALL_STATUSES);
+              });
+            } else if (i === 2) {
+              go(() => setTab("interventions"));
+            } else if (i === 3) {
+              go(() => {
+                setTab("roster");
+                setRisk(ALL_LEVELS);
+                setStatus("Resolved");
+              });
+            } else if (i === 4) {
+              go(() => setTab("analytics"));
+            }
+          };
+
+          return (
+            <button
+              key={k.label}
+              type="button"
+              onClick={handleCardClick}
+              title={k.hint}
+              className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+            >
+              <div className="flex items-center gap-3">
+                <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl text-base", iconBg)}>
+                  <Fi name={KPI_ICONS[i] ?? "chart-histogram"} />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-ink-2">{k.label}</div>
+                  <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">
+                    {k.value}
+                  </div>
+                </div>
+              </div>
+
+              {(k.delta ?? k.hint) ? (
+                <p className="mt-2.5 truncate text-xs text-ink-3">
+                  {k.delta ?? k.hint}
+                </p>
+              ) : null}
+            </button>
+          );
+        })}
       </section>
 
       <Card className="overflow-hidden">
