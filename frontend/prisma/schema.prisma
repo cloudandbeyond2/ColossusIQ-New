@@ -2782,3 +2782,28 @@ model SavedTeachingPack {
   @@index([collegeId, authorSub, updatedAt(sort: Desc)])
   @@map("teaching_packs")
 }
+
+model RemedialIntervention {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  collegeId          String?  @map("college_id") @db.Uuid
+  sectionId          String   @map("section_id") @db.VarChar(120)
+  sectionName        String   @default("") @map("section_name") @db.VarChar(160)
+  courseCode         String   @default("") @map("course_code") @db.VarChar(32)
+  topic              String   @db.VarChar(255)
+  strategy           String   @default("Remedial Lecture") @db.VarChar(80)
+  date               String   @db.VarChar(20)
+  timeSlot           String   @default("16:00 - 17:00") @map("time_slot") @db.VarChar(60)
+  venue              String   @default("LH-204") @db.VarChar(160)
+  targetStudentCount Int      @default(1) @map("target_student_count")
+  targetStudentNames String[] @default([]) @map("target_student_names")
+  status             String   @default("Scheduled") @db.VarChar(32)
+  facultyNotes       String   @default("") @map("faculty_notes") @db.Text
+  createdBy          String   @default("") @map("created_by") @db.VarChar(120)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([collegeId])
+  @@index([sectionId])
+  @@index([createdAt(sort: Desc)])
+  @@map("remedial_interventions")
+}

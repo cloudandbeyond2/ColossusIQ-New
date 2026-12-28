@@ -52,12 +52,13 @@ export function ClassAnalyticsModule({}: { role?: Role }) {
 
   /* ── 1. Fetch Class Analytics Data ────────────────────────────────────── */
   const { data, isLoading, isError, refetch, isFetching } = useQuery<ClassAnalyticsResponse>({
-    queryKey: ["faculty-class-analytics", selectedSectionId],
+    queryKey: ["faculty-class-analytics", selectedSectionId, assessmentFilter],
     queryFn: () => {
-      const url = selectedSectionId
-        ? `/api/v1/faculty/analytics?sectionId=${encodeURIComponent(selectedSectionId)}`
-        : "/api/v1/faculty/analytics";
-      return apiFetch(url, z.any());
+      const params = new URLSearchParams();
+      if (selectedSectionId) params.set("sectionId", selectedSectionId);
+      if (assessmentFilter && assessmentFilter !== "all") params.set("assessment", assessmentFilter);
+      const qs = params.toString();
+      return apiFetch(qs ? `/api/v1/faculty/analytics?${qs}` : "/api/v1/faculty/analytics", z.any());
     },
   });
 
@@ -97,9 +98,24 @@ export function ClassAnalyticsModule({}: { role?: Role }) {
     },
   });
 
+  // Delete Intervention
+  const deleteInterventionMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch(`/api/v1/faculty/remedial/interventions/${id}`, z.any(), {
+        method: "DELETE",
+      }),
+    onSuccess: () => {
+      showToast("Remedial intervention removed!");
+      void qc.invalidateQueries({ queryKey: ["faculty-class-analytics"] });
+    },
+    onError: (err) => {
+      showToast(err?.message || "Failed to remove intervention", false);
+    },
+  });
+
   // Generate AI Remedial Plan
   const generatePlanMutation = useMutation({
-    mutationFn: (payload: { topic: string; unit: string }) =>
+    mutationFn: (payload: { topic: string; unit: string; courseTitle?: string }) =>
       apiFetch("/api/v1/faculty/remedial/generate-plan", z.any(), {
         method: "POST",
         body: payload,
@@ -219,6 +235,7 @@ export function ClassAnalyticsModule({}: { role?: Role }) {
     generatePlanMutation.mutate({
       topic: topic.title,
       unit: topic.unit,
+      courseTitle: data?.selectedSection.courseTitle,
     });
   };
 
@@ -336,10 +353,16 @@ export function ClassAnalyticsModule({}: { role?: Role }) {
               onChange={(e) => setAssessmentFilter(e.target.value)}
               className="h-9 rounded-xl border border-line/80 bg-surface-2/40 px-3 text-xs font-medium text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
             >
-              <option value="all">All Term Assessments</option>
-              <option value="midterm">Midterm Examination</option>
-              <option value="ut2">Unit Test 2</option>
-              <option value="cia">Continuous Internal (CIA)</option>
+              {(data.assessments || [
+                { id: "all", label: "All Term Assessments" },
+                { id: "midterm", label: "Midterm Examination" },
+                { id: "ut2", label: "Unit Test 2 (U3 & U4)" },
+                { id: "cia", label: "Continuous Internal (CIA)" },
+              ]).map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label}
+                </option>
+              ))}
             </select>
 
             {/* Export CSV */}
@@ -540,20 +563,35 @@ export function ClassAnalyticsModule({}: { role?: Role }) {
                     AI Diagnostic Summary for {data.selectedSection.section} ({data.selectedSection.courseCode})
                   </h3>
                   <p className="mt-1 text-xs text-ink-2">
-                    Class demonstrates strong conceptual foundation in{" "}
-                    <span className="font-semibold text-teal">
-                      {data.topics[0]?.title || "Fundamentals"} (
-                      {data.topics[0]?.classMastery || 82}% mastery)
-                    </span>
-                    . However, a significant gap of{" "}
-                    <span className="font-semibold text-rose">
-                      {75 - (data.topics.find((t) => t.classMastery < 50)?.classMastery || 46)}% below benchmark
-                    </span>{" "}
-                    is observed in{" "}
-                    <span className="font-semibold text-ink">
-                      {data.topics.find((t) => t.classMastery < 50)?.title || "Advanced Units"}
-                    </span>
-                    . Immediate remedial intervention is recommended before the final exam.
+                    {(() => {
+                      const sorted = [...data.topics].sort((a, b) => b.classMastery - a.classMastery);
+                      const strongest = sorted[0];
+                      const weakest = sorted[sorted.length - 1];
+                      if (!strongest || !weakest) {
+                        return `Analytics synchronized for ${data.selectedSection.courseTitle}.`;
+                      }
+                      const gap = Math.max(0, weakest.benchmark - weakest.classMastery);
+                      return (
+                        <>
+                          Class demonstrates strongest mastery in{" "}
+                          <span className="font-semibold text-teal">
+                            {strongest.title} ({strongest.classMastery}% mastery)
+                          </span>
+                          {gap > 0 ? (
+                            <>
+                              . However, a gap of{" "}
+                              <span className="font-semibold text-rose">{gap}% below benchmark</span> is observed in{" "}
+                              <span className="font-semibold text-ink">{weakest.title}</span>. Remedial intervention is recommended.
+                            </>
+                          ) : (
+                            <>
+                              , with all evaluated units meeting the{" "}
+                              <span className="font-semibold text-teal">{weakest.benchmark}% benchmark</span>.
+                            </>
+                          )}
+                        </>
+                      );
+                    })()}
                   </p>
                 </div>
               </div>
@@ -1001,6 +1039,16 @@ export function ClassAnalyticsModule({}: { role?: Role }) {
                           Start Now
                         </Button>
                       )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => deleteInterventionMutation.mutate(int.id)}
+                        disabled={deleteInterventionMutation.isPending}
+                        className="h-8 text-xs text-rose hover:text-rose"
+                        title="Remove intervention"
+                      >
+                        Remove
+                      </Button>
                     </div>
                   </div>
                 </Card>
@@ -1022,8 +1070,25 @@ export function ClassAnalyticsModule({}: { role?: Role }) {
             </div>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            {data.aiRecommendations.map((rec) => (
+          {data.aiRecommendations.length === 0 ? (
+            <EmptyState
+              title="No critical remedial recommendations"
+              body="All evaluated topics in this filter are above the 60% critical threshold and student attendance is healthy."
+              action={
+                assessmentFilter !== "all" ? (
+                  <Button onClick={() => setAssessmentFilter("all")}>
+                    View All Term Assessments
+                  </Button>
+                ) : (
+                  <Button onClick={() => setActiveTab("topics")}>
+                    Inspect Topic-Wise Mastery
+                  </Button>
+                )
+              }
+            />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {data.aiRecommendations.map((rec) => (
               <Card key={rec.id} className="p-5 border border-line">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2">
@@ -1064,6 +1129,7 @@ export function ClassAnalyticsModule({}: { role?: Role }) {
                           generatePlanMutation.mutate({
                             topic: rec.topicTitle,
                             unit: rec.unit,
+                            courseTitle: data.selectedSection.courseTitle,
                           });
                         }}
                         disabled={isGeneratingWorksheet}
@@ -1091,7 +1157,8 @@ export function ClassAnalyticsModule({}: { role?: Role }) {
                 </div>
               </Card>
             ))}
-          </div>
+            </div>
+          )}
         </div>
       )}
 
