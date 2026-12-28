@@ -7,6 +7,7 @@ import type { SessionPayload } from "@/lib/auth/session";
 import { getStore } from "@/lib/data";
 import { formatNumber } from "@/lib/utils";
 import { getCollege } from "./records";
+import { listOpenings } from "./job-openings";
 import { departmentChart, offersChart, placementInsights, placementSnapshot } from "./placement-stats";
 
 type QueueItem = RoleHome["queue"][number];
@@ -21,13 +22,12 @@ export async function dynamicPlacementHome(session: SessionPayload): Promise<Rol
   const inCollege = session.college !== ALL_COLLEGES;
   const collegeScope = inCollege ? session.college : ALL_COLLEGES;
 
-  const jobsDef = RESOURCES.jobs;
   const employersDef = RESOURCES.employers;
 
   const [snapshot, college, jobs, employers] = await Promise.all([
     placementSnapshot(session, collegeScope),
     inCollege ? getCollege(session.college) : null,
-    jobsDef ? getStore().records.all(jobsDef, collegeScope).catch(() => []) : Promise.resolve([]),
+    listOpenings(collegeScope),
     employersDef ? getStore().records.all(employersDef, collegeScope).catch(() => []) : Promise.resolve([]),
   ]);
 

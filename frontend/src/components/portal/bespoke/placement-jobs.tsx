@@ -14,6 +14,7 @@ import { Badge, Button, Card, EmptyState, Field, inputClass, toneClasses, toneFo
 import { cn } from "@/lib/utils";
 import type { Role } from "@/lib/auth/roles";
 import { downloadCsv } from "@/lib/csv";
+import { PLACEMENT_KEYS } from "@/lib/placement-cache";
 import { dayText, JOB_CATEGORY_META, READINESS_STATUS_TONE } from "./placement-kit";
 import {
   ConfirmDialog,
@@ -36,7 +37,7 @@ import {
   ViewToggle,
 } from "./portal-kit";
 
-const JOBS_KEY = ["placement-jobs-overview"] as const;
+const JOBS_KEY = PLACEMENT_KEYS.jobs;
 const Ok = z.object({ ok: z.boolean(), message: z.string().optional() });
 const PAGE_SIZE = 12;
 
@@ -102,6 +103,7 @@ export function PlacementJobsModule({}: { role: Role }) {
     mutationFn: (jobId: string) => apiFetch(`/api/v1/jobs/${jobId}`, Ok, { method: "DELETE" }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: JOBS_KEY });
+      void qc.invalidateQueries({ queryKey: PLACEMENT_KEYS.home });
       setRemoveId(null);
       setPreviewId(null);
       show("The opening was removed.");
@@ -359,6 +361,7 @@ export function PlacementJobsModule({}: { role: Role }) {
             onClose={() => setPosting(false)}
             onPosted={(company, role) => {
               void qc.invalidateQueries({ queryKey: JOBS_KEY });
+              void qc.invalidateQueries({ queryKey: PLACEMENT_KEYS.home });
               setPosting(false);
               show(`${role} at ${company} is published.`);
             }}

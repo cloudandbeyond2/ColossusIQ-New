@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 
-import { ALL_COLLEGES } from "@/config/tenancy";
+import { addOpening, listOpenings, removeOpening, type Opening } from "./job-openings";
 import type { SessionPayload } from "@/lib/auth/session";
 import { getStore } from "@/lib/data";
 import { cleanText } from "@/lib/security/sanitize";
@@ -24,40 +24,9 @@ import { driveStore } from "./drive-store";
 import { employerStore } from "./employer-store";
 import { placementSnapshot } from "./placement-stats";
 import { studentStateStore } from "./student-state-store";
-import { sharedState } from "./global-state";
 import type { MockResult } from "./router";
 
 const STATE_KEY = "jobs-state";
-
-interface CustomJobRecord {
-  id: string;
-  college: string;
-  company: string;
-  companyLogo?: string;
-  role: string;
-  type: string;
-  category: "campus-drive" | "industry-job" | "internship";
-  location: string;
-  venue?: string;
-  packageMin: number;
-  packageMax: number;
-  packageText: string;
-  openings: number;
-  departments: string[];
-  minReadiness: number;
-  minCgpa: number;
-  deadline: string;
-  date: string;
-  description: string;
-  responsibilities: string[];
-  skills: string[];
-  status: "Open" | "Upcoming" | "Closing Soon" | "Closed";
-  isDrive: boolean;
-  createdAt: string;
-}
-
-const customJobs = sharedState("jobs.custom", () => new Map<string, CustomJobRecord>());
-const deletedJobIds = sharedState("jobs.deleted", () => new Set<string>());
 
 const ok = (body: unknown, status = 200): MockResult => ({ status, body });
 const err = (status: number, code: string, message: string, fields?: Record<string, string>): MockResult => ({
@@ -104,7 +73,7 @@ async function saveStudentJobsData(s: SessionPayload, data: StoredStudentJobsDat
   await studentStateStore().save(s.college, s.sub, STATE_KEY, data);
 }
 
-const CURATED_JOBS: Array<Omit<JobItem, "matchScore" | "matchedSkills" | "missingSkills" | "isEligible" | "eligibilityReasons" | "eligibilityGaps">> = [
+const CURATED_JOBS: Opening[] = [
   {
     id: "curated-tcs-digital",
     company: "Tata Consultancy Services",
@@ -423,6 +392,50 @@ function calculateMatch(
   };
 }
 
+// One publication rule for the feed, bookmarks and applications. Drives in
+// other states remain available on the placement office's management page.
+async function publishedJobs(s: SessionPayload): Promise<Opening[]> {
+  const [openings, drives] = await Promise.all([listOpenings(s.college), driveStore().list(s)]);
+  const driveJobs = drives.filter(d => d.status === "Open").map((d): Opening => ({
+    id: `drive-${d.id}`,
+    company: d.company,
+    companyLogo: d.company.slice(0, 3).toUpperCase(),
+    role: d.role,
+    type: d.type,
+    category: "campus-drive" as const,
+    location: d.venue || "Campus Venue",
+    venue: d.venue,
+    packageMin: d.packageMin,
+    packageMax: d.packageMax,
+    packageText: packageText(d.packageMin, d.packageMax),
+    openings: d.openings,
+    departments: d.departments,
+    minReadiness: d.minReadiness,
+    minCgpa: 6.0,
+    date: d.date,
+    deadline: d.deadline || d.date,
+    description: d.description || `Campus recruitment drive for ${d.company}.`,
+    responsibilities: [
+      `Participate in campus recruitment assessments and technical interviews for ${d.role}`,
+      "Interact with visiting technical leadership and placement coordinators",
+    ],
+    skills: ["Core Domain", "Problem Solving", "Communication", "Aptitude"],
+    status: "Open",
+    rounds: d.rounds.length ? d.rounds : ["Round 1: Screening Test", "Round 2: Technical Interview", "Round 3: HR Interview"],
+    isDrive: true,
+    driveId: d.id,
+  }));
+
+  const jobs = [...openings, ...driveJobs];
+  for (const curated of CURATED_JOBS) {
+    if (!jobs.some(job => job.company.toLowerCase() === curated.company.toLowerCase() &&
+      job.role.toLowerCase() === curated.role.toLowerCase())) {
+      jobs.push(curated);
+    }
+  }
+  return jobs;
+}
+
 export async function dispatchJobs(
   method: string,
   segs: string[],
@@ -435,82 +448,11 @@ export async function dispatchJobs(
     // 1. GET /api/v1/jobs - Placement Overview with live candidate matches
     if (method === "GET" && segs.length === 1) {
       const collegeScope = s.college;
-      const [snapshot, employersList, liveDrives] = await Promise.all([
+      const [snapshot, employersList, rawJobs] = await Promise.all([
         placementSnapshot(s, collegeScope),
         employerStore.list(s).catch(() => []),
-        driveStore().list(s).catch(() => []),
+        publishedJobs(s),
       ]);
-
-      const allCustom = [...customJobs.values()].filter(
-        (j) => (collegeScope === ALL_COLLEGES || j.college === collegeScope || j.college === ALL_COLLEGES) && !deletedJobIds.has(j.id)
-      );
-      const activeCurated = CURATED_JOBS.filter((j) => !deletedJobIds.has(j.id));
-
-      const driveJobs = liveDrives.map((d) => ({
-        id: `drive-${d.id}`,
-        company: d.company,
-        companyLogo: d.company.slice(0, 3).toUpperCase(),
-        role: d.role,
-        type: d.type,
-        category: "campus-drive" as const,
-        location: d.venue || "Campus Venue",
-        venue: d.venue,
-        packageMin: d.packageMin,
-        packageMax: d.packageMax,
-        packageText: packageText(d.packageMin, d.packageMax),
-        openings: d.openings,
-        departments: d.departments,
-        minReadiness: d.minReadiness,
-        minCgpa: 6.0,
-        date: d.date,
-        deadline: d.deadline || d.date,
-        description: d.description || `Campus recruitment drive for ${d.company}.`,
-        responsibilities: [
-          `Participate in campus recruitment assessments and technical interviews for ${d.role}`,
-          "Interact with visiting technical leadership and placement coordinators",
-        ],
-        skills: ["Core Domain", "Problem Solving", "Communication", "Aptitude"],
-        status: (d.status === "Open" ? "Open" : d.status === "Closed" ? "Closed" : "Upcoming") as "Open" | "Upcoming" | "Closing Soon" | "Closed",
-        isDrive: true,
-        driveId: d.id,
-      }));
-
-      type AnyJob = {
-        id: string;
-        company: string;
-        companyLogo?: string;
-        role: string;
-        type: string;
-        category: "campus-drive" | "industry-job" | "internship";
-        location: string;
-        venue?: string;
-        packageMin: number;
-        packageMax: number;
-        packageText: string;
-        openings: number;
-        departments: string[];
-        minReadiness: number;
-        minCgpa: number;
-        deadline: string;
-        date: string;
-        description: string;
-        responsibilities?: string[];
-        skills: string[];
-        status: "Open" | "Upcoming" | "Closing Soon" | "Closed";
-        isDrive: boolean;
-        driveId?: string;
-      };
-
-      const rawJobs: AnyJob[] = [...allCustom, ...driveJobs];
-      for (const cj of activeCurated) {
-        if (!rawJobs.some((x) => x.company.toLowerCase() === cj.company.toLowerCase() && x.role.toLowerCase() === cj.role.toLowerCase())) {
-          rawJobs.push({
-            ...cj,
-            packageText: packageText(cj.packageMin, cj.packageMax),
-            isDrive: cj.isDrive ?? false,
-          });
-        }
-      }
 
       const placementJobs: PlacementJobItem[] = rawJobs.map((j) => {
         const matching = snapshot.students.filter((st) => {
@@ -605,9 +547,9 @@ export async function dispatchJobs(
         return err(422, "validation", "Invalid job posting fields.");
       }
       const b = parse.data;
-      const newJob: CustomJobRecord = {
-        id: `custom-job-${randomUUID().slice(0, 8)}`,
-        college: s.college,
+      const newJob = await addOpening(s.college, {
+        venue: "",
+        rounds: [],
         company: cleanText(b.company, 100),
         companyLogo: cleanText(b.company, 4).toUpperCase(),
         role: cleanText(b.role, 100),
@@ -631,17 +573,14 @@ export async function dispatchJobs(
         skills: b.skills.map((sk) => cleanText(sk, 50)),
         status: "Open",
         isDrive: b.category === "campus-drive",
-        createdAt: new Date().toISOString(),
-      };
-      customJobs.set(newJob.id, newJob);
+      });
       return ok({ ok: true, job: newJob, message: "Corporate job opening posted successfully!" }, 201);
     }
 
     // 3. DELETE /api/v1/jobs/:id - Placement officer removes/closes job opening
     if (method === "DELETE" && segs.length === 2) {
       const jobId = segs[1]!;
-      deletedJobIds.add(jobId);
-      customJobs.delete(jobId);
+      if (!(await removeOpening(s.college, jobId))) return err(404, "not_found", "Job opening not found.");
       return ok({ ok: true, message: "Job opening closed." });
     }
   }
@@ -676,67 +615,7 @@ export async function dispatchJobs(
 
   // 3. GET /api/v1/jobs - Return comprehensive jobs overview
   if (method === "GET" && segs.length === 1) {
-    // Also load college's live drives from driveStore
-    let campusDrives: JobItem[] = [];
-    try {
-      const liveDrives = await driveStore().list(s);
-      campusDrives = liveDrives.map((d) => {
-        const pkgText = packageText(d.packageMin, d.packageMax);
-        const match = calculateMatch(
-          {
-            minReadiness: d.minReadiness,
-            departments: d.departments,
-            skills: ["Technical Aptitude", "Problem Solving", "Domain Core"],
-            minCgpa: 6.0,
-          },
-          profile.department,
-          readiness.total,
-          profile.cgpa,
-          studentSkills
-        );
-
-        return {
-          id: `drive-${d.id}`,
-          company: d.company,
-          companyLogo: d.company.slice(0, 3).toUpperCase(),
-          role: d.role,
-          type: d.type,
-          category: "campus-drive" as const,
-          location: d.venue || "Campus Venue",
-          venue: d.venue,
-          packageMin: d.packageMin,
-          packageMax: d.packageMax,
-          packageText: pkgText,
-          openings: d.openings,
-          departments: d.departments,
-          minReadiness: d.minReadiness,
-          minCgpa: 6.0,
-          date: d.date,
-          deadline: d.deadline || d.date,
-          description: d.description || `Campus placement drive organized by the training and placement cell for ${d.company}.`,
-          responsibilities: [
-            `Participate in campus recruitment assessments and technical interviews for ${d.role}`,
-            "Interact with visiting technical leadership and placement coordinators",
-          ],
-          skills: ["Core Domain", "Problem Solving", "Communication", "Aptitude"],
-          rounds: d.rounds.length > 0 ? d.rounds : ["Round 1: Screening Test", "Round 2: Technical Interview", "Round 3: HR Interview"],
-          status: d.status === "Open" ? "Open" : "Upcoming",
-          isDrive: true,
-          driveId: d.id,
-          matchScore: match.matchScore,
-          matchedSkills: match.matchedSkills,
-          missingSkills: match.missingSkills,
-          isEligible: match.isEligible,
-          eligibilityReasons: match.reasons,
-          eligibilityGaps: match.gaps,
-        };
-      });
-    } catch {
-      // ignore if drive store list error in mock
-    }
-
-    // Combine curated jobs with match evaluation
-    const enrichedCuratedJobs: JobItem[] = CURATED_JOBS.map((j) => {
+    const allJobs: JobItem[] = (await publishedJobs(s)).map((j) => {
       const match = calculateMatch(
         j,
         profile.department,
@@ -754,14 +633,6 @@ export async function dispatchJobs(
         eligibilityGaps: match.gaps,
       };
     });
-
-    // Merge without duplicating company & role if college already posted the drive
-    const allJobs: JobItem[] = [...campusDrives];
-    for (const cj of enrichedCuratedJobs) {
-      if (!allJobs.some((x) => x.company.toLowerCase() === cj.company.toLowerCase() && x.role.toLowerCase() === cj.role.toLowerCase())) {
-        allJobs.push(cj);
-      }
-    }
 
     // Sort by match score descending by default
     allJobs.sort((a, b) => b.matchScore - a.matchScore);
@@ -828,13 +699,8 @@ export async function dispatchJobs(
       return err(409, "already_applied", "You have already submitted an application for this role.");
     }
 
-    // Locate job details
-    const targetJob = CURATED_JOBS.find((j) => j.id === jobId) || {
-      id: jobId,
-      company: "Campus Partner",
-      role: "Placement Candidate",
-      type: "On-campus",
-    };
+    const targetJob = (await publishedJobs(s)).find(job => job.id === jobId);
+    if (!targetJob) return err(404, "not_found", "This opening is no longer available.");
 
     const newApp: JobApplication = {
       id: `app-${randomUUID().slice(0, 8)}`,
@@ -911,6 +777,9 @@ export async function dispatchJobs(
     if (exists) {
       studentJobsData.savedIds = studentJobsData.savedIds.filter((id) => id !== jobId);
     } else {
+      if (!(await publishedJobs(s)).some(job => job.id === jobId)) {
+        return err(404, "not_found", "This opening is no longer available.");
+      }
       studentJobsData.savedIds.push(jobId);
     }
     await saveStudentJobsData(s, studentJobsData);
