@@ -1,11 +1,10 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-/*
- * Every placement screen is built from the same two sources, the readiness board and the placement drives. Saving or
- * deleting a drive changes all of them, so the screens that show it are refreshed together.
- */
+// A drive's publication status affects both job feeds as well as the placement dashboard.
 export const PLACEMENT_KEYS = {
   drives: ["drives"],
+  jobs: ["placement-jobs-overview"],
+  studentJobs: ["jobs-overview"],
   board: ["placement-board"],
   analytics: ["module", "placement-analytics"],
   home: ["home", "placement"],

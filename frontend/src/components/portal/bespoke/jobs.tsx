@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { apiFetch, ApiError } from "@/lib/api/client";
+import { LIVE_REFRESH_MS, PLACEMENT_KEYS } from "@/lib/placement-cache";
 import {
   type ApplyJobBody,
   type JobApplication,
@@ -21,7 +22,7 @@ import type { Role } from "@/lib/auth/roles";
 import { Modal } from "./assignments-shared";
 import { PlacementJobsModule } from "./placement-jobs";
 
-const JOBS_KEY = ["jobs-overview"] as const;
+const JOBS_KEY = PLACEMENT_KEYS.studentJobs;
 const Ok = z.object({ ok: z.boolean() });
 
 type FilterTab = "matched" | "all" | "drives" | "internships" | "applications" | "saved";
@@ -39,6 +40,8 @@ function StudentJobsView({}: { role: Role }) {
   const q = useQuery({
     queryKey: JOBS_KEY,
     queryFn: () => apiFetch("/api/v1/jobs", StudentJobsOverview),
+    refetchOnMount: "always",
+    refetchInterval: LIVE_REFRESH_MS,
   });
 
   const [activeTab, setActiveTab] = useState<FilterTab>("matched");
