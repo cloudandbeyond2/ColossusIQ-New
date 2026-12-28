@@ -21,7 +21,6 @@ import {
   Pager,
   PersonAvatar,
   SearchField,
-  StatTile,
   Toast,
   dialogBodyClass,
   dialogFooterClass,
@@ -151,22 +150,45 @@ export function CompetencyLogbookModule() {
     <div className="@container space-y-6">
       <Toast toast={toast} onDismiss={dismiss} />
 
-      <section aria-label="Logbook overview" className="grid grid-cols-1 gap-3 @min-[19rem]:grid-cols-2 @min-[56rem]:grid-cols-4">
-        {reviewer ? (
-          <>
-            <StatTile label="Awaiting your review" value={summary.pending} note="Sign-off requests" tone="amber" icon="hourglass-end" onClick={() => toggleStatus("Pending review")} active={status === "Pending review"} />
-            <StatTile label="Certified" value={summary.certified} note="Signed off by faculty" tone="teal" icon="badge-check" onClick={() => toggleStatus("Certified")} active={status === "Certified"} />
-            <StatTile label="Returned" value={summary.returned} note="Sent back to students" tone="rose" icon="rotate-left" onClick={() => toggleStatus("Returned")} active={status === "Returned"} />
-            <StatTile label="Competencies listed" value={data.competencies.length} note={`Across ${data.departments.length} department${data.departments.length === 1 ? "" : "s"}`} tone="brand" icon="list-check" />
-          </>
-        ) : (
-          <>
-            <StatTile label="Certified" value={`${summary.certified} / ${summary.total}`} note={pct !== null ? `${pct}% of your logbook` : "No competencies yet"} tone="teal" icon="badge-check" onClick={() => toggleStatus("Certified")} active={status === "Certified"} />
-            <StatTile label="Pending review" value={summary.pending} note="Waiting for faculty" tone="amber" icon="hourglass-end" onClick={() => toggleStatus("Pending review")} active={status === "Pending review"} />
-            <StatTile label="Returned" value={summary.returned} note="Try these again" tone="rose" icon="rotate-left" onClick={() => toggleStatus("Returned")} active={status === "Returned"} />
-            <StatTile label="Not attempted" value={summary.notAttempted} note="Still to do" tone="sky" icon="list-check" onClick={() => toggleStatus("Not attempted")} active={status === "Not attempted"} />
-          </>
-        )}
+      <section aria-label="Logbook overview" className="grid grid-cols-1 gap-3.5 @min-[19rem]:grid-cols-2 @min-[56rem]:grid-cols-4">
+        {(reviewer
+          ? [
+              { label: "Awaiting your review", value: summary.pending, note: "Sign-off requests", iconBg: "bg-amber/10 text-amber", icon: "hourglass-end", onClick: () => toggleStatus("Pending review"), active: status === "Pending review" },
+              { label: "Certified", value: summary.certified, note: "Signed off by faculty", iconBg: "bg-teal/10 text-teal", icon: "badge-check", onClick: () => toggleStatus("Certified"), active: status === "Certified" },
+              { label: "Returned", value: summary.returned, note: "Sent back to students", iconBg: "bg-rose/10 text-rose", icon: "rotate-left", onClick: () => toggleStatus("Returned"), active: status === "Returned" },
+              { label: "Competencies listed", value: data.competencies.length, note: `Across ${data.departments.length} department${data.departments.length === 1 ? "" : "s"}`, iconBg: "bg-brand/10 text-brand", icon: "list-check", onClick: () => go(() => setTab("catalogue")), active: tab === "catalogue" },
+            ]
+          : [
+              { label: "Certified", value: `${summary.certified} / ${summary.total}`, note: pct !== null ? `${pct}% of your logbook` : "No competencies yet", iconBg: "bg-teal/10 text-teal", icon: "badge-check", onClick: () => toggleStatus("Certified"), active: status === "Certified" },
+              { label: "Pending review", value: summary.pending, note: "Waiting for faculty", iconBg: "bg-amber/10 text-amber", icon: "hourglass-end", onClick: () => toggleStatus("Pending review"), active: status === "Pending review" },
+              { label: "Returned", value: summary.returned, note: "Try these again", iconBg: "bg-rose/10 text-rose", icon: "rotate-left", onClick: () => toggleStatus("Returned"), active: status === "Returned" },
+              { label: "Not attempted", value: summary.notAttempted, note: "Still to do", iconBg: "bg-sky/10 text-sky", icon: "list-check", onClick: () => toggleStatus("Not attempted"), active: status === "Not attempted" },
+            ]
+        ).map((card) => (
+          <button
+            key={card.label}
+            type="button"
+            onClick={card.onClick}
+            aria-pressed={card.active}
+            className={cn(
+              "flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40",
+              card.active && "ring-2 ring-brand/30 border-brand/50"
+            )}
+          >
+            <div className="flex items-center gap-3">
+              <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl text-base", card.iconBg)}>
+                <Fi name={card.icon} />
+              </span>
+              <div className="min-w-0">
+                <div className="truncate text-xs font-medium text-ink-2">{card.label}</div>
+                <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">
+                  {card.value}
+                </div>
+              </div>
+            </div>
+            <p className="mt-2.5 truncate text-xs text-ink-3">{card.note}</p>
+          </button>
+        ))}
       </section>
 
       <Card className="overflow-hidden">

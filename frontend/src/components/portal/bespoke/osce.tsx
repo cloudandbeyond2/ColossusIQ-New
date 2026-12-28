@@ -287,67 +287,86 @@ export function OsceModule({ role }: { role: Role }) {
       {/* Flash Toast */}
       <Toast toast={toast} onDismiss={dismiss} />
 
-      {/* Action Toolbar & Clinical Links */}
-      {/* ── 1. KPI Cards (Matching Clinical Rotations) ── */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="flex flex-col justify-between p-4 transition-all hover:shadow-card">
-          <div>
-            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
-              <Fi name="clipboard-list-check" className="text-brand" /> Active Stations
-            </p>
-            <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-ink">{kpis.activeStations}</p>
+      {/* ── 1. KPI Cards (Clean, simple layout) ── */}
+      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => setActiveTab("stations")}
+          className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+        >
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
+              <Fi name="clipboard-list-check" />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-medium text-ink-2">Active Stations</div>
+              <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">{kpis.activeStations}</div>
+            </div>
           </div>
-          <p className="mt-1.5 text-xs text-ink-3">Across {data.departments.length} clinical depts</p>
-        </Card>
+          <p className="mt-2.5 truncate text-xs text-ink-3">Across {data.departments.length} clinical depts</p>
+        </button>
 
-        <Card className="flex flex-col justify-between p-4 transition-all hover:shadow-card">
-          <div>
-            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
-              <Fi name="trophy" className="text-emerald-600 dark:text-emerald-400" /> Avg Pass Rate
-            </p>
-            <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-ink">{kpis.averagePassRate}%</p>
+        <button
+          type="button"
+          onClick={() => setActiveTab("results")}
+          className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+        >
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-teal/10 text-teal">
+              <Fi name="trophy" />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-medium text-ink-2">Avg Pass Rate</div>
+              <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">{kpis.averagePassRate}%</div>
+            </div>
           </div>
-          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-            <div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${kpis.averagePassRate}%` }} />
-          </div>
-        </Card>
+          <p className="mt-2.5 truncate text-xs text-ink-3">Across evaluated OSCE stations</p>
+        </button>
 
-        <Card className="flex flex-col justify-between p-4 transition-all hover:shadow-card">
-          <div>
-            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
-              <Fi name="memo-circle-check" className="text-sky-600 dark:text-sky-400" /> CBME Certified
-            </p>
-            <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-ink">{kpis.certifiedCompetencies}</p>
+        <button
+          type="button"
+          onClick={() => setActiveTab("results")}
+          className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+        >
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sky/10 text-sky">
+              <Fi name="memo-circle-check" />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-medium text-ink-2">CBME Certified</div>
+              <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">{kpis.certifiedCompetencies}</div>
+            </div>
           </div>
-          <p className="mt-1.5 text-xs text-ink-3">Synced to NMC Logbook</p>
-        </Card>
+          <p className="mt-2.5 truncate text-xs text-ink-3">Synced to NMC Logbook</p>
+        </button>
 
-        <Card className="flex flex-col justify-between p-4 transition-all hover:shadow-card">
-          <div>
-            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
-              <Fi name="calendar" className="text-amber-600 dark:text-amber-400" /> Pending Bookings
-            </p>
-            <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-ink">{kpis.pendingBookings}</p>
+        <button
+          type="button"
+          onClick={() => setActiveTab("bookings")}
+          className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+        >
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber/10 text-amber">
+              <Fi name="calendar" />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-medium text-ink-2">Pending Bookings</div>
+              <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">{kpis.pendingBookings}</div>
+            </div>
           </div>
-          <p className="mt-1.5 text-xs text-ink-3">{kpis.highFidelitySimulators} Simulators Active</p>
-        </Card>
+          <p className="mt-2.5 truncate text-xs text-ink-3">{kpis.highFidelitySimulators} Simulators Active</p>
+        </button>
       </div>
 
-      {/* ── 2. Skills Lab Action Header ── */}
-      <Card className="p-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="brand">NMC CBME Framework</Badge>
-              <span className="text-xs text-ink-3">Phase 3 MSR Skills Lab</span>
-              {role === "hod" && (
-                <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                  Head of Department
-                </span>
-              )}
-            </div>
-            <h2 className="p-secondary-title mt-1.5 text-lg font-semibold text-ink">OSCE Stations & Clinical Skills Lab</h2>
-            <p className="text-xs text-ink-3">Manage structured examination stations, circuits, bookings and checklist scoring</p>
+      {/* ── 2. Skills Lab Quick Actions Bar ── */}
+      <Card className="p-3.5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="brand">NMC CBME Framework</Badge>
+            <span className="text-xs text-ink-3">Phase 3 MSR Skills Lab</span>
+            {role === "hod" && (
+              <Badge tone="amber">Head of Department</Badge>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -377,22 +396,22 @@ export function OsceModule({ role }: { role: Role }) {
             <Button size="sm" variant="secondary" onClick={handleExportCsv} className="h-9 gap-1.5 text-xs">
               <Fi name="download" /> Export CSV
             </Button>
-            <Button size="sm" variant="secondary" onClick={() => refetch()} className="h-9 gap-1.5 text-xs">
-              <Fi name="refresh" /> Refresh
+            <Button size="sm" variant="ghost" onClick={() => refetch()} className="h-9 text-xs" title="Refresh">
+              <Fi name="refresh" />
             </Button>
           </div>
         </div>
       </Card>
 
-      {/* ── 3. Tabbed Navigation Bar (Matching Clinical Rotations) ── */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2">
-        <div className="flex flex-wrap gap-1.5" role="tablist">
+      {/* ── 3. Clean Segment Tabs ── */}
+      <div className="overflow-x-auto">
+        <div className="p-segment" role="tablist" aria-label="OSCE and skills lab views">
           {([
-            { id: "stations", icon: "clipboard-list-check", label: `OSCE Stations & Rubrics (${data.stations.length})` },
-            { id: "sessions", icon: "calendar", label: `Exam Circuits & Sessions (${data.sessions.length})` },
-            { id: "bookings", icon: "dashboard", label: `Skills Lab Bookings (${data.bookings.length})` },
-            { id: "results", icon: "test", label: `Student Results & Logbook (${data.results.length})` },
-            { id: "equipment", icon: "shield-check", label: `Simulators & NMC Norms (${data.equipment.length})` },
+            { id: "stations", icon: "clipboard-list-check", label: "OSCE Stations & Rubrics", count: data.stations.length },
+            { id: "sessions", icon: "calendar", label: "Exam Circuits & Sessions", count: data.sessions.length },
+            { id: "bookings", icon: "dashboard", label: "Skills Lab Bookings", count: data.bookings.length },
+            { id: "results", icon: "test", label: "Student Results & Logbook", count: data.results.length },
+            { id: "equipment", icon: "shield-check", label: "Simulators & NMC Norms", count: data.equipment.length },
           ] as const).map((tab) => (
             <button
               key={tab.id}
@@ -400,33 +419,25 @@ export function OsceModule({ role }: { role: Role }) {
               role="tab"
               aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={cn(
-                "flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap",
-                activeTab === tab.id
-                  ? "bg-brand text-white shadow-sm"
-                  : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-              )}
             >
-              <Fi name={tab.icon} className="size-3.5" />
-              <span>{tab.label}</span>
+              <Fi name={tab.icon} /> {tab.label} <span className="p-count">{tab.count}</span>
             </button>
           ))}
         </div>
       </div>
 
-      {/* Tab 1: Stations */}
+      {/* Tab 1: Stations (Neat Table Layout) */}
       {activeTab === "stations" && (
-        <div className="space-y-4">
-          {/* Toolbar: Search & Filters */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-line bg-surface p-3.5">
-            <div className="relative flex-1 max-w-md">
+        <Card className="overflow-hidden">
+          <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative flex-1 min-w-[220px] max-w-sm">
               <Fi name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3 text-sm" />
               <input
                 type="text"
                 placeholder="Search stations, NMC codes, manikins..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className={cn(inputClass, "h-10 py-2 pl-9 text-xs leading-normal w-full")}
+                className={cn(inputClass, "h-9 py-1.5 pl-9 text-xs w-full")}
               />
             </div>
 
@@ -435,12 +446,12 @@ export function OsceModule({ role }: { role: Role }) {
                 aria-label="Filter by Domain"
                 value={domainFilter}
                 onChange={(e) => setDomainFilter(e.target.value)}
-                className={cn(inputClass, "!w-auto min-w-[150px] h-10 py-2 pr-8 text-xs leading-normal font-medium")}
+                className={cn(inputClass, "!w-auto min-w-[145px] h-9 py-1.5 pr-8 text-xs font-medium")}
               >
                 <option value="All Domains">All Domains</option>
                 <option value="Procedure">Procedure (Hands-on)</option>
-                <option value="Communication">Communication & Counseling</option>
-                <option value="Emergency">Emergency & Resuscitation</option>
+                <option value="Communication">Communication &amp; Counseling</option>
+                <option value="Emergency">Emergency &amp; Resuscitation</option>
                 <option value="Data interpretation">Data Interpretation</option>
                 <option value="Physical Exam">Physical Examination</option>
               </select>
@@ -449,7 +460,7 @@ export function OsceModule({ role }: { role: Role }) {
                 aria-label="Filter by Department"
                 value={deptFilter}
                 onChange={(e) => setDeptFilter(e.target.value)}
-                className={cn(inputClass, "!w-auto min-w-[160px] h-10 py-2 pr-8 text-xs leading-normal font-medium")}
+                className={cn(inputClass, "!w-auto min-w-[155px] h-9 py-1.5 pr-8 text-xs font-medium")}
               >
                 <option value="All Departments">All Departments</option>
                 {data.departments.map((dept) => (
@@ -461,108 +472,102 @@ export function OsceModule({ role }: { role: Role }) {
             </div>
           </div>
 
-          {/* Stations Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredStations.map((station) => (
-              <Card key={station.id} className="border-line hover:border-teal-500/50 transition-all flex flex-col justify-between">
-                <CardBody className="p-4 space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-bold px-2 py-0.5 rounded bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300">
-                      Station #{station.number}
-                    </span>
-                    <Badge tone={toneForStatus(station.status)} className="text-xs">
-                      {station.status}
-                    </Badge>
-                  </div>
-
-                  <div>
-                    <h3 className="font-semibold text-base leading-snug line-clamp-2">{station.title}</h3>
-                    <p className="text-xs text-ink-3 mt-0.5">{station.department}</p>
-                  </div>
-
-                  <div className="bg-surface-2 p-2.5 rounded-lg text-xs space-y-1.5 border border-line/40">
-                    <div className="flex justify-between items-center">
-                      <span className="text-ink-3">Domain:</span>
-                      <span className="font-medium text-ink">{station.domain}</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-ink-3">NMC Code:</span>
-                      <span className="font-mono font-medium text-teal-600 dark:text-teal-400">{station.nmcCompetencyCode}</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-ink-3">Duration / Marks:</span>
-                      <span className="font-medium text-ink">
-                        {station.durationMinutes} mins | {station.passMarks}/{station.totalMarks} pass
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-ink-3">Room / Lab:</span>
-                      <span className="font-medium text-ink truncate max-w-[170px]">{station.room}</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-ink-3">Manikin / Eq:</span>
-                      <span className="font-medium text-ink truncate max-w-[170px]">{station.manikinEquipment}</span>
-                    </div>
-                  </div>
-
-                  {station.criticalStepRequired && (
-                    <div className="p-2 rounded bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-800 dark:text-amber-300">
-                      <span className="font-bold flex items-center gap-1">
-                        <Fi name="triangle-warning" /> Must-Pass Critical Step:
-                      </span>
-                      <p className="mt-0.5 line-clamp-2">{station.criticalStepDescription}</p>
-                    </div>
-                  )}
-
-                  <div className="pt-2 border-t border-line flex items-center justify-between text-xs">
-                    <div>
-                      <span className="text-ink-3">Avg Pass: </span>
-                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">{station.passRate}%</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setSelectedStationForDetail(station)}
-                        className="text-xs h-7 px-2 text-teal-600 hover:text-teal-700"
-                      >
-                        Rubric ({station.checklistCount}) ↗
-                      </Button>
-                      {canManage && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => toggleStationMutation.mutate(station.id)}
-                          className="text-xs h-7 px-2"
-                        >
-                          {station.status === "Active" ? "Set Maint." : "Set Active"}
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                </CardBody>
-              </Card>
-            ))}
-          </div>
-
-          {filteredStations.length === 0 && (
-            <EmptyState
-              title="No Stations Found"
-              body="No clinical stations matched your search and filter criteria."
-              action={
-                <Button
-                  onClick={() => {
-                    setDomainFilter("All Domains");
-                    setDeptFilter("All Departments");
-                    setSearchQuery("");
-                  }}
-                >
-                  Clear Filters
-                </Button>
-              }
-            />
+          {filteredStations.length === 0 ? (
+            <div className="p-8">
+              <EmptyState
+                title="No Stations Found"
+                body="No clinical stations matched your search and filter criteria."
+                action={
+                  <Button
+                    onClick={() => {
+                      setDomainFilter("All Domains");
+                      setDeptFilter("All Departments");
+                      setSearchQuery("");
+                    }}
+                  >
+                    Clear Filters
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[840px] text-left text-sm">
+                <thead className="border-b border-line bg-surface-2/60 text-xs font-semibold uppercase tracking-wider text-ink-3">
+                  <tr>
+                    <th className="px-4 py-3">Station</th>
+                    <th className="px-4 py-3">Domain &amp; NMC Code</th>
+                    <th className="px-4 py-3">Duration / Pass</th>
+                    <th className="px-4 py-3">Room &amp; Equipment</th>
+                    <th className="px-4 py-3">Pass Rate</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {filteredStations.map((station) => (
+                    <tr key={station.id} className="transition-colors hover:bg-surface-2/40">
+                      <td className="px-4 py-3 align-top max-w-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded bg-brand/10 px-1.5 py-0.5 text-[11px] font-semibold text-brand">
+                            #{station.number}
+                          </span>
+                          <span className="font-semibold text-ink">{station.title}</span>
+                        </div>
+                        <div className="mt-0.5 text-xs text-ink-3">{station.department}</div>
+                        {station.criticalStepRequired ? (
+                          <div className="mt-1 text-[11px] text-amber-700 dark:text-amber-300 truncate" title={station.criticalStepDescription}>
+                            Must-pass: {station.criticalStepDescription}
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3 align-top whitespace-nowrap text-xs">
+                        <div className="font-medium text-ink">{station.domain}</div>
+                        <div className="mt-0.5 font-mono text-teal-600 dark:text-teal-400">{station.nmcCompetencyCode}</div>
+                      </td>
+                      <td className="px-4 py-3 align-top whitespace-nowrap text-xs text-ink">
+                        <div>{station.durationMinutes} mins</div>
+                        <div className="mt-0.5 text-ink-3">{station.passMarks}/{station.totalMarks} pass</div>
+                      </td>
+                      <td className="px-4 py-3 align-top max-w-[200px] text-xs">
+                        <div className="font-medium text-ink truncate">{station.room}</div>
+                        <div className="mt-0.5 text-ink-3 truncate" title={station.manikinEquipment}>{station.manikinEquipment}</div>
+                      </td>
+                      <td className="px-4 py-3 align-top whitespace-nowrap text-xs font-semibold text-teal">
+                        {station.passRate}%
+                      </td>
+                      <td className="px-4 py-3 align-top whitespace-nowrap">
+                        <Badge tone={toneForStatus(station.status)}>{station.status}</Badge>
+                      </td>
+                      <td className="px-4 py-3 align-top text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setSelectedStationForDetail(station)}
+                            className="h-7 px-2 text-xs text-brand"
+                          >
+                            Rubric ({station.checklistCount})
+                          </Button>
+                          {canManage && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => toggleStationMutation.mutate(station.id)}
+                              className="h-7 px-2 text-xs"
+                            >
+                              {station.status === "Active" ? "Set Maint." : "Set Active"}
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
-        </div>
+        </Card>
       )}
 
       {/* Tab 2: Sessions */}
@@ -573,7 +578,7 @@ export function OsceModule({ role }: { role: Role }) {
               Objective Structured Clinical Examination circuits and timed station track rotations.
             </p>
             {canManage && (
-              <Button size="sm" onClick={() => setShowAddSessionModal(true)} className="bg-teal-600 text-white">
+              <Button size="sm" variant="primary" onClick={() => setShowAddSessionModal(true)}>
                 <Fi name="plus" className="mr-1" /> Schedule Exam Circuit
               </Button>
             )}
@@ -668,7 +673,7 @@ export function OsceModule({ role }: { role: Role }) {
                 Reservations for procedural manikin suites, lapbox trainers, and vascular task trainers.
               </p>
             </div>
-            <Button size="sm" onClick={() => setShowBookingModal(true)} className="bg-sky-600 text-white">
+            <Button size="sm" variant="primary" onClick={() => setShowBookingModal(true)}>
               <Fi name="plus" className="mr-1" /> Book Practice Slot
             </Button>
           </div>
@@ -774,7 +779,7 @@ export function OsceModule({ role }: { role: Role }) {
                     if (data.stations.length > 0) setGradeStationId(data.stations[0]?.id || "");
                     setShowGradeModal(true);
                   }}
-                  className="bg-emerald-600 text-white shrink-0"
+                  className="shrink-0"
                 >
                   <Fi name="plus" className="mr-1" /> Grade Candidate
                 </Button>
@@ -887,13 +892,13 @@ export function OsceModule({ role }: { role: Role }) {
             </div>
             <div className="flex items-center gap-2">
               {canManage && (
-                <Button size="sm" onClick={() => setShowEquipmentModal(true)} className="bg-teal-600 text-white">
+                <Button size="sm" variant="primary" onClick={() => setShowEquipmentModal(true)}>
                   <Fi name="plus" className="mr-1" /> Add Equipment
                 </Button>
               )}
               <Link
                 href={`/${role}/nmc-compliance`}
-                className="text-xs px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-medium flex items-center gap-1.5 shadow-xs transition-colors"
+                className="text-xs px-3 py-1.5 rounded-lg bg-brand hover:bg-brand/90 text-white font-medium flex items-center gap-1.5 shadow-xs transition-colors"
               >
                 <span>🛡️</span> Council Compliance Report ↗
               </Link>
@@ -1059,7 +1064,7 @@ export function OsceModule({ role }: { role: Role }) {
                   })
                 }
                 disabled={!eqName || !eqSerial || !eqCategory || !eqRoom || createEquipmentMutation.isPending}
-                className="bg-teal-600 text-white"
+                variant="primary"
               >
                 {createEquipmentMutation.isPending ? "Adding..." : "Add Equipment"}
               </Button>
@@ -1343,7 +1348,7 @@ export function OsceModule({ role }: { role: Role }) {
                   })
                 }
                 disabled={!stationTitle || createStationMutation.isPending}
-                className="bg-teal-600 text-white font-medium"
+                variant="primary"
               >
                 {createStationMutation.isPending ? "Creating..." : "Save Station"}
               </Button>
@@ -1473,7 +1478,7 @@ export function OsceModule({ role }: { role: Role }) {
                   })
                 }
                 disabled={!sessionTitle || !sessionBatch || !sessionDept || !sessionVenue || !sessionExaminer || createSessionMutation.isPending}
-                className="bg-teal-600 text-white font-medium"
+                variant="primary"
               >
                 {createSessionMutation.isPending ? "Scheduling..." : "Schedule Circuit"}
               </Button>
@@ -1609,7 +1614,7 @@ export function OsceModule({ role }: { role: Role }) {
                   })
                 }
                 disabled={!bookRoom || !bookEquipment || !bookTime || createBookingMutation.isPending}
-                className="bg-sky-600 hover:bg-sky-500 text-white font-medium"
+                variant="primary"
               >
                 {createBookingMutation.isPending ? "Submitting..." : "Submit Reservation"}
               </Button>
@@ -1763,7 +1768,7 @@ export function OsceModule({ role }: { role: Role }) {
                   })
                 }
                 disabled={!gradeStudentName || !gradeRollNo || !gradeBatch || data.stations.length === 0 || gradeStudentMutation.isPending}
-                className="bg-emerald-600 text-white font-medium"
+                variant="primary"
               >
                 {gradeStudentMutation.isPending ? "Recording..." : "Save Evaluation"}
               </Button>

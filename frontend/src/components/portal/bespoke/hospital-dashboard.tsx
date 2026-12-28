@@ -366,28 +366,40 @@ export function HospitalDashboardModule({}: { role: Role }) {
         confirmLabel="Remove department"
       />
 
-      {/* Hero Header */}
-      <div className="p-module-tools flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-[var(--line)] pb-5">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="p-secondary-title text-2xl font-bold tracking-tight text-[var(--ink)]">Teaching Hospital Management</h1>
-            <Badge tone="teal">Medical Stream</Badge>
-            <Badge tone="sky">NMC MSR 2023 Norms</Badge>
+      {/* Tabs & Actions Toolbar */}
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="overflow-x-auto">
+          <div className="p-segment" role="tablist" aria-label="Teaching hospital views">
+            {[
+              { key: "overview", label: "Overview & Live Census", icon: "dashboard" },
+              { key: "departments", label: "Wards & Departments", count: departments.length, icon: "building" },
+              { key: "rotations", label: "CBME Rotations", count: activeRotations.length, icon: "stethoscope" },
+              { key: "nmc-compliance", label: "NMC Council Audit", count: nmcNorms.length, icon: "shield-check" },
+              { key: "census-log", label: "Audit Trail", count: recentLogs.length, icon: "scroll" },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.key}
+                onClick={() => setActiveTab(tab.key as TabKey)}
+              >
+                <Fi name={tab.icon} /> {tab.label}
+                {tab.count !== undefined ? <span className="p-count">{tab.count}</span> : null}
+              </button>
+            ))}
           </div>
-          <p className="text-sm text-[var(--ink-2)] mt-1">
-            {data.hospitalName} &bull; Live inpatient census, outpatient footfall, CBME rotation postings, and council compliance.
-          </p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
           <Button
-            variant="secondary"
+            variant="ghost"
             size="sm"
             onClick={handleRefresh}
             disabled={isRefreshing}
-            className="flex items-center gap-1.5"
+            title="Refresh"
           >
             {isRefreshing ? <Spinner className="size-3.5" /> : <Fi name="refresh" className="text-xs" />}
-            Refresh
           </Button>
           <Button
             variant="secondary"
@@ -419,31 +431,6 @@ export function HospitalDashboardModule({}: { role: Role }) {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="border-b border-[var(--line)] flex gap-2 overflow-x-auto pb-px">
-        {[
-          { key: "overview", label: "Overview & Live Census", icon: "dashboard" },
-          { key: "departments", label: `Wards & Departments (${departments.length})`, icon: "building" },
-          { key: "rotations", label: `CBME Rotations (${activeRotations.length})`, icon: "stethoscope" },
-          { key: "nmc-compliance", label: `NMC Council Audit (${nmcNorms.length})`, icon: "shield-check" },
-          { key: "census-log", label: `Audit Trail (${recentLogs.length})`, icon: "scroll" },
-        ].map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => setActiveTab(tab.key as TabKey)}
-            className={cn(
-              "px-3.5 py-2 text-sm font-medium border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors",
-              activeTab === tab.key
-                ? "border-[var(--brand)] text-[var(--brand)]"
-                : "border-transparent text-[var(--ink-2)] hover:text-[var(--ink)] hover:border-[var(--line-2)]"
-            )}
-          >
-            <Fi name={tab.icon} className="text-xs" />
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
       {departments.length === 0 && (
         <EmptyState
           title="No departments set up yet"
@@ -455,97 +442,91 @@ export function HospitalDashboardModule({}: { role: Role }) {
       {/* TAB 1: OVERVIEW */}
       {activeTab === "overview" && (
         <div className="space-y-6">
-          {/* Top KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Bed Occupancy Card */}
-            <Card className="border-[var(--line)]">
-              <CardBody className="p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs text-[var(--ink-2)]">
-                  <span>Bed Occupancy Rate</span>
-                  <Badge tone={isOccupancyCompliant ? "teal" : "rose"}>
-                    NMC Min: 80%
-                  </Badge>
+          {/* Top KPI Cards (Clean, simple layout) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab("departments")}
+              className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+            >
+              <div className="flex items-center gap-3">
+                <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", isOccupancyCompliant ? "bg-teal/10 text-teal" : "bg-rose/10 text-rose")}>
+                  <Fi name="bed" />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-ink-2">Bed Occupancy Rate</div>
+                  <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">
+                    {kpis.occupancyRate}%
+                  </div>
                 </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-[var(--ink)]">{kpis.occupancyRate}%</span>
-                  <span className="text-xs text-[var(--ink-2)]">
-                    ({kpis.occupiedBeds} / {kpis.totalBeds} beds)
-                  </span>
-                </div>
-                <Progress value={kpis.occupancyRate} tone={isOccupancyCompliant ? "teal" : "rose"} className="h-1.5" />
-                <p className="text-[11px] text-[var(--ink-3)]">
-                  {isOccupancyCompliant
-                    ? "Compliant with NMC MSR 2023 regulations (≥80% requirement)."
-                    : "Deficiency alert: Occupancy is below the mandatory 80% threshold."}
-                </p>
-              </CardBody>
-            </Card>
+              </div>
+              <p className="mt-2.5 truncate text-xs text-ink-3">
+                {kpis.occupiedBeds} / {kpis.totalBeds} beds · NMC Min 80%
+              </p>
+            </button>
 
-            {/* Daily OPD Footfall */}
-            <Card className="border-[var(--line)]">
-              <CardBody className="p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs text-[var(--ink-2)]">
-                  <span>Daily OPD Footfall</span>
-                  <Badge tone="teal">Norm: ≥2,500/day</Badge>
+            <button
+              type="button"
+              onClick={() => setActiveTab("census-log")}
+              className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sky/10 text-sky">
+                  <Fi name="users-alt" />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-ink-2">Daily OPD Footfall</div>
+                  <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">
+                    {kpis.dailyOpd.toLocaleString()}
+                  </div>
                 </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-[var(--ink)]">{kpis.dailyOpd.toLocaleString()}</span>
-                  <span className="text-xs text-emerald-600 font-medium">Patients/Day</span>
-                </div>
-                <div className="flex justify-between text-[11px] text-[var(--ink-2)]">
-                  <span>IPD Admissions: {kpis.dailyIpdAdmissions}</span>
-                  <span>Discharges: {kpis.dailyDischarges}</span>
-                </div>
-              </CardBody>
-            </Card>
+              </div>
+              <p className="mt-2.5 truncate text-xs text-ink-3">
+                IPD Admissions: {kpis.dailyIpdAdmissions} · Discharges: {kpis.dailyDischarges}
+              </p>
+            </button>
 
-            {/* ICU & Trauma Care */}
-            <Card className="border-[var(--line)]">
-              <CardBody className="p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs text-[var(--ink-2)]">
-                  <span>Critical Care (ICU / ICCU)</span>
-                  <Badge tone="amber">
-                    {kpis.totalIcuBeds > 0 ? Math.round((kpis.icuOccupiedBeds / kpis.totalIcuBeds) * 100) : 0}% Load
-                  </Badge>
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-[var(--ink)]">
+            <button
+              type="button"
+              onClick={() => setActiveTab("departments")}
+              className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber/10 text-amber">
+                  <Fi name="heart-rate" />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-ink-2">Critical Care (ICU / ICCU)</div>
+                  <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">
                     {kpis.icuOccupiedBeds} / {kpis.totalIcuBeds}
-                  </span>
-                  <span className="text-xs text-[var(--ink-2)]">Beds Occupied</span>
+                  </div>
                 </div>
-                <div className="flex justify-between text-[11px] text-[var(--ink-2)]">
-                  <span>Emergency 24x7: {kpis.emergencyFootfall} pts</span>
-                  <span>Ratio: {kpis.totalBeds > 0 ? ((kpis.totalIcuBeds / kpis.totalBeds) * 100).toFixed(1) : "0.0"}% (Norm ≥10%)</span>
-                </div>
-                <p className="text-[11px] text-[var(--ink-3)]">
-                  ICU, ICCU, NICU, PICU & Trauma triage units operational.
-                </p>
-              </CardBody>
-            </Card>
+              </div>
+              <p className="mt-2.5 truncate text-xs text-ink-3">
+                {kpis.totalIcuBeds > 0 ? Math.round((kpis.icuOccupiedBeds / kpis.totalIcuBeds) * 100) : 0}% load · Emergency: {kpis.emergencyFootfall} pts
+              </p>
+            </button>
 
-            {/* Council Compliance Score */}
-            <Card className="border-[var(--line)]">
-              <CardBody className="p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs text-[var(--ink-2)]">
-                  <span>NMC / Council Compliance</span>
-                  <Badge tone="brand">Annual Audit</Badge>
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-purple-600 dark:text-purple-400">
+            <button
+              type="button"
+              onClick={() => setActiveTab("nmc-compliance")}
+              className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
+                  <Fi name="shield-check" />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-ink-2">NMC / Council Compliance</div>
+                  <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">
                     {kpis.nmcComplianceScore}%
-                  </span>
-                  <span className="text-xs text-[var(--ink-2)]">Overall Index</span>
+                  </div>
                 </div>
-                <div className="flex justify-between text-[11px] text-[var(--ink-2)]">
-                  <span>Surgeries: {kpis.monthlySurgeries}/mo</span>
-                  <span>Deliveries: {kpis.monthlyDeliveries}/mo</span>
-                </div>
-                <p className="text-[11px] text-[var(--ink-3)]">
-                  Bedside case exposure: {kpis.clinicalMaterialAvg} cases/wk (Norm ≥15)
-                </p>
-              </CardBody>
-            </Card>
+              </div>
+              <p className="mt-2.5 truncate text-xs text-ink-3">
+                {kpis.monthlySurgeries} surgeries · {kpis.clinicalMaterialAvg} cases/wk
+              </p>
+            </button>
           </div>
 
           {/* Charts Row */}
@@ -555,7 +536,7 @@ export function HospitalDashboardModule({}: { role: Role }) {
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div className="min-w-0">
                   <h3 className="text-sm font-semibold text-[var(--ink)]">6-Month Clinical Material Trend</h3>
-                  <p className="text-xs text-[var(--ink-2)]">OPD Footfall (÷10), IPD Admissions & Bed Occupancy %</p>
+                  <p className="text-xs text-[var(--ink-2)]">OPD Footfall (÷10), IPD Admissions &amp; Bed Occupancy %</p>
                 </div>
                 <Badge tone="neutral">Live HIS Sync</Badge>
               </div>
@@ -563,9 +544,14 @@ export function HospitalDashboardModule({}: { role: Role }) {
                 spec={{
                   type: "line",
                   title: "6-Month Trend",
-                  data: monthlyTrends,
+                  data: monthlyTrends.map((m) => ({
+                    name: m.name,
+                    "OPD (÷10)": m.opdDivided10,
+                    IPD: m.ipd,
+                    "Occupancy %": m.occupancy,
+                  })),
                   xKey: "name",
-                  series: ["opdDivided10", "ipd", "occupancy"],
+                  series: ["OPD (÷10)", "IPD", "Occupancy %"],
                 }}
                 height={260}
               />

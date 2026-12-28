@@ -258,7 +258,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
   const [caseSearch, setCaseSearch] = useState("");
   const [caseStatusFilter, setCaseStatusFilter] = useState("all");
   const [casePage, setCasePage] = useState(1);
-  const CASE_PAGE_SIZE = 2;
+  const CASE_PAGE_SIZE = 10;
 
   const filteredCases = useMemo(() => {
     return caseList.filter((c) => {
@@ -353,91 +353,107 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
       {/* Toast Notification */}
       <Toast toast={toast} onDismiss={dismiss} />
 
-      {/* ── 1. Top KPI Summary Cards (Matches standard portal styling) ── */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {/* Active Ward */}
-        <Card className="flex flex-col justify-between p-4 transition-all hover:shadow-card">
-          <div>
-            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
-              <Stethoscope className="size-3.5 text-brand" /> Current Ward
-            </p>
-            <p className="mt-2 text-xl font-bold tracking-tight text-ink truncate" title={activePosting.department}>
-              {activePosting.department}
-            </p>
+      {/* ── 1. Top KPI Summary Cards (Clean, simple layout) ── */}
+      <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => setActiveTab("roadmap")}
+          className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+        >
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
+              <Stethoscope className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-medium text-ink-2">Current Ward</div>
+              <div className="mt-0.5 truncate text-lg font-bold leading-tight text-ink" title={activePosting.department}>
+                {activePosting.department}
+              </div>
+            </div>
           </div>
-          <p className="mt-1.5 text-xs text-ink-3 truncate">{activePosting.unit}</p>
-        </Card>
+          <p className="mt-2.5 truncate text-xs text-ink-3">{activePosting.unit}</p>
+        </button>
 
-        {/* Clinical Attendance */}
-        <Card className="flex flex-col justify-between p-4 transition-all hover:shadow-card">
-          <div>
-            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
-              <ShieldCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" /> Ward Attendance
-            </p>
-            <div className="mt-1.5 flex items-baseline gap-2">
-              <span className="text-2xl font-bold tracking-tight tabular-nums text-ink">
+        <button
+          type="button"
+          onClick={() => setActiveTab("attendance")}
+          className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+        >
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-teal/10 text-teal">
+              <ShieldCheck className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-medium text-ink-2">Ward Attendance</div>
+              <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">
                 {isApiLoading ? "..." : `${activePosting.attendance}%`}
-              </span>
-              {activePosting.totalDays > 0 ? (
-                <span className="text-xs text-ink-3">({activePosting.attendedDays}/{activePosting.totalDays}d)</span>
-              ) : null}
+              </div>
             </div>
           </div>
-          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-            <div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${activePosting.attendance}%` }} />
-          </div>
-        </Card>
+          <p className="mt-2.5 truncate text-xs text-ink-3">
+            {activePosting.totalDays > 0 ? `${activePosting.attendedDays}/${activePosting.totalDays} days logged` : "NMC minimum 80%"}
+          </p>
+        </button>
 
-        {/* Competencies Certified */}
-        <Card className="flex flex-col justify-between p-4 transition-all hover:shadow-card">
-          <div>
-            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
-              <Award className="size-3.5 text-sky-600 dark:text-sky-400" /> DOPS Certified
-            </p>
-            <div className="mt-1.5 flex items-baseline gap-1.5">
-              <span className="text-2xl font-bold tracking-tight tabular-nums text-ink">
-                {totalCertifiedSkills}
-              </span>
-              <span className="text-xs text-ink-3">/ {skillsList.length} Signed</span>
+        <button
+          type="button"
+          onClick={() => setActiveTab("competencies")}
+          className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+        >
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sky/10 text-sky">
+              <Award className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-medium text-ink-2">DOPS Certified</div>
+              <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">
+                {totalCertifiedSkills} <span className="text-xs font-normal text-ink-3">/ {skillsList.length}</span>
+              </div>
             </div>
           </div>
-          <p className="mt-1.5 text-xs text-ink-3">Signed-off procedures</p>
-        </Card>
+          <p className="mt-2.5 truncate text-xs text-ink-3">Signed-off procedures</p>
+        </button>
 
-        {/* Daily Rounds Status */}
-        <Card className="flex flex-col justify-between p-4 transition-all hover:shadow-card">
-          <div>
-            <p className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
-              <Clock className="size-3.5 text-amber-600 dark:text-amber-400" /> Awaiting Sign-off
-            </p>
-            <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-ink">{pendingSignoffs}</p>
+        <button
+          type="button"
+          onClick={() => setActiveTab("active")}
+          className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+        >
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber/10 text-amber">
+              <Clock className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-medium text-ink-2">Awaiting Sign-off</div>
+              <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">
+                {pendingSignoffs}
+              </div>
+            </div>
           </div>
-          <p className="mt-1.5 text-xs text-ink-3 truncate">Cases and DOPS skills pending</p>
-        </Card>
+          <p className="mt-2.5 truncate text-xs text-ink-3">Cases and DOPS skills pending</p>
+        </button>
       </div>
 
-      {/* ── 2. Active Posting Action Header ── */}
-      <Card className="p-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex items-center gap-2">
+      {/* ── 2. Active Posting Bar ── */}
+      <Card className="p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge tone="brand">{activePosting.status}</Badge>
-              <span className="text-xs text-ink-3">Posting Duration: {activePosting.dates}</span>
+              <span className="text-xs text-ink-3">{activePosting.dates}</span>
               {apiData?.total ? (
-                <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[10px] text-ink-3 font-mono">
-                  Synced: {apiData.total} Records
-                </span>
+                <span className="text-xs text-ink-3">· {apiData.total} records</span>
               ) : null}
             </div>
-            <h2 className="mt-2 text-lg font-semibold text-ink">
+            <h2 className="mt-1.5 text-base font-semibold text-ink">
               {activePosting.department} — {activePosting.unit}
             </h2>
-            <p className="mt-0.5 text-xs text-ink-3">
-              Supervising Professor: <strong className="font-semibold text-ink">{activePosting.supervisor}</strong> · Hospital Bedside Postings
+            <p className="text-xs text-ink-3">
+              Supervising Professor: <strong className="font-medium text-ink">{activePosting.supervisor}</strong>
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {isFacultyOrAdmin ? (
               <>
                 <LinkButton href={`/${role || "faculty"}/clinical-rotations/new`}>
@@ -465,98 +481,46 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
         </div>
       </Card>
 
-      {/* ── 3. Tabbed Navigation Bar (Matches Project Pattern) ── */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2">
-        <div className="flex flex-wrap gap-1.5" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "active"}
-            onClick={() => setActiveTab("active")}
-            className={cn(
-              "flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all",
-              activeTab === "active"
-                ? "bg-brand text-white shadow-sm"
-                : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-            )}
-          >
-            <FileText className="size-3.5" />
-            <span>Clerked Patients ({caseList.length})</span>
+      {/* ── 3. Clean Segment Tabs ── */}
+      <div className="overflow-x-auto">
+        <div className="p-segment" role="tablist" aria-label="Clinical rotation views">
+          <button type="button" role="tab" aria-selected={activeTab === "active"} onClick={() => setActiveTab("active")}>
+            <FileText className="size-3.5" /> Clerked Patients <span className="p-count">{caseList.length}</span>
           </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "competencies"}
-            onClick={() => setActiveTab("competencies")}
-            className={cn(
-              "flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all",
-              activeTab === "competencies"
-                ? "bg-brand text-white shadow-sm"
-                : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-            )}
-          >
-            <Award className="size-3.5" />
-            <span>DOPS Competencies ({skillsList.length})</span>
+          <button type="button" role="tab" aria-selected={activeTab === "competencies"} onClick={() => setActiveTab("competencies")}>
+            <Award className="size-3.5" /> DOPS Competencies <span className="p-count">{skillsList.length}</span>
           </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "roadmap"}
-            onClick={() => setActiveTab("roadmap")}
-            className={cn(
-              "flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all",
-              activeTab === "roadmap"
-                ? "bg-brand text-white shadow-sm"
-                : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-            )}
-          >
-            <Calendar className="size-3.5" />
-            <span>1-Year Roster ({roadmap.length} Postings)</span>
+          <button type="button" role="tab" aria-selected={activeTab === "roadmap"} onClick={() => setActiveTab("roadmap")}>
+            <Calendar className="size-3.5" /> 1-Year Roster <span className="p-count">{roadmap.length}</span>
           </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "attendance"}
-            onClick={() => setActiveTab("attendance")}
-            className={cn(
-              "flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all",
-              activeTab === "attendance"
-                ? "bg-brand text-white shadow-sm"
-                : "text-ink-2 hover:bg-surface-2 hover:text-ink"
-            )}
-          >
-            <ShieldCheck className="size-3.5" />
-            <span>NMC Attendance Status</span>
+          <button type="button" role="tab" aria-selected={activeTab === "attendance"} onClick={() => setActiveTab("attendance")}>
+            <ShieldCheck className="size-3.5" /> NMC Attendance Status
           </button>
         </div>
       </div>
 
-      {/* ── TAB 1: CLERKED PATIENTS ── */}
+      {/* ── TAB 1: CLERKED PATIENTS (Neat Table Layout) ── */}
       {activeTab === "active" && (
-        <div className="space-y-4">
-          {/* Toolbar: Search & Status Filter */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-line bg-surface p-3.5">
-            <div className="relative flex-1 max-w-md">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
-              <input
-                type="text"
-                className={cn(inputClass, "h-10 py-2 pl-9 text-xs leading-normal w-full")}
-                placeholder="Search patient, bed number, diagnosis..."
-                value={caseSearch}
-                onChange={(e) => {
-                  setCaseSearch(e.target.value);
-                  setCasePage(1);
-                }}
-              />
-            </div>
-            <div className="p-module-tools flex items-center gap-2 shrink-0">
+        <Card className="overflow-hidden">
+          <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-1 flex-wrap items-center gap-2.5">
+              <div className="relative flex-1 min-w-[220px] max-w-sm">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
+                <input
+                  type="text"
+                  className={cn(inputClass, "h-9 py-1.5 pl-9 text-xs w-full")}
+                  placeholder="Search patient, bed number, diagnosis..."
+                  value={caseSearch}
+                  onChange={(e) => {
+                    setCaseSearch(e.target.value);
+                    setCasePage(1);
+                  }}
+                />
+              </div>
               <div className="relative flex items-center">
                 <Filter className="pointer-events-none absolute left-3 size-3.5 text-ink-3" />
                 <select
-                  className={cn(inputClass, "!w-auto min-w-[140px] h-10 py-2 pl-8 pr-8 text-xs leading-normal font-medium")}
+                  className={cn(inputClass, "!w-auto min-w-[130px] h-9 py-1.5 pl-8 pr-8 text-xs font-medium")}
                   value={caseStatusFilter}
                   onChange={(e) => {
                     setCaseStatusFilter(e.target.value);
@@ -568,100 +532,114 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                   <option value="Pending">Pending</option>
                 </select>
               </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="h-10 shrink-0 whitespace-nowrap text-xs"
-                disabled={!filteredCases.length}
-                onClick={() =>
-                  downloadCsv(`clinical-cases-${new Date().toISOString().slice(0, 10)}.csv`, [
-                    ["Patient", "Bed", "Diagnosis", "Student", "Date", "Status"],
-                    ...filteredCases.map((c) => [
-                      c.patient ?? "",
-                      c.bed ?? "",
-                      c.diagnosis ?? "",
-                      c.studentName ?? "",
-                      c.date ?? "",
-                      c.status ?? "",
-                    ]),
-                  ])
-                }
-              >
-                <Download className="size-3.5" /> Export CSV
-              </Button>
             </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="h-9 shrink-0 whitespace-nowrap text-xs"
+              disabled={!filteredCases.length}
+              onClick={() =>
+                downloadCsv(`clinical-cases-${new Date().toISOString().slice(0, 10)}.csv`, [
+                  ["Patient", "Bed", "Diagnosis", "Student", "Date", "Status"],
+                  ...filteredCases.map((c) => [
+                    c.patient ?? "",
+                    c.bed ?? "",
+                    c.diagnosis ?? "",
+                    c.studentName ?? "",
+                    c.date ?? "",
+                    c.status ?? "",
+                  ]),
+                ])
+              }
+            >
+              <Download className="size-3.5" /> Export CSV
+            </Button>
           </div>
 
           {paginatedCases.length === 0 ? (
-            <Card className="p-8 text-center">
+            <div className="p-8 text-center">
               <p className="text-sm font-semibold text-ink">No matching patient cases</p>
               <p className="mt-1 text-xs text-ink-3">Try adjusting your search query or status filter.</p>
-            </Card>
+            </div>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {paginatedCases.map((c) => (
-                <Card key={c.id} className="p-5 transition-all hover:border-brand/40">
-                  <div className="flex items-center justify-between">
-                    <Badge tone="brand">{c.bed}</Badge>
-                    <div className="flex items-center gap-2">
-                      <Badge tone={c.status === "Approved" ? "brand" : "gold"}>{c.status}</Badge>
-                      {c.status === "Pending" && (
-                        isFacultyOrAdmin ? (
-<>
-<button type="button" onClick={() => rejectCaseMutation.mutate(c.id)} disabled={rejectCaseMutation.isPending} className="rounded-lg border border-line px-2.5 py-1 text-[11px] font-semibold text-ink-3 hover:bg-surface-2" title="Return this case to the student">Reject</button>
-<button
- type="button"
- onClick={() => approveCaseMutation.mutate(c.id)}
-                            disabled={approveCaseMutation.isPending}
-                            className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold px-2.5 py-1 flex items-center gap-1 shadow-sm transition-all"
-                            title="Faculty sign-off on bedside case"
-                          >
-                            <Check className="size-3" />
-                            Approve Case
-</button>
-</>
-) : (
-                          <span className="text-[11px] text-amber-600 font-medium italic">Awaiting Doctor Sign-off</span>
-                        )
-                      )}
-                    </div>
-                  </div>
-
-                  <h3 className="mt-3 text-base font-semibold text-ink">{c.patient}</h3>
-                  <p className="mt-1 text-sm font-medium text-brand">{c.diagnosis}</p>
-                  {c.complaints ? (
-                    <div className="mt-2.5 rounded-lg border border-line bg-surface-2 p-2.5 text-xs">
-                      <span className="text-[10px] font-semibold uppercase tracking-wide text-ink-3">
-                        Bedside Clerking Notes & Complaints
-                      </span>
-                      <p className="mt-0.5 text-xs text-ink">{c.complaints}</p>
-                    </div>
-                  ) : null}
-
-                  <div className="mt-3 flex items-center justify-between border-t border-line/60 pt-3 text-xs text-ink-3">
-                    <span className="flex items-center gap-1.5">
-                      <User className="size-3.5" />
-                      <span>Clerked by <strong className="font-semibold text-ink">{c.studentName || "Student"}</strong></span>
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Clock className="size-3.5" />
-                      <span>{fmtDay(c.date)}</span>
-                    </span>
-                  </div>
-                  {c.status === "Approved" && (
-                    <div className="mt-2 flex items-center gap-1 text-[11px] font-medium text-emerald-600">
-                      <CheckCircle2 className="size-3.5" />
-                      <span>Verified by {c.verifiedBy || c.faculty || "faculty"}</span>
-                    </div>
-                  )}
-                </Card>
-              ))}
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[780px] text-left text-sm">
+                <thead className="border-b border-line bg-surface-2/60 text-xs font-semibold uppercase tracking-wider text-ink-3">
+                  <tr>
+                    <th className="px-4 py-3">Patient &amp; Bed</th>
+                    <th className="px-4 py-3">Diagnosis &amp; Clerking Notes</th>
+                    <th className="px-4 py-3">Clerked By</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {paginatedCases.map((c) => (
+                    <tr key={c.id} className="transition-colors hover:bg-surface-2/40">
+                      <td className="px-4 py-3 align-top">
+                        <div className="font-semibold text-ink">{c.patient}</div>
+                        <div className="mt-0.5 text-xs text-ink-3">{c.bed}</div>
+                      </td>
+                      <td className="px-4 py-3 align-top max-w-md">
+                        <div className="font-medium text-ink">{c.diagnosis}</div>
+                        {c.complaints ? (
+                          <p className="mt-0.5 line-clamp-2 text-xs text-ink-3" title={c.complaints}>
+                            {c.complaints}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3 align-top whitespace-nowrap text-xs">
+                        <div className="font-medium text-ink">{c.studentName || "Student"}</div>
+                        <div className="mt-0.5 text-ink-3">{fmtDay(c.date)}</div>
+                      </td>
+                      <td className="px-4 py-3 align-top whitespace-nowrap">
+                        <Badge tone={c.status === "Approved" ? "teal" : "amber"}>{c.status}</Badge>
+                        {c.status === "Approved" ? (
+                          <div className="mt-1 text-[11px] text-ink-3">
+                            Verified by {c.verifiedBy || c.faculty || "faculty"}
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3 align-top text-right whitespace-nowrap">
+                        {c.status === "Pending" ? (
+                          isFacultyOrAdmin ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs text-ink-3"
+                                onClick={() => rejectCaseMutation.mutate(c.id)}
+                                disabled={rejectCaseMutation.isPending}
+                              >
+                                Reject
+                              </Button>
+                              <Button
+                                size="sm"
+                                className="h-7 px-2.5 text-xs"
+                                onClick={() => approveCaseMutation.mutate(c.id)}
+                                disabled={approveCaseMutation.isPending}
+                              >
+                                <Check className="size-3" /> Approve
+                              </Button>
+                            </div>
+                          ) : (
+                            <span className="text-xs italic text-ink-3">Awaiting sign-off</span>
+                          )
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-teal">
+                            <CheckCircle2 className="size-3.5" /> Signed off
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
 
-          {/* Pagination */}
           {filteredCases.length > 0 && (
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-line pt-3 text-xs text-ink-3">
+            <div className="flex flex-col gap-2 border-t border-line px-4 py-3 text-xs text-ink-3 sm:flex-row sm:items-center sm:justify-between">
               <span>
                 Showing {Math.min(1 + (casePage - 1) * CASE_PAGE_SIZE, filteredCases.length)}–{Math.min(casePage * CASE_PAGE_SIZE, filteredCases.length)} of {filteredCases.length} cases
               </span>
@@ -688,7 +666,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
               </div>
             </div>
           )}
-        </div>
+        </Card>
       )}
 
       {/* ── TAB 2: DOPS PROCEDURAL SKILLS ── */}
@@ -826,7 +804,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
  type="button"
  onClick={() => approveDopsMutation.mutate(s.id)}
                                 disabled={approveDopsMutation.isPending}
-                                className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition-all"
+                                className="rounded-lg bg-brand hover:bg-brand/90 text-white px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition-all"
                                 title="Supervisor digital sign-off"
                               >
                                 <Check className="size-3.5" />
@@ -1392,7 +1370,7 @@ export function ClinicalRotationsModule({ role }: { role?: Role }) {
                       setViewingSkillNotes(null);
                     }}
                     disabled={approveDopsMutation.isPending}
-                    className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition-all"
+                    className="rounded-lg bg-brand hover:bg-brand/90 text-white px-3.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition-all"
                   >
                     <Check className="size-3.5" />
                     Sign Off This Skill

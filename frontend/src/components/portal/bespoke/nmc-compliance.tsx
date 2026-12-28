@@ -342,29 +342,40 @@ export function NmcComplianceModule() {
       {/* Flash Banner */}
       <Toast toast={toast} onDismiss={dismiss} />
 
-      {/* Header */}
-      <div className="p-module-tools flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-[var(--line)] pb-5">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="p-secondary-title text-2xl font-bold tracking-tight text-[var(--ink)]">NMC / Council Compliance</h1>
-            <Badge tone="teal">MSR 2023 Regulations</Badge>
-            {profile.lopStatus && <Badge tone="brand">{profile.lopStatus}</Badge>}
-            {profile.nmcCode && <Badge tone="neutral" className="font-mono text-[11px]">{profile.nmcCode}</Badge>}
+      {/* Tabs & Actions Toolbar */}
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="overflow-x-auto">
+          <div className="p-segment" role="tablist" aria-label="NMC compliance views">
+            {[
+              { key: "scorecard", label: "MSR Scorecard", count: norms.length, icon: "shield-check" },
+              { key: "departments", label: "Departments & AEBAS", count: departments.length, icon: "building" },
+              { key: "committees", label: "Statutory Committees", count: committees.length, icon: "users" },
+              { key: "actions", label: "Action Plan", count: data.actions.length, icon: "clipboard-list" },
+              { key: "profile", label: "Council Registration & CCTV", icon: "settings" },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.key}
+                onClick={() => setActiveTab(tab.key as TabKey)}
+              >
+                <Fi name={tab.icon} /> {tab.label}
+                {tab.count !== undefined ? <span className="p-count">{tab.count}</span> : null}
+              </button>
+            ))}
           </div>
-          <p className="text-sm text-[var(--ink-2)] mt-1">
-            {data.collegeName} &bull; Minimum Standard Requirements (MSR) audit built from your own staff, hospital, skills-lab and committee records.
-          </p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
           <Button
-            variant="secondary"
+            variant="ghost"
             size="sm"
             onClick={handleRefresh}
             disabled={isRefreshing}
-            className="flex items-center gap-1.5"
+            title="Refresh"
           >
             {isRefreshing ? <Spinner className="size-3.5" /> : <Fi name="refresh" className="text-xs" />}
-            Refresh
           </Button>
           <Button
             variant="secondary"
@@ -392,109 +403,86 @@ export function NmcComplianceModule() {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="border-b border-[var(--line)] flex gap-2 overflow-x-auto pb-px">
-        {[
-          { key: "scorecard", label: `MSR Scorecard (${norms.length} Norms)`, icon: "shield-check" },
-          { key: "departments", label: `Departments & AEBAS (${departments.length})`, icon: "building" },
-          { key: "committees", label: `Statutory Committees (${committees.length})`, icon: "users" },
-          { key: "actions", label: `Action Plan (${data.actions.length})`, icon: "clipboard-list" },
-          { key: "profile", label: "Council Registration & CCTV", icon: "settings" },
-        ].map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => setActiveTab(tab.key as TabKey)}
-            className={cn(
-              "px-3.5 py-2 text-sm font-medium border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors",
-              activeTab === tab.key
-                ? "border-[var(--brand)] text-[var(--brand)]"
-                : "border-transparent text-[var(--ink-2)] hover:text-[var(--ink)] hover:border-[var(--line-2)]"
-            )}
-          >
-            <Fi name={tab.icon} className="text-xs" />
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
       {/* TAB 1: MSR SCORECARD */}
       {activeTab === "scorecard" && (
         <div className="space-y-6">
-          {/* Top KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Overall Score */}
-            <Card className="border-[var(--line)]">
-              <CardBody className="p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs text-[var(--ink-2)]">
-                  <span>Council Compliance Score</span>
-                  <Badge tone={kpis.overallCompliance === null ? "neutral" : kpis.overallCompliance >= 90 ? "teal" : "amber"}>
-                    {data.overallGrade.split(" ")[0]}
-                  </Badge>
+          {/* Top KPI Cards (Clean, simple layout) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab("actions")}
+              className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+            >
+              <div className="flex items-center gap-3">
+                <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", kpis.overallCompliance !== null && kpis.overallCompliance >= 90 ? "bg-teal/10 text-teal" : "bg-amber/10 text-amber")}>
+                  <Fi name="shield-check" />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-ink-2">Council Compliance Score</div>
+                  <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">
+                    {kpis.overallCompliance === null ? "—" : `${kpis.overallCompliance}%`}
+                  </div>
                 </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-[var(--ink)]">{kpis.overallCompliance === null ? "—" : `${kpis.overallCompliance}%`}</span>
-                  <span className="text-xs text-[var(--ink-2)]">{data.overallStatus}</span>
-                </div>
-                <Progress value={kpis.overallCompliance ?? 0} tone={kpis.overallCompliance === null ? "neutral" : kpis.overallCompliance >= 90 ? "teal" : "amber"} className="h-1.5" />
-                <p className="text-[11px] text-[var(--ink-3)]">
-                  Average across the norms below that have data recorded.
-                </p>
-              </CardBody>
-            </Card>
+              </div>
+              <p className="mt-2.5 truncate text-xs text-ink-3">{data.overallStatus}</p>
+            </button>
 
-            {/* Faculty Strength */}
-            <Card className="border-[var(--line)]">
-              <CardBody className="p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs text-[var(--ink-2)]">
-                  <span>Faculty Adequacy</span>
-                  <Badge tone={kpis.facultyAdequacy === null ? "neutral" : kpis.facultyAdequacy >= 90 ? "teal" : "rose"}>Norm: 100%</Badge>
+            <button
+              type="button"
+              onClick={() => setActiveTab("departments")}
+              className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+            >
+              <div className="flex items-center gap-3">
+                <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", kpis.facultyAdequacy !== null && kpis.facultyAdequacy >= 90 ? "bg-teal/10 text-teal" : "bg-rose/10 text-rose")}>
+                  <Fi name="users-alt" />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-ink-2">Faculty Adequacy</div>
+                  <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">
+                    {kpis.facultyAdequacy === null ? "—" : `${kpis.facultyAdequacy}%`}
+                  </div>
                 </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-[var(--ink)]">{kpis.facultyAdequacy === null ? "—" : `${kpis.facultyAdequacy}%`}</span>
-                  <span className="text-xs text-[var(--ink-2)]">Of required posts</span>
-                </div>
-                <Progress value={kpis.facultyAdequacy ?? 0} tone={kpis.facultyAdequacy === null ? "neutral" : kpis.facultyAdequacy >= 90 ? "teal" : "rose"} className="h-1.5" />
-                <p className="text-[11px] text-[var(--ink-3)]">
-                  Staff in post against the required strength you set per department.
-                </p>
-              </CardBody>
-            </Card>
+              </div>
+              <p className="mt-2.5 truncate text-xs text-ink-3">Of required posts · Norm 100%</p>
+            </button>
 
-            {/* Biometric AEBAS */}
-            <Card className="border-[var(--line)]">
-              <CardBody className="p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs text-[var(--ink-2)]">
-                  <span>AEBAS Biometric Attendance</span>
-                  <Badge tone={kpis.aebasAverage === null ? "neutral" : kpis.aebasAverage >= 75 ? "teal" : "rose"}>Norm: ≥75%</Badge>
+            <button
+              type="button"
+              onClick={() => setActiveTab("departments")}
+              className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+            >
+              <div className="flex items-center gap-3">
+                <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", kpis.aebasAverage !== null && kpis.aebasAverage >= 75 ? "bg-teal/10 text-teal" : "bg-rose/10 text-rose")}>
+                  <Fi name="fingerprint" />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-ink-2">AEBAS Attendance</div>
+                  <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">
+                    {kpis.aebasAverage === null ? "—" : `${kpis.aebasAverage}%`}
+                  </div>
                 </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-[var(--ink)]">{kpis.aebasAverage === null ? "—" : `${kpis.aebasAverage}%`}</span>
-                  <span className="text-xs text-[var(--ink-2)]">Average</span>
-                </div>
-                <Progress value={kpis.aebasAverage ?? 0} tone={kpis.aebasAverage === null ? "neutral" : kpis.aebasAverage >= 75 ? "teal" : "rose"} className="h-1.5" />
-                <p className="text-[11px] text-[var(--ink-3)]">
-                  Average of the attendance recorded per department.
-                </p>
-              </CardBody>
-            </Card>
+              </div>
+              <p className="mt-2.5 truncate text-xs text-ink-3">Department avg · Norm ≥75%</p>
+            </button>
 
-            {/* Hospital Bed Occupancy */}
-            <Card className="border-[var(--line)]">
-              <CardBody className="p-4 space-y-2">
-                <div className="flex items-center justify-between text-xs text-[var(--ink-2)]">
-                  <span>Teaching Hospital Beds</span>
-                  <Badge tone={kpis.bedOccupancy === null ? "neutral" : kpis.bedOccupancy >= 80 ? "teal" : "rose"}>Norm: ≥80%</Badge>
+            <button
+              type="button"
+              onClick={() => setActiveTab("profile")}
+              className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 text-left shadow-xs transition-colors hover:border-brand/40"
+            >
+              <div className="flex items-center gap-3">
+                <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", kpis.bedOccupancy !== null && kpis.bedOccupancy >= 80 ? "bg-teal/10 text-teal" : "bg-rose/10 text-rose")}>
+                  <Fi name="bed" />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-ink-2">Teaching Hospital Beds</div>
+                  <div className="mt-0.5 text-xl font-bold leading-tight text-ink tabular-nums">
+                    {kpis.bedOccupancy === null ? "—" : `${kpis.bedOccupancy}%`}
+                  </div>
                 </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-[var(--ink)]">{kpis.bedOccupancy === null ? "—" : `${kpis.bedOccupancy}%`}</span>
-                  <span className="text-xs text-[var(--ink-2)]">Occupancy</span>
-                </div>
-                <Progress value={kpis.bedOccupancy ?? 0} tone={kpis.bedOccupancy === null ? "neutral" : kpis.bedOccupancy >= 80 ? "teal" : "rose"} className="h-1.5" />
-                <p className="text-[11px] text-[var(--ink-3)]">
-                  From the bed census in the Hospital Dashboard.
-                </p>
-              </CardBody>
-            </Card>
+              </div>
+              <p className="mt-2.5 truncate text-xs text-ink-3">Bed occupancy · Norm ≥80%</p>
+            </button>
           </div>
 
           {/* MSR Norms Grid */}
