@@ -6,6 +6,7 @@ import type { SessionPayload } from "@/lib/auth/session";
 import { collegeStream } from "./records";
 import { dataBackend } from "@/lib/data";
 import { db } from "@/lib/data/postgres/db";
+import { studentStateStore } from "./student-state-store";
 
 export interface AllocatedClassSection {
   id: string;
@@ -1003,19 +1004,37 @@ export async function saveAttendanceSession(
   return fullRecord;
 }
 
-export function scheduleExtraClass(
+const EXTRA_TIMETABLE_STATE_KEY = "extra-timetable-slots";
+
+export async function scheduleExtraClass(
   slot: Omit<ClassTimetableSlot, "id">,
   stream: Stream = "engineering",
-  facultyKey?: string
-): ClassTimetableSlot {
+  collegeId?: string,
+  facultySub?: string
+): Promise<ClassTimetableSlot> {
   const newSlot: ClassTimetableSlot = {
     ...slot,
     id: `tt-extra-${Date.now()}`,
   };
 
+  const facultyKey = collegeId && facultySub ? `${collegeId}:${facultySub}` : undefined;
   if (facultyKey) {
     if (!EXTRA_TIMETABLE_SLOTS[facultyKey]) EXTRA_TIMETABLE_SLOTS[facultyKey] = [];
     EXTRA_TIMETABLE_SLOTS[facultyKey].push(newSlot);
+  }
+
+  if (collegeId && facultySub) {
+    try {
+      const existing = await studentStateStore().get(facultySub, EXTRA_TIMETABLE_STATE_KEY);
+      const prevSlots = Array.isArray((existing as { slots?: ClassTimetableSlot[] } | null)?.slots)
+        ? ((existing as { slots: ClassTimetableSlot[] }).slots)
+        : [];
+      await studentStateStore().save(collegeId, facultySub, EXTRA_TIMETABLE_STATE_KEY, {
+        slots: [...prevSlots, newSlot],
+      });
+    } catch (e) {
+      console.warn("[faculty-allocation] Failed to persist extra timetable slot:", e);
+    }
   }
 
   if (!TIMETABLE_SLOTS_CACHE[stream]) {
@@ -1202,8 +1221,23 @@ export async function getFacultyAllocationProfile(
           });
 
           const facultyKey = `${session.college}:${session.sub}`;
-          const extraSlots = EXTRA_TIMETABLE_SLOTS[facultyKey] ?? [];
-          timetable.push(...extraSlots);
+          const memExtraSlots = EXTRA_TIMETABLE_SLOTS[facultyKey] ?? [];
+          let persistedExtraSlots: ClassTimetableSlot[] = [];
+          try {
+            const savedState = await studentStateStore().get(session.sub, EXTRA_TIMETABLE_STATE_KEY);
+            if (Array.isArray((savedState as { slots?: ClassTimetableSlot[] } | null)?.slots)) {
+              persistedExtraSlots = (savedState as { slots: ClassTimetableSlot[] }).slots;
+            }
+          } catch {
+            // fallback to in-memory extra slots
+          }
+          const seenSlotIds = new Set(timetable.map((s) => s.id));
+          for (const es of [...persistedExtraSlots, ...memExtraSlots]) {
+            if (!seenSlotIds.has(es.id)) {
+              seenSlotIds.add(es.id);
+              timetable.push(es);
+            }
+          }
 
           const sessionDept =
             "department" in session && typeof session.department === "string" && session.department.trim()
