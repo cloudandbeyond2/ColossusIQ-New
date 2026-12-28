@@ -12,7 +12,7 @@ import type {
 } from "@/lib/api/schemas";
 import { getStore } from "@/lib/data";
 import { reportsData, type Frequency, type ReportMetrics, type ReportRow, type ScheduleRow } from "./reports-data";
-import { listColleges } from "./records";
+import { enabledGroups, listColleges } from "./records";
 
 /*
  * Institutional reports. A report is a snapshot of the college's real records (students, staff, courses, quizzes,
@@ -178,6 +178,13 @@ async function compileAndSave(opts: {
   scheduleId: string | null;
 }): Promise<ReportRow> {
   const metrics = await reportsData().metrics(opts.college, opts.scope);
+  if (getStore().kind === "memory" && (opts.category === "Placement" || opts.authorRole === "placement")) {
+    const groups = await enabledGroups(opts.college);
+    if (groups === "all" || groups.includes("Placement")) {
+      const roster = await getStore().readiness.board(opts.college);
+      metrics.students = opts.scope === "Institution" ? roster.length : roster.filter((s) => s.department === opts.scope).length;
+    }
+  }
   const { kpis, breakdown, summary } = compile(
     metrics,
     { report: opts.title, category: opts.category, scope: opts.scope, period: opts.period, ...opts.flags },

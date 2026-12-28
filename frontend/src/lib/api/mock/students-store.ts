@@ -127,13 +127,15 @@ export function resetStudentsStore(initial: StudentRecord[] = []) {
   nextStudentSeq = initial.length + 1;
 }
 
-export async function getStudentsList(opts?: {
+export interface StudentFilters {
   collegeId?: string | null;
   q?: string;
   section?: string;
   department?: string;
   signal?: string;
-}): Promise<StudentRecord[]> {
+}
+
+export async function getStudentsList(opts?: StudentFilters): Promise<StudentRecord[]> {
   if (dataBackend() === "postgres") {
     const t = db();
     const collegePublicId = opts?.collegeId && opts.collegeId !== "all" ? opts.collegeId : undefined;
@@ -226,7 +228,11 @@ export async function getStudentsList(opts?: {
     }
     return list;
   }
-  let list = [...studentsStore];
+  return filterStudents(studentsStore, opts);
+}
+
+export function filterStudents<T extends Pick<StudentRecord, "name" | "roll" | "section" | "department" | "departmentCode" | "collegeId" | "signal">>(rows: T[], opts?: StudentFilters): T[] {
+  let list = [...rows];
   if (opts?.collegeId && opts.collegeId !== "all") {
     list = list.filter((s) => !s.collegeId || s.collegeId === opts.collegeId);
   }

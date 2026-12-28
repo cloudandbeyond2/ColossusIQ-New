@@ -25,7 +25,7 @@ import {
   GraduationCap,
 } from "@/components/ui/fi-icons";
 import { apiFetch } from "@/lib/api/client";
-import type { Role } from "@/lib/auth/roles";
+import { canManageStudentDirectory, type Role } from "@/lib/auth/roles";
 import { streamOfType, streamOptions } from "@/config/streams";
 import * as XLSX from "xlsx";
 import { Badge, Button, Card, Field, Spinner, inputClass, selectFilterClass } from "@/components/ui/primitives";
@@ -39,7 +39,7 @@ export interface StudentItem {
   name: string;
   roll: string;
   section: string;
-  cgpa: number;
+  cgpa: number | null;
   readiness: number;
   signal: "None" | "Review suggested" | "At risk" | "High performer";
   email?: string;
@@ -54,7 +54,7 @@ const StudentItemSchema = z.object({
   name: z.string(),
   roll: z.string(),
   section: z.string(),
-  cgpa: z.number(),
+  cgpa: z.number().nullable(),
   readiness: z.number(),
   signal: z.string().transform((val): "None" | "Review suggested" | "At risk" | "High performer" => {
     if (val === "Review suggested" || val === "At risk" || val === "High performer") return val;
@@ -98,6 +98,7 @@ export function StudentsModule({ role }: { role: Role }) {
     staleTime: 10 * 60 * 1000,
   });
 
+  const canManage = canManageStudentDirectory(role);
   const isSuperAdmin = role === "admin" || session?.role === "admin" || session?.college === "all";
   const sessionCollegeId = session?.college && session.college !== "all" ? session.college : "";
 
@@ -174,7 +175,7 @@ export function StudentsModule({ role }: { role: Role }) {
   const effectiveCollegeFilter = !isSuperAdmin && sessionCollegeId ? sessionCollegeId : collegeFilter;
 
   const { data: queryData, isLoading, isError, error } = useQuery({
-    queryKey: ["students-list", effectiveCollegeFilter],
+    queryKey: ["students-list", effectiveCollegeFilter, role],
     queryFn: async () => {
       const url =
         effectiveCollegeFilter && effectiveCollegeFilter !== "all"
@@ -559,7 +560,7 @@ export function StudentsModule({ role }: { role: Role }) {
       `"${(s.collegeName || "").replace(/"/g, '""')}"`,
       `"${(s.department || "").replace(/"/g, '""')}"`,
       `"${s.section.replace(/"/g, '""')}"`,
-      s.cgpa.toFixed(2),
+      s.cgpa?.toFixed(2) ?? "",
       s.readiness.toString(),
       `"${s.signal.replace(/"/g, '""')}"`,
       `"${(s.email || "").replace(/"/g, '""')}"`,
@@ -763,30 +764,32 @@ export function StudentsModule({ role }: { role: Role }) {
               <span>Export excel</span>
             </Button>
 
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={() => {
-                setIsImportModalOpen(true);
-                setImportTab("excel");
-              }}
-              className="flex items-center gap-1.5 text-sm"
-              title="Bulk upload students from Excel/CSV file"
-            >
-              <Upload className="size-4" />
-              <span>Import students</span>
-            </Button>
+            {canManage && <>
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  setIsImportModalOpen(true);
+                  setImportTab("excel");
+                }}
+                className="flex items-center gap-1.5 text-sm"
+                title="Bulk upload students from Excel/CSV file"
+              >
+                <Upload className="size-4" />
+                <span>Import students</span>
+              </Button>
 
-            <Button
-              variant="primary"
-              size="md"
-              onClick={openAddStudentModal}
-              className="flex items-center gap-1.5 text-sm font-semibold shadow-xs"
-              title="Add a new student"
-            >
-              <UserPlus className="size-4" />
-              <span>+ Add Student</span>
-            </Button>
+              <Button
+                variant="primary"
+                size="md"
+                onClick={openAddStudentModal}
+                className="flex items-center gap-1.5 text-sm font-semibold shadow-xs"
+                title="Add a new student"
+              >
+                <UserPlus className="size-4" />
+                <span>+ Add Student</span>
+              </Button>
+            </>}
           </div>
         </div>
 
@@ -808,31 +811,35 @@ export function StudentsModule({ role }: { role: Role }) {
             <Users className="size-10 mx-auto text-ink-3/40" />
             <div>
               <p className="text-sm font-semibold text-ink">No students registered yet</p>
-              <p className="text-xs text-ink-3 mt-1">
-                Use the Import button to add students via form or upload an Excel/CSV file.
-              </p>
+              {canManage && (
+                <p className="text-xs text-ink-3 mt-1">
+                  Use the Import button to add students via form or upload an Excel/CSV file.
+                </p>
+              )}
             </div>
-            <div className="pt-2 flex items-center justify-center gap-3">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setImportTab("excel");
-                  setIsImportModalOpen(true);
-                }}
-              >
-                <Upload className="size-3.5 mr-1.5" />
-                Upload Excel
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={openAddStudentModal}
-              >
-                <UserPlus className="size-3.5 mr-1.5" />
-                Add Student
-              </Button>
-            </div>
+            {canManage && (
+              <div className="pt-2 flex items-center justify-center gap-3">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setImportTab("excel");
+                    setIsImportModalOpen(true);
+                  }}
+                >
+                  <Upload className="size-3.5 mr-1.5" />
+                  Upload Excel
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={openAddStudentModal}
+                >
+                  <UserPlus className="size-3.5 mr-1.5" />
+                  Add Student
+                </Button>
+              </div>
+            )}
           </div>
         ) : filteredStudents.length === 0 ? (
           /* Filtered Empty State */
@@ -855,7 +862,7 @@ export function StudentsModule({ role }: { role: Role }) {
                   <th className="px-4 py-3">CGPA</th>
                   <th className="px-4 py-3">Career Readiness</th>
                   <th className="px-4 py-3">Support Signal</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  {canManage && <th className="px-4 py-3 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -874,9 +881,11 @@ export function StudentsModule({ role }: { role: Role }) {
                           <span className="flex size-7 items-center justify-center rounded-full bg-brand/10 text-brand text-xs font-bold uppercase">
                             {student.name.charAt(0)}
                           </span>
-                          <span className="hover:text-brand transition-colors cursor-pointer" onClick={() => setEditingStudent(student)}>
-                            {student.name}
-                          </span>
+                          {canManage ? (
+                            <button type="button" className="hover:text-brand transition-colors" onClick={() => setEditingStudent(student)}>
+                              {student.name}
+                            </button>
+                          ) : student.name}
                         </div>
                       </td>
 
@@ -932,7 +941,7 @@ export function StudentsModule({ role }: { role: Role }) {
 
                       {/* CGPA */}
                       <td className="px-4 py-3.5 font-medium text-ink text-xs">
-                        {student.cgpa.toFixed(2)}
+                        {student.cgpa?.toFixed(2) ?? "–"}
                       </td>
 
                       {/* Career Readiness Progress Bar */}
@@ -976,26 +985,28 @@ export function StudentsModule({ role }: { role: Role }) {
                       </td>
 
                       {/* Actions: Edit & Delete */}
-                      <td className="px-4 py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            onClick={() => setEditingStudent(student)}
-                            className="p-1 rounded text-ink-3 hover:text-brand hover:bg-brand-soft transition-colors"
-                            title="Edit student"
-                          >
-                            <Edit3 className="size-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeletingStudent(student)}
-                            className="p-1 rounded text-ink-3 hover:text-rose hover:bg-rose-soft transition-colors"
-                            title="Delete student"
-                          >
-                            <Trash2 className="size-3.5" />
-                          </button>
-                        </div>
-                      </td>
+                      {canManage && (
+                        <td className="px-4 py-3.5 text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setEditingStudent(student)}
+                              className="p-1 rounded text-ink-3 hover:text-brand hover:bg-brand-soft transition-colors"
+                              title="Edit student"
+                            >
+                              <Edit3 className="size-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeletingStudent(student)}
+                              className="p-1 rounded text-ink-3 hover:text-rose hover:bg-rose-soft transition-colors"
+                              title="Delete student"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -1059,7 +1070,7 @@ export function StudentsModule({ role }: { role: Role }) {
       </Card>
 
       {/* ── MODAL 1: ADD / IMPORT STUDENTS (POST) ── */}
-      {isImportModalOpen && (
+      {canManage && isImportModalOpen && (
         <DialogShell onClose={() => setIsImportModalOpen(false)} label={importTab === "form" ? "Add student" : "Import students"} width="max-w-xl" className="space-y-5">
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-line pb-3">
@@ -1405,7 +1416,7 @@ export function StudentsModule({ role }: { role: Role }) {
       )}
 
       {/* ── MODAL 2: EDIT STUDENT (PUT) ── */}
-      {editingStudent && (
+      {canManage && editingStudent && (
         <DialogShell onClose={() => setEditingStudent(null)} label="Edit student record" width="max-w-lg" className="space-y-4">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <div>
@@ -1513,7 +1524,7 @@ export function StudentsModule({ role }: { role: Role }) {
                     step="0.01"
                     min="0"
                     max="10"
-                    value={editingStudent.cgpa}
+                    value={editingStudent.cgpa ?? ""}
                     onChange={(e) => setEditingStudent({ ...editingStudent, cgpa: parseFloat(e.target.value) })}
                     className={inputClass}
                   />
@@ -1560,7 +1571,7 @@ export function StudentsModule({ role }: { role: Role }) {
       )}
 
       {/* ── MODAL 3: DELETE CONFIRMATION (DELETE) ── */}
-      {deletingStudent && (
+      {canManage && deletingStudent && (
         <DialogShell onClose={() => setDeletingStudent(null)} label="Delete student" width="max-w-md" className="space-y-4">
             <div className="flex items-center gap-3">
               <span className="flex size-10 items-center justify-center rounded-xl bg-rose/10 text-rose shrink-0">

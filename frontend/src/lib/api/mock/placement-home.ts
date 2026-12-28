@@ -43,6 +43,7 @@ export async function dynamicPlacementHome(session: SessionPayload): Promise<Rol
   const totalStudents = snapshot.counts.total;
   const readyStudents = snapshot.counts.ready;
   const readyPct = pct(readyStudents, totalStudents);
+  const hasInterviews = snapshot.students.some((s) => s.interview > 0);
 
   const kpis: Kpi[] = [
     {
@@ -66,15 +67,15 @@ export async function dynamicPlacementHome(session: SessionPayload): Promise<Rol
     },
     {
       label: "Average Package",
-      value: d.averagePackage ? `₹${d.averagePackage} LPA` : d.highestPackage ? `₹${d.highestPackage} LPA` : "₹7.4 LPA",
-      delta: d.highestPackage ? `Highest ₹${d.highestPackage} LPA` : "Median CTC benchmark",
+      value: d.averagePackage !== null ? `₹${d.averagePackage} LPA` : "–",
+      delta: d.averagePackage !== null ? "Completed drives" : "No completed drives with package data",
       tone: "teal",
-      hint: "From completed and accepted campus offers",
+      hint: "Mean of advertised package midpoints for completed drives",
     },
     {
       label: "Active Campus Drives",
-      value: String(d.upcoming),
-      delta: d.open > 0 ? `${d.open} open for registration` : `${d.total} total drives scheduled`,
+      value: String(d.open),
+      delta: "Open for registration",
       tone: "sky",
     },
     {
@@ -85,8 +86,8 @@ export async function dynamicPlacementHome(session: SessionPayload): Promise<Rol
     },
     {
       label: "Mock Interview Average",
-      value: snapshot.interviewPct > 0 ? `${snapshot.avgInterview} / 100` : "68 / 100",
-      delta: snapshot.interviewPct > 0 ? `${snapshot.interviewPct}% student participation` : "AI mock practice score",
+      value: hasInterviews ? `${snapshot.avgInterview} / 100` : "–",
+      delta: hasInterviews ? `${snapshot.interviewPct}% student participation` : "No recorded participation",
       tone: "teal",
     },
   ];

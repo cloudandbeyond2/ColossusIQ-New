@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { SessionPayload } from "@/lib/auth/session";
-import { can, ROLES } from "@/lib/auth/roles";
+import { can, canManageStudentDirectory, ROLES } from "@/lib/auth/roles";
 import { revokeCollegeSessions } from "@/lib/auth/college-sessions";
 import { resolveUserDepartment } from "@/lib/auth/department";
 import { findModule, modulesForRole, type ModuleDef } from "@/config/modules";
@@ -198,7 +198,7 @@ import {
   UpdateOsceEquipmentInput,
 } from "@/lib/api/osce-schemas";
 import { dispatchRecords } from "./records-router";
-import { dispatchLearning } from "./learning";
+import { computeReadiness, dispatchLearning } from "./learning";
 import { dispatchCourses } from "./course-builder";
 import { dispatchTeaching } from "./teaching";
 import { dispatchAssignments } from "./assignments";
@@ -254,7 +254,7 @@ import { ChatBodySchema } from "@/lib/api/mentor-schemas";
 import { AgentToggleBody } from "@/lib/api/agent-store-schemas";
 import { dispatchNotifications } from "./notifications";
 import { audit, recentAudit } from "./audit";
-import { createStudent, deleteStudent, getStudentsList, importStudents, updateStudent } from "./students-store";
+import { createStudent, deleteStudent, filterStudents, getStudentsList, importStudents, type StudentFilters, updateStudent } from "./students-store";
 import { createFaculty, deleteFaculty, getFacultyList, updateFaculty } from "./faculty-store";
 import {
   ClinicalError,
@@ -2491,6 +2491,34 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
   return notFound();
 }
 
+async function directoryStudents(session: SessionPayload, filters: StudentFilters) {
+  if (session.role !== "placement" || dataBackend() !== "memory") return getStudentsList(filters);
+
+  // Placement demo profiles come from the same cohort as eligibility and the readiness board.
+  if (filters.collegeId) {
+    const groups = await enabledGroups(filters.collegeId);
+    if (groups !== "all" && !groups.includes("Placement")) return getStudentsList(filters);
+  }
+  const colleges = filters.collegeId ? [await getCollege(filters.collegeId)] : await listColleges();
+  const rows = await Promise.all(colleges.map(async (college) => {
+    if (!college || !Array.isArray(college.modules) || !college.modules.includes("Placement")) return [];
+    const board = await getStore().readiness.board(college.id);
+    return board.map((student) => ({
+      id: student.studentSub,
+      name: student.name,
+      collegeId: student.collegeId,
+      collegeName: String(college.name),
+      roll: student.rollNo,
+      department: student.department,
+      section: "–",
+      cgpa: null,
+      readiness: computeReadiness(student).total,
+      signal: "None" as const,
+    }));
+  }));
+  return filterStudents(rows.flat(), filters);
+}
+
 async function dispatchStudents(
   method: string,
   segs: string[],
@@ -2510,7 +2538,7 @@ async function dispatchStudents(
 
   // GET /students/student-options or /students/options (available to authenticated users for selection dropdowns)
   if (method === "GET" && segs.length === 2 && (segs[1] === "student-options" || segs[1] === "options")) {
-    const list = await getStudentsList({ collegeId });
+    const list = await directoryStudents(session, { collegeId });
     let options = list.map((s) => ({
       id: s.id,
       name: s.name,
@@ -2551,9 +2579,11 @@ async function dispatchStudents(
     const section = query.get("section") || undefined;
     const department = query.get("department") || undefined;
     const signal = query.get("signal") || undefined;
-    const list = await getStudentsList({ collegeId, q, section, department, signal });
+    const list = await directoryStudents(session, { collegeId, q, section, department, signal });
     return ok({ students: list, total: list.length });
   }
+
+  if (!canManageStudentDirectory(session.role)) return forbidden();
 
   // POST /students/import
   if (method === "POST" && segs.length === 2 && segs[1] === "import") {

@@ -172,6 +172,10 @@ export const PERMISSION_CATALOG: Record<Permission, { label: string; group: Perm
   "billing:manage": { label: "Manage billing", group: "Platform & governance" },
 };
 
+export function canManageStudentDirectory(role: Role): boolean {
+  return role === "admin" || role === "institution" || role === "hod" || role === "faculty";
+}
+
 export function can(role: Role, permission: Permission): boolean {
   return ROLE_PERMISSIONS[role].includes(permission);
 }
