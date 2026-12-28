@@ -3,8 +3,10 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { geminiEnabled, geminiJson } from "@/lib/ai/gemini";
 import type { SessionPayload } from "@/lib/auth/session";
+import { withRequestContext } from "@/lib/data";
 import { cleanText } from "@/lib/security/sanitize";
 import { stillActive } from "./ai-guard";
+import { findCurriculumCourseSyllabus, formatSyllabusContext } from "./curriculum-lookup";
 import { rateLimit } from "./rate-limit";
 import type { MockResult } from "./router";
 
@@ -44,7 +46,7 @@ const SYSTEM = [
   "Reply with a single JSON object containing only {\"markdown\": \"...\"} and nothing else.",
 ].join(" ");
 
-function buildPrompt(input: QuestionPaperGenInput): string {
+function buildPrompt(input: QuestionPaperGenInput, syllabusContext?: string): string {
   const duration = input.marks >= 100 ? "3 Hours" : input.marks >= 50 ? "90 Minutes" : "60 Minutes";
   return [
     "<params>",
@@ -54,10 +56,12 @@ function buildPrompt(input: QuestionPaperGenInput): string {
     `Maximum Marks: ${input.marks}`,
     `Suggested Duration: ${duration}`,
     `Pattern: ${cleanText(input.pattern, 120)}`,
+    syllabusContext ? `\n${syllabusContext}` : "",
     "</params>",
     "",
     "Generate the complete question paper in Markdown:",
     "- Start with a clear header showing Course, Exam Type, Syllabus Coverage, Maximum Marks, and Duration.",
+    ...(syllabusContext ? ["- Ground every question in the Approved Curriculum Reference units, topics, and Course Outcomes above."] : []),
     `- Strictly follow the pattern "${cleanText(input.pattern, 120)}" so the section marks sum to ${input.marks} Marks.`,
     "- For Part A + Part B (or Part C) patterns, include realistic short-answer questions (2 marks) and detailed analytical/design/derivation questions (with choice/OR options where standard).",
     "- For MCQ-only patterns, include numbered MCQs with 4 options (A, B, C, D) and mark distribution summing to the total marks.",
@@ -73,7 +77,7 @@ export type QuestionPaperGenResult =
 
 export async function generateQuestionPaperWithAi(
   input: QuestionPaperGenInput,
-  opts?: { force?: boolean },
+  opts?: { force?: boolean; syllabusContext?: string },
 ): Promise<QuestionPaperGenResult> {
   if (!opts?.force && !geminiEnabled()) {
     return {
@@ -86,7 +90,7 @@ export async function generateQuestionPaperWithAi(
 
   const r = await geminiJson(ModelOut, {
     system: SYSTEM,
-    prompt: buildPrompt(input),
+    prompt: buildPrompt(input, opts?.syllabusContext),
     temperature: 0.4,
     maxOutputTokens: 4096,
     timeoutMs: 55_000,
@@ -163,7 +167,11 @@ export async function prefetchQuestionPaperAi(
   const who = session.sub ?? session.name;
   const rl = limited(who);
   if (!rl.ok) return tooMany(rl.retryAfter);
-  park(keyOf(who, p.data), await generateQuestionPaperWithAi(p.data));
+  const syllabusContext = await withRequestContext({ scope: session.college, sub: session.sub }, async () => {
+    const match = await findCurriculumCourseSyllabus(p.data.course);
+    return match ? formatSyllabusContext(match, p.data.units) : undefined;
+  });
+  park(keyOf(who, p.data), await generateQuestionPaperWithAi(p.data, { syllabusContext }));
   return null;
 }
 

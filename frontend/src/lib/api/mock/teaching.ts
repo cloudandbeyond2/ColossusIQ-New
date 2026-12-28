@@ -5,6 +5,7 @@ import { streamOptions, type Stream } from "@/config/streams";
 import { ALL_COLLEGES } from "@/config/tenancy";
 import type { SessionPayload } from "@/lib/auth/session";
 import { cleanText } from "@/lib/security/sanitize";
+import { TeachingPack as TeachingPackSchema } from "@/lib/api/teaching-schemas";
 import { isReferenceUrl, parseVideoUrl } from "@/lib/video";
 import { audit } from "./audit";
 import { ensureCourseSeed } from "./course-builder";
@@ -16,6 +17,8 @@ import { getStore, dataBackend } from "@/lib/data";
 
 import { memoryState } from "@/lib/data/memory";
 import { collegeIndex, collegeStream } from "./records";
+import { takePrefetchedTeachingPackAi, type AiPackContent } from "./teaching-pack-ai";
+import { deleteSavedTeachingPack, getSavedTeachingPack, listSavedTeachingPacks, saveTeachingPack } from "./teaching-pack-store";
 import type { MockResult } from "./router";
 
 const ok = (body: unknown, status = 200): MockResult => ({ status, body });
@@ -35,6 +38,7 @@ export interface TeachingPack {
   draft: boolean;
   basics: { what: string; why: string; before: string[]; bigIdea: string[] };
   keyPoints: string[];
+  summaryPoints?: string[];
   terms: Array<{ term: string; meaning: string }>;
   mistakes: string[];
   example: string;
@@ -136,7 +140,7 @@ function searchLinks(topic: string): TeachingPack["links"] {
   ];
 }
 
-export function buildPack(input: { course?: LearningCourse; chapterIndex?: number; topic?: string; department: string; minutes: number }, stream: Stream): TeachingPack {
+export function buildPack(input: { course?: LearningCourse; chapterIndex?: number; topic?: string; department: string; minutes: number; ai?: AiPackContent | null }, stream: Stream): TeachingPack {
   let base: Omit<TeachingPack, "outline" | "roadmap">;
   let roadmap: TeachingPack["roadmap"];
 
@@ -201,18 +205,33 @@ export function buildPack(input: { course?: LearningCourse; chapterIndex?: numbe
     roadmap = topicRoadmap(topic);
   }
 
+  const finalBase = input.ai
+    ? {
+        ...base,
+        draft: false,
+        basics: { what: input.ai.what, why: input.ai.why, before: input.ai.before, bigIdea: input.ai.bigIdea },
+        keyPoints: input.ai.keyPoints,
+        summaryPoints: input.ai.summaryPoints,
+        terms: input.ai.terms,
+        mistakes: input.ai.mistakes,
+        example: input.ai.example,
+        practice: input.ai.practice,
+        illustration: input.ai.illustration,
+      }
+    : base;
+
   const outline: TeachingPack["outline"] = {
     minutes: input.minutes,
-    blocks: scaleBlocks(input.minutes, base),
+    blocks: scaleBlocks(input.minutes, finalBase),
     materials: [
       "Smart board slides (Teaching Studio → Smart board)",
       "Infographic handout — print it or share it with the class summary",
-      `${base.practice.length} practice question${base.practice.length === 1 ? "" : "s"} with model answers`,
-      ...(base.videos.length ? [`${base.videos.length} lecture video${base.videos.length === 1 ? "" : "s"} pinned in the course`] : []),
+      `${finalBase.practice.length} practice question${finalBase.practice.length === 1 ? "" : "s"} with model answers`,
+      ...(finalBase.videos.length ? [`${finalBase.videos.length} lecture video${finalBase.videos.length === 1 ? "" : "s"} pinned in the course`] : []),
     ],
-    exitTicket: [base.practice.at(-1)?.q ?? `State one key point of ${base.topic} in your own words.`, "What is one thing that is still unclear?"],
+    exitTicket: [finalBase.practice.at(-1)?.q ?? `State one key point of ${finalBase.topic} in your own words.`, "What is one thing that is still unclear?"],
   };
-  return { ...base, outline, roadmap };
+  return { ...finalBase, outline, roadmap };
 }
 
 /* ───────────────────────────── stores ───────────────────────────── */
@@ -502,15 +521,45 @@ export async function dispatchTeaching(method: string, segs: string[], rawBody: 
     const p = PackBody.safeParse(rawBody);
     if (!p.success) return err(422, "validation", "Choose a chapter or type a topic (3–100 characters) and a class length of 30–180 minutes.");
     const d = p.data;
+    const ai = takePrefetchedTeachingPackAi(session, rawBody);
+    let builtPack: TeachingPack;
     if (d.courseId) {
       const course = await store.courses.get(d.courseId);
       if (!course || course.collegeId !== session.college) return err(404, "not_found", "Course not found.");
       const unit = course.units[d.chapterIndex!];
       if (!unit || isFrame(unit)) return err(422, "validation", "Choose a chapter of this course.");
-      return ok(buildPack({ course, chapterIndex: d.chapterIndex, department: course.department, minutes: d.minutes }, stream));
+      builtPack = buildPack({ course, chapterIndex: d.chapterIndex, department: course.department, minutes: d.minutes, ai }, stream);
+    } else {
+      const department = d.department && streamOptions("department", stream).includes(d.department) ? d.department : streamOptions("department", stream)[0]!;
+      builtPack = buildPack({ topic: d.topic, department, minutes: d.minutes, ai }, stream);
     }
-    const department = d.department && streamOptions("department", stream).includes(d.department) ? d.department : streamOptions("department", stream)[0]!;
-    return ok(buildPack({ topic: d.topic, department, minutes: d.minutes }, stream));
+    try {
+      await saveTeachingPack(session.college, session.sub, builtPack);
+    } catch (e) {
+      console.warn("[teaching] Failed to save teaching pack:", e);
+    }
+    return ok(builtPack);
+  }
+
+  if (area === "packs") {
+    if (!id && method === "GET") {
+      return ok(await listSavedTeachingPacks(session.college, session.sub));
+    }
+    if (!id && method === "POST") {
+      const p = TeachingPackSchema.safeParse(rawBody);
+      if (!p.success) return err(422, "validation", "Invalid teaching pack.");
+      const savedId = await saveTeachingPack(session.college, session.sub, p.data);
+      return ok({ id: savedId }, 201);
+    }
+    if (id && method === "GET") {
+      const item = await getSavedTeachingPack(session.college, session.sub, id);
+      return item ? ok(item) : err(404, "not_found", "Saved teaching pack not found.");
+    }
+    if (id && method === "DELETE") {
+      const removed = await deleteSavedTeachingPack(session.college, session.sub, id);
+      return removed ? ok({ ok: true }) : err(404, "not_found", "Saved teaching pack not found.");
+    }
+    return err(404, "not_found", "Not found.");
   }
 
   if (area === "outlines") {

@@ -35,6 +35,7 @@ export const TeachingPack = z.object({
   draft: z.boolean(),
   basics: z.object({ what: z.string(), why: z.string(), before: z.array(z.string()), bigIdea: z.array(z.string()) }),
   keyPoints: z.array(z.string()),
+  summaryPoints: z.array(z.string()).optional(),
   terms: z.array(Term),
   mistakes: z.array(z.string()),
   example: z.string(),
@@ -50,6 +51,23 @@ export const TeachingPack = z.object({
   }),
 });
 export type TeachingPack = z.infer<typeof TeachingPack>;
+
+export const SavedTeachingPackSummary = z.object({
+  id: z.string(),
+  topic: z.string(),
+  department: z.string(),
+  courseCode: z.string().nullable(),
+  courseTitle: z.string().nullable(),
+  chapterIndex: z.number().nullable(),
+  minutes: z.number(),
+  updatedAt: z.string(),
+});
+export type SavedTeachingPackSummary = z.infer<typeof SavedTeachingPackSummary>;
+
+export const SavedTeachingPack = SavedTeachingPackSummary.extend({
+  pack: TeachingPack,
+});
+export type SavedTeachingPack = z.infer<typeof SavedTeachingPack>;
 
 export const SavedOutline = z.object({ id: z.string(), topic: z.string(), courseTitle: z.string().nullable(), minutes: z.number(), blocks: z.array(OutlineBlock), createdAt: z.string() });
 

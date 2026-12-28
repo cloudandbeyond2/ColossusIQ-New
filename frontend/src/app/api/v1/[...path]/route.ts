@@ -36,6 +36,7 @@ import { prefetchCurrentAffairsAi } from "@/lib/api/mock/current-affairs-ai";
 import { prefetchProjectAi } from "@/lib/api/mock/project-ai";
 import { prefetchEventPlanAi } from "@/lib/api/mock/event-plan-ai";
 import { prefetchQuestionPaperAi } from "@/lib/api/mock/question-paper-ai";
+import { prefetchTeachingPackAi } from "@/lib/api/mock/teaching-pack-ai";
 import { prefetchCurriculumAi } from "@/lib/api/mock/curriculum";
 import { prefetchIntegrationTest } from "@/lib/api/mock/integrations";
 import { prefetchFeeCheckout } from "@/lib/api/mock/billing";
@@ -416,6 +417,9 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
   // Question Paper Generator calls Gemini before the transaction opens.
   const qpEarly = await prefetchQuestionPaperAi(method, segs, body, session);
   if (qpEarly) return json(qpEarly.body, qpEarly.status);
+  // Teaching Studio pack builder calls Gemini before the transaction opens.
+  const tpEarly = await prefetchTeachingPackAi(method, segs, body, session);
+  if (tpEarly) return json(tpEarly.body, tpEarly.status);
   try {
     return await withRequestContext({ scope: session.college, sub: session.sub }, () => handleSession(req, method, segs, route, body, session));
   } catch (e) {

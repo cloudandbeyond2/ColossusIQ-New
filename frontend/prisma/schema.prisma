@@ -2763,3 +2763,22 @@ model DocumentHistory {
   @@index([createdAt(sort: Desc)])
   @@map("document_history")
 }
+
+model SavedTeachingPack {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  collegeId    String   @map("college_id") @db.Uuid
+  authorSub    String   @map("author_sub") @db.VarChar(120)
+  courseId     String?  @map("course_id") @db.VarChar(40)
+  courseCode   String?  @map("course_code") @db.VarChar(40)
+  courseTitle  String?  @map("course_title") @db.VarChar(200)
+  chapterIndex Int?     @map("chapter_index")
+  topic        String   @db.VarChar(200)
+  department   String   @db.VarChar(120)
+  minutes      Int      @db.SmallInt
+  pack         Json
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([collegeId, authorSub, updatedAt(sort: Desc)])
+  @@map("teaching_packs")
+}
