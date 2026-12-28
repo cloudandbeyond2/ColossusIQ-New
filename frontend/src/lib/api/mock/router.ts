@@ -277,6 +277,7 @@ import {
   getClassAnalyticsData,
   createRemedialIntervention,
   updateRemedialStatus,
+  deleteRemedialIntervention,
   generateAiRemedialWorksheet,
 } from "./class-analytics-engine";
 import {
@@ -2808,7 +2809,7 @@ async function dispatchFaculty(
   if (method === "POST" && segs.length === 3 && segs[1] === "classes" && segs[2] === "extra") {
     const slot = rawBody as Parameters<typeof scheduleExtraClass>[0];
     const stream = (await collegeStream(session.college)) || "engineering";
-    const added = scheduleExtraClass(slot, stream, `${session.college}:${session.sub}`);
+    const added = await scheduleExtraClass(slot, stream, session.college, session.sub);
     return ok({ ok: true, slot: added });
   }
 
@@ -2818,7 +2819,8 @@ async function dispatchFaculty(
     (method === "GET" && segs.length === 4 && segs[1] === "classes" && segs[3] === "analytics")
   ) {
     const sectionId = segs[1] === "classes" ? segs[2] : (query.get("sectionId") || undefined);
-    return ok(await getClassAnalyticsData(session, sectionId));
+    const assessment = query.get("assessment") || undefined;
+    return ok(await getClassAnalyticsData(session, sectionId, assessment));
   }
 
   // POST /faculty/remedial/interventions — schedule remedial intervention
@@ -2850,16 +2852,24 @@ async function dispatchFaculty(
     return ok({ ok: true, intervention: updated });
   }
 
+  // DELETE /faculty/remedial/interventions/:id — delete remedial intervention
+  if (method === "DELETE" && segs.length === 4 && segs[1] === "remedial" && segs[2] === "interventions" && segs[3]) {
+    const removed = await deleteRemedialIntervention(session, segs[3]);
+    if (!removed) return notFound();
+    return ok({ ok: true });
+  }
+
   // POST /faculty/remedial/generate-plan — AI remedial study guide & worksheet
   if (method === "POST" && segs.length === 3 && segs[1] === "remedial" && segs[2] === "generate-plan") {
     let body = rawBody;
     if (typeof body === "string") {
       try { body = JSON.parse(body); } catch {}
     }
-    const data = requestData<{ topic?: string; unit?: string }>(body);
-    const topic = String(data?.topic || "Unit 3: Normalization & Functional Dependencies");
-    const unit = String(data?.unit || "Unit 3");
-    const worksheet = generateAiRemedialWorksheet(topic, unit);
+    const data = requestData<{ topic?: string; unit?: string; courseTitle?: string }>(body);
+    const topic = String(data?.topic || "Core Course Concepts");
+    const unit = String(data?.unit || "Unit 1");
+    const courseTitle = data?.courseTitle ? String(data.courseTitle) : undefined;
+    const worksheet = await generateAiRemedialWorksheet(topic, unit, courseTitle);
     return ok({ ok: true, worksheet });
   }
 

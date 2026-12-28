@@ -1,6 +1,10 @@
 import "server-only";
 
+import { z } from "zod";
 import type { SessionPayload } from "@/lib/auth/session";
+import { dataBackend } from "@/lib/data";
+import { db } from "@/lib/data/postgres/db";
+import { geminiEnabled, geminiJson } from "@/lib/ai/gemini";
 
 import { getFacultyAllocationProfile, getSectionRoster, type StudentRosterItem } from "./faculty-allocation";
 import { audit } from "./audit";
@@ -21,6 +25,7 @@ export interface TopicMasteryDetail {
 }
 
 export interface AssessmentTrendPoint {
+  id: string;
   assessment: string;
   averageScore: number;
   passPercentage: number;
@@ -87,6 +92,8 @@ export interface ClassAnalyticsResponse {
     designation: string;
     department: string;
   };
+  assessmentFilter: string;
+  assessments: Array<{ id: string; label: string }>;
   sections: Array<{
     id: string;
     courseCode: string;
@@ -124,7 +131,7 @@ export interface ClassAnalyticsResponse {
   interventions: RemedialInterventionRecord[];
 }
 
-/* ── Persistent Remedial Store ───────────────────────────────────────────── */
+/* ── In-Memory Fallback Store (only used when DATA_BACKEND=memory) ───────── */
 
 let remedialInterventionsStore: RemedialInterventionRecord[] = [
   {
@@ -137,99 +144,225 @@ let remedialInterventionsStore: RemedialInterventionRecord[] = [
     date: new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10),
     timeSlot: "16:00 - 17:00",
     venue: "Seminar Hall 2 / LH-204",
-    targetStudentCount: 8,
+    targetStudentCount: 4,
     targetStudentNames: ["Aakash R", "Abishek K", "Kiruthika N", "Mithun S"],
     status: "Scheduled",
-    facultyNotes: "Focus on 3NF vs BCNF loss-less decomposition algorithms and canonical cover calculations.",
+    facultyNotes: "Focus on 3NF vs BCNF lossless decomposition algorithms and canonical cover calculations.",
     createdAt: new Date(Date.now() - 24 * 3600000).toISOString(),
-  },
-  {
-    id: "rem-102",
-    sectionId: "sec-cse-a-dbms",
-    sectionName: "CSE-A · Sem 5",
-    courseCode: "CS3492",
-    topic: "Unit 5: NoSQL & Distributed Consistency",
-    strategy: "Targeted Practice Worksheet",
-    date: new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10),
-    timeSlot: "Online Canvas",
-    venue: "LMS Portal Worksheet",
-    targetStudentCount: 12,
-    targetStudentNames: ["Lokesh Kumar", "Mohamed Farooq", "Praveen Raj", "Rohit Verma"],
-    status: "In Progress",
-    facultyNotes: "Assigned CAP theorem tradeoffs quiz and MongoDB replication architecture problems.",
-    createdAt: new Date(Date.now() - 48 * 3600000).toISOString(),
-  },
-  {
-    id: "rem-103",
-    sectionId: "sec-cse-b-dbms",
-    sectionName: "CSE-B · Sem 5",
-    courseCode: "CS3492",
-    topic: "Unit 3: Normalization (1NF, 2NF, 3NF)",
-    strategy: "Peer Tutoring Group",
-    date: new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10),
-    timeSlot: "15:30 - 16:30",
-    venue: "Library Discussion Room 3",
-    targetStudentCount: 6,
-    targetStudentNames: ["Sachin V", "Saravanan M", "Sujith Kumar"],
-    status: "Completed",
-    facultyNotes: "Top performers paired with students struggling with partial dependencies. Verified score gain +18%.",
-    createdAt: new Date(Date.now() - 5 * 86400000).toISOString(),
   },
 ];
 
-/* ── Topic Misconceptions & Strategies Knowledge ─────────────────────────── */
+/* ── Postgres Persistence Helpers ────────────────────────────────────────── */
 
-const TOPIC_PEDAGOGY: Record<string, { misconceptions: string[]; strategy: string }> = {
-  default: {
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function resolveCollegeUuid(collegeScope?: string): Promise<string | null> {
+  if (!collegeScope || collegeScope === "all") return null;
+  const t = db();
+  const col = await t.college.findFirst({
+    where: {
+      OR: [
+        { publicId: collegeScope },
+        ...(UUID_RE.test(collegeScope) ? [{ id: collegeScope }] : []),
+        { name: collegeScope },
+      ],
+    },
+    select: { id: true },
+  });
+  return col?.id ?? null;
+}
+
+interface RemedialDbRow {
+  id: string;
+  sectionId: string;
+  sectionName: string;
+  courseCode: string;
+  topic: string;
+  strategy: string;
+  date: string;
+  timeSlot: string;
+  venue: string;
+  targetStudentCount: number;
+  targetStudentNames: unknown;
+  status: string;
+  facultyNotes: string | null;
+  createdAt: Date | string;
+}
+
+function mapDbRowToRecord(r: RemedialDbRow): RemedialInterventionRecord {
+  const names = Array.isArray(r.targetStudentNames)
+    ? r.targetStudentNames.map((n) => String(n)).filter(Boolean)
+    : [];
+  return {
+    id: r.id,
+    sectionId: r.sectionId,
+    sectionName: r.sectionName,
+    courseCode: r.courseCode,
+    topic: r.topic,
+    strategy: (r.strategy as RemedialInterventionRecord["strategy"]) || "Remedial Lecture",
+    date: r.date,
+    timeSlot: r.timeSlot,
+    venue: r.venue,
+    targetStudentCount: Number(r.targetStudentCount) || names.length || 1,
+    targetStudentNames: names,
+    status: (r.status as RemedialInterventionRecord["status"]) || "Scheduled",
+    facultyNotes: r.facultyNotes || undefined,
+    createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt),
+  };
+}
+
+async function listInterventionsForSection(
+  sectionId: string,
+  collegeScope?: string
+): Promise<RemedialInterventionRecord[]> {
+  if (dataBackend() !== "postgres") {
+    return remedialInterventionsStore.filter(
+      (int) => int.sectionId === sectionId || int.sectionId === "sec-all"
+    );
+  }
+  const t = db();
+  const collegeUuid = await resolveCollegeUuid(collegeScope);
+  const rows = collegeUuid
+    ? await t.$queryRaw<RemedialDbRow[]>`
+        SELECT
+          id::text as "id",
+          section_id as "sectionId",
+          section_name as "sectionName",
+          course_code as "courseCode",
+          topic,
+          strategy,
+          date,
+          time_slot as "timeSlot",
+          venue,
+          target_student_count as "targetStudentCount",
+          target_student_names as "targetStudentNames",
+          status,
+          faculty_notes as "facultyNotes",
+          created_at as "createdAt"
+        FROM remedial_interventions
+        WHERE (section_id = ${sectionId} OR section_id = 'sec-all')
+          AND (college_id = ${collegeUuid}::uuid OR college_id IS NULL)
+        ORDER BY created_at DESC
+      `
+    : await t.$queryRaw<RemedialDbRow[]>`
+        SELECT
+          id::text as "id",
+          section_id as "sectionId",
+          section_name as "sectionName",
+          course_code as "courseCode",
+          topic,
+          strategy,
+          date,
+          time_slot as "timeSlot",
+          venue,
+          target_student_count as "targetStudentCount",
+          target_student_names as "targetStudentNames",
+          status,
+          faculty_notes as "facultyNotes",
+          created_at as "createdAt"
+        FROM remedial_interventions
+        WHERE (section_id = ${sectionId} OR section_id = 'sec-all')
+        ORDER BY created_at DESC
+      `;
+  return rows.map(mapDbRowToRecord);
+}
+
+/* ── Assessment Definitions & Dynamic Pedagogy ───────────────────────────── */
+
+const ASSESSMENT_DEFS = [
+  { id: "all", label: "All Term Assessments", unitIndices: [0, 1, 2, 3, 4], scoreOffset: 0 },
+  { id: "diagnostic", label: "Diagnostic Baseline", unitIndices: [0], scoreOffset: -8 },
+  { id: "ut1", label: "Unit Test 1 (U1 & U2)", unitIndices: [0, 1], scoreOffset: 4 },
+  { id: "midterm", label: "Midterm Examination", unitIndices: [0, 1, 2], scoreOffset: -4 },
+  { id: "ut2", label: "Unit Test 2 (U3 & U4)", unitIndices: [2, 3], scoreOffset: 1 },
+  { id: "cia", label: "Continuous Internal (CIA)", unitIndices: [3, 4], scoreOffset: 3 },
+] as const;
+
+function getTopicPedagogy(unitTitle: string, courseTitle: string, mastery: number): { misconceptions: string[]; strategy: string } {
+  const lower = unitTitle.toLowerCase();
+  if (/er model|relational algebra/.test(lower)) {
+    return {
+      misconceptions: [
+        "Cardinality mapping constraints in complex relationship sets (M:N vs 1:N)",
+        "Distinction between weak entity identifying relationships and standard foreign keys",
+      ],
+      strategy: "Hands-on ER diagram schema mapping exercises with peer code-review.",
+    };
+  }
+  if (/sql|joins|queries/.test(lower)) {
+    return {
+      misconceptions: [
+        "Correlated subqueries vs JOIN optimization execution paths",
+        "GROUP BY aggregation constraints when filtering non-aggregated columns",
+      ],
+      strategy: "Live SQL playground query execution plan walkthrough with visual syntax breakdown.",
+    };
+  }
+  if (/normaliz|functional depend|bcnf|3nf/.test(lower)) {
+    return {
+      misconceptions: [
+        "Identifying minimal canonical cover for complex functional dependency sets",
+        "Lossless-join vs dependency-preservation verification during BCNF decomposition",
+      ],
+      strategy: "Interactive decomposition matrix workshop with step-by-step algorithmic flowchart.",
+    };
+  }
+  if (/transaction|acid|concurrency|locking/.test(lower)) {
+    return {
+      misconceptions: [
+        "Conflict serializability precedence graph cycle detection vs view serializability",
+        "Two-Phase Locking (2PL) vs Strict 2PL cascading abort prevention",
+      ],
+      strategy: "Transaction schedule simulation using interactive timeline cards.",
+    };
+  }
+  if (/nosql|distributed|cap theorem/.test(lower)) {
+    return {
+      misconceptions: [
+        "CAP theorem consistency trade-offs (Eventual Consistency vs Strong Consistency)",
+        "Document store data embedding vs referencing performance implications",
+      ],
+      strategy: "Comparative architectural case study between relational models and distributed NoSQL stores.",
+    };
+  }
+
+  return {
     misconceptions: [
-      "Confusion between prerequisite fundamentals and current unit core principles",
-      "Application errors when solving multi-step algorithmic problems",
+      `Incomplete grasp of core principles and boundary conditions in ${unitTitle}`,
+      `Application errors when solving multi-step problems in ${courseTitle}`,
     ],
-    strategy: "Deliver 40-min step-by-step tutorial with visual worked examples and adaptive drills.",
-  },
-  "Unit 1": {
-    misconceptions: [
-      "Cardinality mapping constraints in complex relationship sets (M:N vs 1:N)",
-      "Distinction between weak entity identifying relationships and standard foreign keys",
-    ],
-    strategy: "Hands-on ER diagram schema mapping exercises with peer code-review.",
-  },
-  "Unit 2": {
-    misconceptions: [
-      "Correlated subqueries vs JOIN optimization execution paths",
-      "GROUP BY aggregation constraints when filtering non-aggregated columns",
-    ],
-    strategy: "Live SQL playground query execution plan walkthrough with visual syntax breakdown.",
-  },
-  "Unit 3": {
-    misconceptions: [
-      "Identifying minimal canonical cover for complex functional dependency sets",
-      "Lossless-join vs dependency-preservation verification during BCNF decomposition",
-    ],
-    strategy: "Interactive decomposition matrix workshop with step-by-step algorithmic flowchart.",
-  },
-  "Unit 4": {
-    misconceptions: [
-      "Conflict serializability precedence graph cycle detection vs view serializability",
-      "Two-Phase Locking (2PL) vs Strict 2PL cascading abort prevention",
-    ],
-    strategy: "Transaction schedule simulation using interactive animation cards.",
-  },
-  "Unit 5": {
-    misconceptions: [
-      "CAP theorem consistency trade-offs (Eventual Consistency vs Strong Consistency)",
-      "Document store data embedding vs referencing performance implications",
-    ],
-    strategy: "Comparative architectural case study between relational models and distributed NoSQL stores.",
-  },
-};
+    strategy:
+      mastery < 55
+        ? `Deliver a 45-min guided clinic on ${unitTitle} with worked examples and peer pairing.`
+        : `Assign targeted practice drills on ${unitTitle} with formative exit-ticket verification.`,
+  };
+}
+
+function deterministicStudentAssessmentScore(
+  baseScore: number,
+  studentIdx: number,
+  assessmentId: string,
+  baseOffset: number
+): number {
+  if (assessmentId === "all") return Math.max(0, Math.min(100, Math.round(baseScore)));
+  // Deterministic per-student, per-assessment variance so trends and distributions are realistic
+  const seed = assessmentId.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const delta = (((studentIdx * 13 + seed) % 15) - 7) + baseOffset;
+  return Math.max(18, Math.min(100, Math.round(baseScore + delta)));
+}
 
 /* ── Core Analytics Engine ───────────────────────────────────────────────── */
 
 export async function getClassAnalyticsData(
   session: SessionPayload | { sub: string; name?: string; college: string; role: SessionPayload["role"] },
-  requestedSectionId?: string
+  requestedSectionId?: string,
+  requestedAssessmentFilter?: string
 ): Promise<ClassAnalyticsResponse> {
+  const assessmentFilter = ASSESSMENT_DEFS.some((a) => a.id === requestedAssessmentFilter)
+    ? requestedAssessmentFilter!
+    : "all";
+  const activeAssessmentDef = ASSESSMENT_DEFS.find((a) => a.id === assessmentFilter) || ASSESSMENT_DEFS[0];
+
   const profile = await getFacultyAllocationProfile(session);
   const sections = profile.assignedSections;
 
@@ -239,7 +372,6 @@ export async function getClassAnalyticsData(
     activeSection = sections[0];
   }
 
-  // If no sections assigned at all, provide standard fallback
   if (!activeSection) {
     activeSection = {
       id: "sec-default",
@@ -263,15 +395,65 @@ export async function getClassAnalyticsData(
     };
   }
 
-  // 1. Fetch Students Roster for Section
+  // 1. Fetch Students Roster & Real Evaluation/Submission Scores from Postgres
   const rosterItems: StudentRosterItem[] = await getSectionRoster(activeSection.id, session.college);
 
-  // 2. Build Topic Mastery Details
+  // Check if Postgres has real evaluation items or assignment submissions for these students
+  const realScoreByStudentId = new Map<string, number[]>();
+  const realAssessmentScores = new Map<string, Map<string, number>>();
+  if (dataBackend() === "postgres" && rosterItems.length > 0) {
+    try {
+      const t = db();
+      const studentUuids = rosterItems.map((s) => s.id).filter((id) => UUID_RE.test(id));
+      if (studentUuids.length > 0) {
+        const evalRows = await t.evaluationItem.findMany({
+          where: { studentId: { in: studentUuids } },
+          select: { studentId: true, assessment: true, aiScore: true, finalScore: true, maxScore: true },
+        });
+        for (const ev of evalRows) {
+          const max = Number(ev.maxScore) || 100;
+          const raw = Number(ev.finalScore ?? ev.aiScore) || 0;
+          const pct = Math.round((raw / max) * 100);
+          const arr = realScoreByStudentId.get(ev.studentId) || [];
+          arr.push(pct);
+          realScoreByStudentId.set(ev.studentId, arr);
+
+          const assessKey = ev.assessment.toLowerCase();
+          const mappedKey = assessKey.includes("midterm")
+            ? "midterm"
+            : assessKey.includes("unit test 1") || assessKey.includes("ut1")
+            ? "ut1"
+            : assessKey.includes("unit test 2") || assessKey.includes("ut2")
+            ? "ut2"
+            : assessKey.includes("cia") || assessKey.includes("continuous")
+            ? "cia"
+            : "diagnostic";
+          const m = realAssessmentScores.get(mappedKey) || new Map<string, number>();
+          m.set(ev.studentId, pct);
+          realAssessmentScores.set(mappedKey, m);
+        }
+      }
+    } catch (e) {
+      console.warn("[class-analytics] evaluationItem lookup skipped:", e);
+    }
+  }
+
+  // 2. Load persisted remedial interventions for this section
+  const sectionInterventions = await listInterventionsForSection(activeSection.id, session.college);
+
+  // 3. Build Topic Mastery Details (filtered by assessment unit scope if applicable)
   const benchmark = 75;
-  const topics: TopicMasteryDetail[] = (activeSection.units || []).map((u, i) => {
-    const mastery = Math.round(u.classMastery || 70);
-    const unitKey = u.unit || `Unit ${i + 1}`;
-    const pedagogy = TOPIC_PEDAGOGY[unitKey] || TOPIC_PEDAGOGY.default!;
+  const allUnits = activeSection.units || [];
+  const scopedUnits =
+    assessmentFilter === "all"
+      ? allUnits
+      : allUnits.filter((_, idx) => (activeAssessmentDef.unitIndices as readonly number[]).includes(idx));
+  const unitsToRender = scopedUnits.length > 0 ? scopedUnits : allUnits;
+
+  const topics: TopicMasteryDetail[] = unitsToRender.map((u, i) => {
+    const baseMastery = Math.round(u.classMastery || 70);
+    const mastery = Math.max(20, Math.min(98, baseMastery + (assessmentFilter === "all" ? 0 : activeAssessmentDef.scoreOffset)));
+    const pedagogy = getTopicPedagogy(u.title, activeSection!.courseTitle, mastery);
 
     let status: TopicMasteryDetail["status"] = "Mastered";
     if (mastery < 50) status = "Critical Need";
@@ -284,68 +466,63 @@ export async function getClassAnalyticsData(
       classMastery: mastery,
       benchmark,
       status,
-      avgMistakes: mastery < 50 ? 4.8 : mastery < 70 ? 2.6 : 0.9,
-      testedQuestionsCount: 20 + i * 5,
+      avgMistakes: Math.max(0.4, Number(((100 - mastery) / 11).toFixed(1))),
+      testedQuestionsCount: 15 + i * 5,
       keyMisconceptions: pedagogy.misconceptions,
       recommendedStrategy: pedagogy.strategy,
     };
   });
 
-  // Calculate weighted Topic Mastery Rate
-  const topicMasteryRate = topics.length > 0
-    ? Math.round(topics.reduce((acc, t) => acc + t.classMastery, 0) / topics.length)
-    : 72;
+  const topicMasteryRate =
+    topics.length > 0 ? Math.round(topics.reduce((acc, t) => acc + t.classMastery, 0) / topics.length) : 72;
 
-  // 3. Assessment Trend History for this section
-  const baseAvg = activeSection.averageScore || 70;
-  const assessmentTrends: AssessmentTrendPoint[] = [
-    {
-      assessment: "Diagnostic Baseline",
-      averageScore: Math.max(45, baseAvg - 12),
-      passPercentage: 74,
-      highestScore: 94,
-      lowestScore: 38,
-      benchmark,
-    },
-    {
-      assessment: "Unit Test 1 (U1 & U2)",
-      averageScore: Math.min(92, baseAvg + 4),
-      passPercentage: 88,
-      highestScore: 98,
-      lowestScore: 48,
-      benchmark,
-    },
-    {
-      assessment: "Continuous Quiz 1",
-      averageScore: Math.min(90, baseAvg + 1),
-      passPercentage: 84,
-      highestScore: 96,
-      lowestScore: 42,
-      benchmark,
-    },
-    {
-      assessment: "Midterm Examination",
-      averageScore: Math.max(50, baseAvg - 6),
-      passPercentage: 78,
-      highestScore: 92,
-      lowestScore: 34,
-      benchmark,
-    },
-    {
-      assessment: "Unit Test 2 (U3 & U4)",
-      averageScore: baseAvg,
-      passPercentage: 82,
-      highestScore: 95,
-      lowestScore: 40,
-      benchmark,
-    },
-  ];
+  // 4. Compute Assessment Trends dynamically from the actual student roster scores
+  const trendDefs = ASSESSMENT_DEFS.filter((d) => d.id !== "all");
+  const assessmentTrends: AssessmentTrendPoint[] = trendDefs.map((def) => {
+    const realMap = realAssessmentScores.get(def.id);
+    const scores = rosterItems.map((s, idx) => {
+      if (realMap?.has(s.id)) return realMap.get(s.id)!;
+      return deterministicStudentAssessmentScore(s.averageScore, idx, def.id, def.scoreOffset);
+    });
+    const avg = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : activeSection!.averageScore;
+    const passCount = scores.filter((sc) => sc >= 50).length;
+    const passPct = scores.length > 0 ? Math.round((passCount / scores.length) * 100) : 80;
+    const highest = scores.length > 0 ? Math.max(...scores) : 92;
+    const lowest = scores.length > 0 ? Math.min(...scores) : 42;
 
-  // 4. Map Students to Rich Diagnostic Items
+    return {
+      id: def.id,
+      assessment: def.label,
+      averageScore: avg,
+      passPercentage: passPct,
+      highestScore: highest,
+      lowestScore: lowest,
+      benchmark,
+    };
+  });
+
+  // 5. Map Students to Rich Diagnostic Items (reflecting selected assessmentFilter & persisted interventions)
   const weakUnitTitles = topics.filter((t) => t.classMastery < 65).map((t) => t.unit);
 
   const students: StudentDiagnosticItem[] = rosterItems.map((s, idx) => {
-    const isAtRiskScore = s.averageScore < 50;
+    const realArr = realScoreByStudentId.get(s.id);
+    const baseStudentScore =
+      realArr && realArr.length > 0
+        ? Math.round(realArr.reduce((a, b) => a + b, 0) / realArr.length)
+        : s.averageScore;
+
+    const realForFilter = realAssessmentScores.get(assessmentFilter)?.get(s.id);
+    const effectiveScore =
+      realForFilter !== undefined
+        ? realForFilter
+        : deterministicStudentAssessmentScore(
+            baseStudentScore,
+            idx,
+            assessmentFilter,
+            activeAssessmentDef.scoreOffset
+          );
+
+    const isAtRiskScore = effectiveScore < 50;
     const isAtRiskAttendance = s.attendancePercent < 75;
 
     let riskSignal: StudentDiagnosticItem["riskSignal"] = "Normal";
@@ -357,14 +534,13 @@ export async function getClassAnalyticsData(
     } else if (isAtRiskAttendance) {
       riskSignal = "Attendance Warning";
       riskLevel = "Medium";
-    } else if (s.averageScore >= 85 && s.attendancePercent >= 90) {
+    } else if (effectiveScore >= 85 && s.attendancePercent >= 90) {
       riskSignal = "Top Performer";
       riskLevel = "Low";
     }
 
-    // Determine student weak topics
     const studentWeakUnits: string[] = [];
-    if (isAtRiskScore || s.averageScore < 65) {
+    if (isAtRiskScore || effectiveScore < 65) {
       if (weakUnitTitles.length > 0) {
         studentWeakUnits.push(weakUnitTitles[idx % weakUnitTitles.length]!);
       }
@@ -373,9 +549,10 @@ export async function getClassAnalyticsData(
       }
     }
 
-    // Check if student is in scheduled remedial interventions
-    const activeIntervention = remedialInterventionsStore.find(
-      (int) => int.sectionId === activeSection!.id && int.targetStudentNames.some((name) => s.name.includes(name) || name.includes(s.name))
+    const activeIntervention = sectionInterventions.find(
+      (int) =>
+        int.status !== "Cancelled" &&
+        int.targetStudentNames.some((name) => s.name.toLowerCase().includes(name.toLowerCase()) || name.toLowerCase().includes(s.name.toLowerCase()))
     );
 
     let remedialStatus: StudentDiagnosticItem["remedialStatus"] = "Action Needed";
@@ -383,8 +560,6 @@ export async function getClassAnalyticsData(
       remedialStatus = "Resolved";
     } else if (activeIntervention) {
       remedialStatus = activeIntervention.status === "Completed" ? "Resolved" : "Session Scheduled";
-    } else if (s.riskSignal === "Attendance Warning") {
-      remedialStatus = "Action Needed";
     }
 
     return {
@@ -393,7 +568,7 @@ export async function getClassAnalyticsData(
       rollNo: s.rollNo,
       section: s.section || activeSection!.section,
       attendancePercent: s.attendancePercent,
-      averageScore: s.averageScore,
+      averageScore: effectiveScore,
       riskSignal,
       riskLevel,
       weakTopics: studentWeakUnits.length > 0 ? studentWeakUnits : ["None identified"],
@@ -403,7 +578,7 @@ export async function getClassAnalyticsData(
     };
   });
 
-  // 5. Score Distribution Buckets
+  // 6. Score Distribution Buckets
   const totalStudents = students.length || 1;
   const countUnder50 = students.filter((s) => s.averageScore < 50).length;
   const count50to65 = students.filter((s) => s.averageScore >= 50 && s.averageScore < 65).length;
@@ -441,27 +616,26 @@ export async function getClassAnalyticsData(
     },
   ];
 
-  // 6. AI Remedial Recommendations Engine
+  // 7. AI Remedial Recommendations Engine (synthesized from live topics & students)
   const aiRecommendations: AiRemedialRecommendation[] = [];
 
-  // Inspect critical topics (<60%)
   const criticalTopics = topics.filter((t) => t.classMastery < 60);
   criticalTopics.forEach((ct) => {
     const strugglingStudents = students.filter((s) => s.weakTopics.includes(ct.unit) || s.averageScore < 60);
+    const gap = Math.max(5, benchmark - ct.classMastery);
     aiRecommendations.push({
       id: `ai-rec-${ct.id}`,
       topicTitle: ct.title,
       unit: ct.unit,
       targetCohort: `${strugglingStudents.length} students with sub-60% mastery in ${ct.unit}`,
       affectedCount: strugglingStudents.length,
-      reason: `Class mastery is at ${ct.classMastery}% (benchmark: 75%). Common pitfall: ${ct.keyMisconceptions[0] || "Foundational theorem comprehension"}.`,
+      reason: `Class mastery is at ${ct.classMastery}% (benchmark: ${benchmark}%). Common pitfall: ${ct.keyMisconceptions[0] || "Foundational concept gap"}.`,
       suggestedAction: `Organize a 45-minute interactive booster clinic focusing on ${ct.title}. Pair students with high-performing peers.`,
       priority: ct.classMastery < 50 ? "High" : "Medium",
-      estimatedGain: "+14% expected score jump",
+      estimatedGain: `+${Math.min(25, Math.round(gap * 0.6))}% expected score jump`,
     });
   });
 
-  // Attendance advisory recommendation if any students have attendance < 75%
   const attRiskStudents = students.filter((s) => s.attendancePercent < 75);
   if (attRiskStudents.length > 0) {
     aiRecommendations.push({
@@ -470,21 +644,36 @@ export async function getClassAnalyticsData(
       unit: "Continuous Assessment",
       targetCohort: `${attRiskStudents.length} students with attendance below 75% regulatory mandate`,
       affectedCount: attRiskStudents.length,
-      reason: "Class correlation reveals students under 75% attendance suffer an average 24-point academic score penalty.",
+      reason: `Students under 75% attendance in ${activeSection.courseCode} risk condonation/detention and lower internal marks.`,
       suggestedAction: "Trigger mentor alert notifications and offer recorded lecture review credits with mandatory quiz check-ins.",
       priority: "High",
       estimatedGain: "Curb semester condonation risk",
     });
   }
 
-  // 7. Active Interventions for this Section
-  const sectionInterventions = remedialInterventionsStore.filter(
-    (int) => int.sectionId === activeSection!.id || int.sectionId === "sec-all"
-  );
+  // 8. Compute Live KPIs from filtered students & persisted interventions
+  const classAverage =
+    students.length > 0
+      ? Math.round(students.reduce((sum, s) => sum + s.averageScore, 0) / students.length)
+      : activeSection.averageScore;
+
+  const baselineAvg = assessmentTrends[0]?.averageScore ?? classAverage;
+  const deltaVal = classAverage - baselineAvg;
+  const averageDelta =
+    assessmentFilter === "diagnostic"
+      ? "Baseline reference"
+      : `${deltaVal >= 0 ? "+" : ""}${deltaVal}% vs baseline`;
+
+  const attendanceRate =
+    students.length > 0
+      ? Math.round(students.reduce((sum, s) => sum + s.attendancePercent, 0) / students.length)
+      : activeSection.attendancePercent;
 
   const atRiskCount = students.filter((s) => s.riskLevel === "High" || s.riskSignal === "Attendance Warning").length;
   const highPerformersCount = students.filter((s) => s.riskSignal === "Top Performer").length;
-  const activeInterventionsCount = sectionInterventions.filter((i) => i.status !== "Completed" && i.status !== "Cancelled").length;
+  const activeInterventionsCount = sectionInterventions.filter(
+    (i) => i.status !== "Completed" && i.status !== "Cancelled"
+  ).length;
 
   return {
     profile: {
@@ -492,6 +681,8 @@ export async function getClassAnalyticsData(
       designation: profile.designation || "Associate Professor",
       department: profile.department || "Computer Science & Engineering",
     },
+    assessmentFilter,
+    assessments: ASSESSMENT_DEFS.map((a) => ({ id: a.id, label: a.label })),
     sections: sections.map((s) => ({
       id: s.id,
       courseCode: s.courseCode,
@@ -507,18 +698,18 @@ export async function getClassAnalyticsData(
       courseCode: activeSection.courseCode,
       courseTitle: activeSection.courseTitle,
       section: activeSection.section,
-      studentsCount: activeSection.studentsCount,
-      attendancePercent: activeSection.attendancePercent,
-      averageScore: activeSection.averageScore,
+      studentsCount: students.length || activeSection.studentsCount,
+      attendancePercent: attendanceRate,
+      averageScore: classAverage,
       room: activeSection.room || "LH-204",
     },
     kpis: {
-      classAverage: activeSection.averageScore,
-      averageDelta: "+3.2% vs baseline",
+      classAverage,
+      averageDelta,
       atRiskCount,
       highPerformersCount,
       topicMasteryRate,
-      attendanceRate: activeSection.attendancePercent,
+      attendanceRate,
       activeInterventionsCount,
     },
     topics,
@@ -530,7 +721,7 @@ export async function getClassAnalyticsData(
   };
 }
 
-/* ── Actions: Create Remedial Intervention ───────────────────────────────── */
+/* ── Actions: Create Remedial Intervention (Persisted to Postgres) ───────── */
 
 export async function createRemedialIntervention(
   session: SessionPayload | { sub: string; name?: string; college: string },
@@ -549,24 +740,89 @@ export async function createRemedialIntervention(
   }
 ): Promise<RemedialInterventionRecord> {
   const newId = `rem-${Date.now()}`;
+  const names = input.targetStudentNames || [];
+  const targetCount = input.targetStudentCount || names.length || 1;
   const record: RemedialInterventionRecord = {
     id: newId,
     sectionId: input.sectionId,
     sectionName: input.sectionName || "Assigned Section",
-    courseCode: input.courseCode || "CS3492",
+    courseCode: input.courseCode || "COURSE",
     topic: input.topic,
     strategy: input.strategy,
     date: input.date,
     timeSlot: input.timeSlot,
     venue: input.venue,
-    targetStudentCount: input.targetStudentCount || (input.targetStudentNames?.length ?? 1),
-    targetStudentNames: input.targetStudentNames || [],
+    targetStudentCount: targetCount,
+    targetStudentNames: names,
     status: "Scheduled",
     facultyNotes: input.facultyNotes,
     createdAt: new Date().toISOString(),
   };
 
-  remedialInterventionsStore = [record, ...remedialInterventionsStore];
+  if (dataBackend() === "postgres") {
+    const t = db();
+    const collegeUuid = await resolveCollegeUuid(session.college);
+    const inserted = await t.$queryRaw<RemedialDbRow[]>`
+      INSERT INTO remedial_interventions (
+        college_id,
+        section_id,
+        section_name,
+        course_code,
+        topic,
+        strategy,
+        date,
+        time_slot,
+        venue,
+        target_student_count,
+        target_student_names,
+        status,
+        faculty_notes,
+        created_by
+      ) VALUES (
+        ${collegeUuid}::uuid,
+        ${input.sectionId},
+        ${record.sectionName},
+        ${record.courseCode},
+        ${record.topic},
+        ${record.strategy},
+        ${record.date},
+        ${record.timeSlot},
+        ${record.venue},
+        ${targetCount},
+        ${names}::text[],
+        'Scheduled',
+        ${input.facultyNotes || ""},
+        ${session.sub}
+      )
+      RETURNING
+        id::text as "id",
+        section_id as "sectionId",
+        section_name as "sectionName",
+        course_code as "courseCode",
+        topic,
+        strategy,
+        date,
+        time_slot as "timeSlot",
+        venue,
+        target_student_count as "targetStudentCount",
+        target_student_names as "targetStudentNames",
+        status,
+        faculty_notes as "facultyNotes",
+        created_at as "createdAt"
+    `;
+    if (inserted[0]) {
+      const saved = mapDbRowToRecord(inserted[0]);
+      await audit(
+        session.name || "Faculty",
+        `Scheduled Remedial Intervention: ${saved.strategy}`,
+        `${saved.topic} · ${saved.sectionName}`,
+        { collegeId: session.college === "all" ? undefined : session.college, actorSub: session.sub }
+      );
+      return saved;
+    }
+  } else {
+    remedialInterventionsStore = [record, ...remedialInterventionsStore];
+  }
 
   await audit(
     session.name || "Faculty",
@@ -578,16 +834,49 @@ export async function createRemedialIntervention(
   return record;
 }
 
-/* ── Actions: Update Status ──────────────────────────────────────────────── */
+/* ── Actions: Update Status (Persisted to Postgres) ──────────────────────── */
 
 export async function updateRemedialStatus(
   session: SessionPayload | { sub: string; name?: string; college: string },
   id: string,
   status: RemedialInterventionRecord["status"]
 ): Promise<RemedialInterventionRecord | null> {
+  if (dataBackend() === "postgres") {
+    if (!UUID_RE.test(id)) return null;
+    const t = db();
+    const updated = await t.$queryRaw<RemedialDbRow[]>`
+      UPDATE remedial_interventions
+      SET status = ${status}, updated_at = now()
+      WHERE id = ${id}::uuid
+      RETURNING
+        id::text as "id",
+        section_id as "sectionId",
+        section_name as "sectionName",
+        course_code as "courseCode",
+        topic,
+        strategy,
+        date,
+        time_slot as "timeSlot",
+        venue,
+        target_student_count as "targetStudentCount",
+        target_student_names as "targetStudentNames",
+        status,
+        faculty_notes as "facultyNotes",
+        created_at as "createdAt"
+    `;
+    if (!updated[0]) return null;
+    const rec = mapDbRowToRecord(updated[0]);
+    await audit(
+      session.name || "Faculty",
+      `Updated Remedial Intervention Status: ${status}`,
+      `${rec.topic} · ${rec.sectionName}`,
+      { collegeId: session.college === "all" ? undefined : session.college, actorSub: session.sub }
+    );
+    return rec;
+  }
+
   const item = remedialInterventionsStore.find((i) => i.id === id);
   if (!item) return null;
-
   item.status = status;
 
   await audit(
@@ -598,6 +887,35 @@ export async function updateRemedialStatus(
   );
 
   return item;
+}
+
+/* ── Actions: Delete Remedial Intervention (Persisted to Postgres) ───────── */
+
+export async function deleteRemedialIntervention(
+  session: SessionPayload | { sub: string; name?: string; college: string },
+  id: string
+): Promise<boolean> {
+  if (dataBackend() === "postgres") {
+    if (!UUID_RE.test(id)) return false;
+    const t = db();
+    const deleted = await t.$queryRaw<Array<{ topic: string; sectionName: string }>>`
+      DELETE FROM remedial_interventions
+      WHERE id = ${id}::uuid
+      RETURNING topic, section_name as "sectionName"
+    `;
+    if (!deleted[0]) return false;
+    await audit(
+      session.name || "Faculty",
+      "Removed Remedial Intervention",
+      `${deleted[0].topic} · ${deleted[0].sectionName}`,
+      { collegeId: session.college === "all" ? undefined : session.college, actorSub: session.sub }
+    );
+    return true;
+  }
+
+  const before = remedialInterventionsStore.length;
+  remedialInterventionsStore = remedialInterventionsStore.filter((i) => i.id !== id);
+  return remedialInterventionsStore.length < before;
 }
 
 /* ── Actions: Generate AI Remedial Study Guide & Worksheet ───────────────── */
@@ -630,76 +948,142 @@ export interface AiRemedialWorksheetResult {
   pedagogicalAdviceForFaculty: string[];
 }
 
-export function generateAiRemedialWorksheet(topic: string, unit: string): AiRemedialWorksheetResult {
+const WorksheetSchema = z.object({
+  topic: z.string(),
+  unit: z.string(),
+  overview: z.string(),
+  coreConcepts: z
+    .array(
+      z.object({
+        concept: z.string(),
+        explanation: z.string(),
+        visualAnalogy: z.string(),
+      })
+    )
+    .min(2),
+  commonPitfalls: z
+    .array(
+      z.object({
+        misconception: z.string(),
+        correction: z.string(),
+      })
+    )
+    .min(2),
+  workedExample: z.object({
+    problemStatement: z.string(),
+    stepByStepSolution: z.array(z.string()).min(2),
+    keyTakeaway: z.string(),
+  }),
+  practiceQuestions: z
+    .array(
+      z.object({
+        id: z.number(),
+        question: z.string(),
+        difficulty: z.enum(["Easy", "Medium", "Challenging"]),
+        hint: z.string(),
+        correctAnswer: z.string(),
+      })
+    )
+    .min(2),
+  pedagogicalAdviceForFaculty: z.array(z.string()).min(2),
+});
+
+export async function generateAiRemedialWorksheet(
+  topic: string,
+  unit: string,
+  courseTitle?: string
+): Promise<AiRemedialWorksheetResult> {
+  if (geminiEnabled()) {
+    const res = await geminiJson(WorksheetSchema, {
+      system:
+        "You are an expert higher-education pedagogy designer. Return strictly valid JSON matching the requested schema for a faculty remedial worksheet.",
+      prompt: `Generate a focused remedial study guide and formative worksheet for:
+Course: ${courseTitle || "Undergraduate Engineering / Degree Course"}
+Unit: ${unit}
+Topic: ${topic}
+
+Include:
+- overview (2-3 sentences)
+- coreConcepts (3 items, each with concept, explanation, visualAnalogy)
+- commonPitfalls (2 items, each with misconception, correction)
+- workedExample (problemStatement, stepByStepSolution array of 4-5 steps, keyTakeaway)
+- practiceQuestions (3 items with id 1..3, question, difficulty: "Easy" | "Medium" | "Challenging", hint, correctAnswer)
+- pedagogicalAdviceForFaculty (3 actionable tips for the faculty session).`,
+      temperature: 0.4,
+    });
+    if (res.ok) {
+      return res.data;
+    }
+  }
+
   return {
     topic,
     unit,
-    overview: `This remedial reinforcement module addresses core conceptual pitfalls in ${topic}. Tailored specifically for learners struggling with abstract decomposition and procedural formulations, it emphasizes algorithmic clarity and visual verification techniques.`,
+    overview: `This remedial reinforcement module addresses core conceptual bottlenecks in ${topic} (${unit}${courseTitle ? ` · ${courseTitle}` : ""}). It emphasizes step-by-step problem decomposition, visual verification, and formative practice.`,
     coreConcepts: [
       {
-        concept: "Foundational Invariants & Properties",
-        explanation: `Ensure students memorize the non-negotiable axioms underlying ${topic}. When analyzing problems, always verify the minimal cover before jumping into decomposition.`,
-        visualAnalogy: "Like inspecting load-bearing pillars of a building before renovating internal partition walls.",
+        concept: `Foundational Principles of ${topic}`,
+        explanation: `Clarify the core definitions, invariants, and assumptions behind ${topic} before attempting multi-step exam problems.`,
+        visualAnalogy: "Like checking the load-bearing frame of a structure before adding upper floors.",
       },
       {
-        concept: "Step-by-Step Validation Heuristic",
-        explanation: "Break the resolution into 3 micro-steps: (1) Identify LHS closure, (2) Test dependency preservation, (3) Confirm lossless join property using the Chase algorithm tableau.",
-        visualAnalogy: "A flight pre-flight checklist: skipping one sub-check leads to data anomalies in production.",
+        concept: "Step-by-Step Verification Heuristic",
+        explanation: `Break ${topic} problems into three checkpoints: (1) identify given constraints, (2) apply the standard transformation/method, (3) validate boundary conditions.`,
+        visualAnalogy: "A pre-flight checklist that catches small errors before they compound.",
       },
       {
-        concept: "Boundary & Edge Case Testing",
-        explanation: "Always test with relations where primary keys are composite or where transitive functional dependencies masquerade as direct keys.",
-        visualAnalogy: "Stress-testing a bridge with maximum simulated traffic rather than average conditions.",
+        concept: "Edge-Case & Stress Analysis",
+        explanation: `Test your solution on minimal, empty, or conflicting inputs to ensure the method holds generally across ${unit}.`,
+        visualAnalogy: "Testing a bridge under peak load rather than ideal weather.",
       },
     ],
     commonPitfalls: [
       {
-        misconception: "Assuming 3NF implies BCNF or that every decomposition retains all dependencies.",
-        correction: "BCNF is strictly stronger than 3NF. Dependency preservation is guaranteed in 3NF synthesis but may require extra relations in BCNF.",
+        misconception: `Skipping intermediate validation steps when solving ${topic} problems under exam time pressure.`,
+        correction: "Write down each intermediate state explicitly; partial credit and accuracy both improve.",
       },
       {
-        misconception: "Calculating attribute closure without recursively checking implied transitive derivations.",
-        correction: "Attribute closure X+ must be iteratively expanded until no new attributes can be appended.",
+        misconception: `Confusing surface terminology in ${unit} with the underlying formal rule.`,
+        correction: "Always map the problem statement back to the formal definition before applying shortcuts.",
       },
     ],
     workedExample: {
-      problemStatement: `Given relation R(A, B, C, D) with FDs { A -> B, B -> C, C -> D }. Decompose into BCNF and evaluate whether dependency preservation holds.`,
+      problemStatement: `Worked Diagnostic Problem on ${topic} (${unit}): Analyze a standard case, apply the core method, and verify correctness.`,
       stepByStepSolution: [
-        "Step 1: Compute candidate key for R: A+ = {A, B, C, D}. Hence A is the only candidate key.",
-        "Step 2: Check each FD: A -> B (LHS is superkey - OK). B -> C (B is NOT a superkey - Violates BCNF!).",
-        "Step 3: Decompose R using B -> C into R1(B, C) and R2(A, B, D). In R1, B is the candidate key (BCNF satisfied).",
-        "Step 4: Check R2(A, B, D): FDs applicable are A -> B and transitive C -> D is lost unless preserved via projections. If B -> D is projected, test C -> D.",
-        "Step 5: Conclude: BCNF achieved, but check if original FD set can be recovered without joining.",
+        `Step 1: List all given parameters and constraints relevant to ${topic}.`,
+        "Step 2: Identify which foundational rule or theorem applies directly.",
+        "Step 3: Execute the transformation step-by-step while tracking intermediate state.",
+        "Step 4: Cross-check the final result against boundary conditions and problem requirements.",
       ],
-      keyTakeaway: "When decomposing for BCNF, always verify if a 3NF lossless synthesis would be preferable for write-heavy transaction workloads.",
+      keyTakeaway: `Consistent use of the 3-step verification checklist prevents the most frequent errors in ${topic}.`,
     },
     practiceQuestions: [
       {
         id: 1,
-        question: "State the formal definition of 3NF in terms of superkeys and prime attributes.",
+        question: `Define the primary objective and key constraint of ${topic} in your own words.`,
         difficulty: "Easy",
-        hint: "Consider the condition for each FD X -> Y: either X is a superkey, or Y is prime.",
-        correctAnswer: "A relation R is in 3NF if for every non-trivial FD X -> Y, either X is a superkey of R or every attribute in Y is a prime attribute (part of some candidate key).",
+        hint: `Focus on what problem ${topic} solves within ${unit}.`,
+        correctAnswer: `${topic} provides a structured method in ${unit} to ensure correctness, consistency, and predictable behavior across edge cases.`,
       },
       {
         id: 2,
-        question: "Find the minimal canonical cover for F = { A -> BC, B -> C, A -> B, AB -> C }.",
+        question: `Given a mid-complexity scenario in ${topic}, identify the likely failure point if step-by-step validation is skipped.`,
         difficulty: "Medium",
-        hint: "Decompose RHS, eliminate redundant FDs, and check extraneous LHS attributes.",
-        correctAnswer: "Minimal cover: { A -> B, B -> C }. AB -> C is redundant, and A -> BC is decomposed into A -> B and A -> C (where A -> C is transitive via B).",
+        hint: "Trace the intermediate state between step 1 and step 2.",
+        correctAnswer: "Skipping validation introduces unchecked assumptions, causing cascading errors in downstream steps.",
       },
       {
         id: 3,
-        question: "Why does the Chase algorithm prove a decomposition is lossless? Explain using a tableau matrix.",
+        question: `Design a counterexample or edge case for ${topic} and explain how the standard method handles it.`,
         difficulty: "Challenging",
-        hint: "Look for a row consisting entirely of unsubscripted symbols (a1, a2, ... an).",
-        correctAnswer: "The Chase algorithm iteratively replaces subscripted symbols with unsubscripted symbols according to given FDs. If any row becomes all unsubscripted symbols, the join of the decomposed relations is mathematically guaranteed to recover the original relation without spurious tuples.",
+        hint: "Consider boundary inputs or conflicting constraints.",
+        correctAnswer: "By testing boundary constraints explicitly, the standard method isolates the conflict and preserves the core invariant.",
       },
     ],
     pedagogicalAdviceForFaculty: [
-      "Dedicate the first 15 minutes of the remedial session entirely to live student-driven problem solving on the whiteboard rather than lecturing slides.",
-      "Pair each student scoring <50% with a student who scored 80%+ on Assessment 1 as a peer study buddy for this worksheet.",
-      "Administer the 3-question formative quiz at the end of the session to immediately verify comprehension before students leave.",
+      `Dedicate the first 15 minutes of the ${unit} remedial session to live student-driven problem solving on the board.`,
+      "Pair each at-risk student with a high-performing peer for the worked example walkthrough.",
+      "Run the 3-question formative quiz at the end of the session to verify comprehension immediately.",
     ],
   };
 }

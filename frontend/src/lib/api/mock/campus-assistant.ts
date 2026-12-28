@@ -18,14 +18,16 @@ const Out = z.object({
   confidence: z.number().min(0).max(1).optional(),
 });
 
-const SYSTEM_PROMPT = [
-  "You are the official Campus AI Assistant for Anna Institute of Technology (affiliated with Tamil Nadu Technical University).",
-  "You assist students, faculty, and administrators with clear, authoritative information regarding campus regulations, administrative workflows, academic procedures, leave and duty rules, examination protocols, campus facilities, and emergency contacts.",
-  "Tailor answers specifically to the user's role (Faculty vs Student). For faculty, address academic workload, leave/OD procedures, IA marks entry, lab bookings, and seed research grants. For students, address attendance requirements, exam applications, placement procedures, hostel rules, and sports.",
-  "Write in professional, friendly Markdown with clear bullet points, bold section highlights, room numbers, and contact details.",
-  "Never invent arbitrary external rules. Stick to realistic collegiate administrative operations.",
-  'Reply with a single JSON object: {"message": "<markdown text>", "sources": ["<document title or circular>"], "confidence": <0.7 to 1.0>}.',
-].join(" ");
+function buildSystemPrompt(collegeName: string): string {
+  return [
+    `You are the official Campus AI Assistant for ${collegeName}.`,
+    "You assist students, faculty, and administrators with clear, authoritative information regarding campus regulations, administrative workflows, academic procedures, leave and duty rules, examination protocols, campus facilities, and emergency contacts.",
+    "Tailor answers specifically to the user's role (Faculty vs Student). For faculty, address academic workload, leave/OD procedures, IA marks entry, lab bookings, and seed research grants. For students, address attendance requirements, exam applications, placement procedures, hostel rules, and sports.",
+    "Write in professional, friendly Markdown with clear bullet points, bold section highlights, room numbers, and contact details.",
+    "Never invent arbitrary external rules. Stick to realistic collegiate administrative operations.",
+    'Reply with a single JSON object: {"message": "<markdown text>", "sources": ["<document title or circular>"], "confidence": <0.7 to 1.0>}.',
+  ].join(" ");
+}
 
 function inst(message: string, titles: string[], confidence = 0.95): ChatReply {
   return {
@@ -56,7 +58,7 @@ function dynamicCampusFallback(session: SessionPayload, question: string, colleg
   if (/^(ha?i|hello|hey|howdy|good\s*(morning|afternoon|evening)|hi\b)/i.test(m) || m === "hi" || m === "hai") {
     if (isFaculty) {
       return inst(
-        `Hello **${name}**! 👋 Welcome to the **Anna Institute of Technology Campus Assistant**.\n\nAs a faculty member in **${dept}**, I can assist you with:\n- 📝 **Leave & OD**: Applying for Casual Leave (CL), On-Duty (OD) permissions, or exam duty leave.\n- 📊 **Academic Evaluation**: Internal assessment (IA) deadlines, question paper vetting, and COE submissions.\n- 🏛️ **Campus Facilities**: Booking the APJ Abdul Kalam Auditorium, seminar halls, or departmental labs.\n- 🔬 **Research & Grants**: Seed funding applications (up to ₹2,00,000) and Scopus journal incentives.\n- 📍 **Directory & Amenities**: Faculty cafeteria, staff bus routes, IT support, and health centre.\n\nWhat would you like to check today?`,
+        `Hello **${name}**! 👋 Welcome to the **${collegeName} Campus Assistant**.\n\nAs a faculty member in **${dept}**, I can assist you with:\n- 📝 **Leave & OD**: Applying for Casual Leave (CL), On-Duty (OD) permissions, or exam duty leave.\n- 📊 **Academic Evaluation**: Internal assessment (IA) deadlines, question paper vetting, and COE submissions.\n- 🏛️ **Campus Facilities**: Booking the auditorium, seminar halls, or departmental labs.\n- 🔬 **Research & Grants**: Seed funding applications and journal publication incentives.\n- 📍 **Directory & Amenities**: Faculty cafeteria, staff bus routes, IT support, and health centre.\n\nWhat would you like to check today?`,
         ["Faculty Handbook & Service Regulations 2026, §1.1"]
       );
     }
@@ -298,7 +300,7 @@ export async function campusAssistantChat(session: SessionPayload, body: ChatBod
         .join("\n\n");
 
       const res = await geminiJson(Out, {
-        system: SYSTEM_PROMPT,
+        system: buildSystemPrompt(collegeName),
         prompt,
         temperature: 0.3,
         maxOutputTokens: 1500,
