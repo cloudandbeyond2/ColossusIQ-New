@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Clock, Play, RotateCcw, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { z } from "zod";
@@ -44,6 +44,7 @@ export function MockTestsModule() {
 }
 
 function TestPlayer({ id, onExit }: { id: string; onExit: () => void }) {
+  const queryClient = useQueryClient();
   const test = useQuery({ queryKey: ["assessment", id], queryFn: () => apiFetch(`/api/v1/assessments/${encodeURIComponent(id)}`, MockTest) });
   const [answers, setAnswers] = useState<Record<string, number | string>>({});
   const [index, setIndex] = useState(0);
@@ -51,6 +52,9 @@ function TestPlayer({ id, onExit }: { id: string; onExit: () => void }) {
 
   const submit = useMutation({
     mutationFn: () => apiFetch(`/api/v1/assessments/${encodeURIComponent(id)}/submit`, TestResult, { method: "POST", body: { answers } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["assessments"] });
+    },
   });
 
   if (test.data && secondsLeft === null) setSecondsLeft(test.data.durationMin * 60);

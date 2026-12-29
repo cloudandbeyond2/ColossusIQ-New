@@ -1,13 +1,37 @@
 import "server-only";
 import { RESOURCES } from "@/config/resources";
 import { ALL_COLLEGES } from "@/config/tenancy";
-import { getStore } from "@/lib/data";
+import { getStore, dataBackend } from "@/lib/data";
 import { SessionPayload } from "@/lib/auth/session";
 import { MockTest, MockTestSummary, TestResult } from "@/lib/api/schemas";
 import { MCQ_KEY, MOCK_TESTS, MOCK_TEST_SUMMARIES } from "./fixtures";
 import { evaluateDescriptive } from "./ai";
 import { cleanText } from "@/lib/security/sanitize";
 import { audit } from "./audit";
+import { studentStateStore } from "./student-state-store";
+
+const STATE_KEY = "mock-tests";
+
+interface SavedMockScore {
+  lastScore: number;
+  attempts: number;
+  lastAttemptAt: string;
+}
+
+interface StoredMockTestsState {
+  scores: Record<string, SavedMockScore>;
+}
+
+async function loadSavedScores(sub: string): Promise<Record<string, SavedMockScore>> {
+  try {
+    const raw = await studentStateStore().get(sub, STATE_KEY);
+    if (raw && typeof raw === "object" && "scores" in raw) {
+      const scores = (raw as Partial<StoredMockTestsState>).scores;
+      if (scores && typeof scores === "object") return scores as Record<string, SavedMockScore>;
+    }
+  } catch { /* ignore */ }
+  return {};
+}
 
 function slugify(text: string): string {
   return text
@@ -18,6 +42,7 @@ function slugify(text: string): string {
 
 export async function loadDynamicAssessments(session: SessionPayload): Promise<MockTestSummary[]> {
   const dynamicSummaries: MockTestSummary[] = [];
+  const savedScores = await loadSavedScores(session.sub);
 
   try {
     const qRecords = await getStore().records.all(RESOURCES.questions!, session.college);
@@ -33,18 +58,19 @@ export async function loadDynamicAssessments(session: SessionPayload): Promise<M
 
       for (const [topic, qList] of grouped.entries()) {
         const topicSlug = slugify(topic) || "general";
+        const id = `qb-${topicSlug}`;
 
         const estDuration = Math.max(10, Math.min(60, qList.length * 5));
         const diff = typeof qList[0]?.difficulty === "string" ? qList[0].difficulty : "Medium";
 
         dynamicSummaries.push({
-          id: `qb-${topicSlug}`,
+          id,
           title: topic.toLowerCase().startsWith("question bank") ? topic : `Question Bank: ${topic}`,
           subject: "Question Bank",
           questions: qList.length,
           durationMin: estDuration,
           difficulty: diff,
-          lastScore: null,
+          lastScore: savedScores[id]?.lastScore ?? null,
         });
       }
     }
@@ -52,7 +78,17 @@ export async function loadDynamicAssessments(session: SessionPayload): Promise<M
     console.error("[assessments] Failed to load dynamic question bank assessments:", err);
   }
 
-  return [...dynamicSummaries, ...MOCK_TEST_SUMMARIES];
+  // In PostgreSQL mode, prefer real Question Bank tests when available; otherwise show fixtures with real saved scores.
+  if (dataBackend() === "postgres" && dynamicSummaries.length > 0) {
+    return dynamicSummaries;
+  }
+
+  const fallbackSummaries = MOCK_TEST_SUMMARIES.map((t) => ({
+    ...t,
+    lastScore: savedScores[t.id]?.lastScore ?? null,
+  }));
+
+  return [...dynamicSummaries, ...fallbackSummaries];
 }
 
 export async function getAssessmentById(id: string, session: SessionPayload): Promise<MockTest | undefined> {
@@ -143,7 +179,31 @@ export async function submitAssessmentTest(
     }
   }
 
-  await audit(session.name, "Attempted assessment", `${test.title} · ${mcqScore}/${mcqMax} MCQ marks`, {
+  const descScore = descriptive.reduce((sum, d) => sum + d.score, 0);
+  const descMax = descriptive.reduce((sum, d) => sum + d.max, 0);
+  const totalScore = mcqScore + descScore;
+  const totalMax = mcqMax + descMax;
+  const pct = totalMax > 0 ? Math.max(0, Math.min(100, Math.round((totalScore / totalMax) * 100))) : 0;
+
+  try {
+    const prev = await loadSavedScores(session.sub);
+    const existing = prev[test.id];
+    const nextState: StoredMockTestsState = {
+      scores: {
+        ...prev,
+        [test.id]: {
+          lastScore: pct,
+          attempts: (existing?.attempts ?? 0) + 1,
+          lastAttemptAt: new Date().toISOString(),
+        },
+      },
+    };
+    await studentStateStore().save(session.college, session.sub, STATE_KEY, nextState);
+  } catch (err) {
+    console.error("[assessments] Failed to save mock test score:", err);
+  }
+
+  await audit(session.name, "Attempted assessment", `${test.title} · ${pct}% (${totalScore}/${totalMax} marks)`, {
     collegeId: session.college === ALL_COLLEGES ? null : session.college,
     actorSub: session.sub,
   });
