@@ -80,7 +80,7 @@ export const ScorecardData = z.object({
   template: z.literal("scorecard"),
   headline: z.string(),
   overall: z.number(),
-  dimensions: z.array(z.object({ name: z.string(), score: z.number(), target: z.number() })),
+  dimensions: z.array(z.object({ name: z.string(), score: z.number(), target: z.number(), hint: z.string().optional() })),
   strengths: z.array(z.string()),
   gaps: z.array(z.string()),
   plan: z.array(z.string()),

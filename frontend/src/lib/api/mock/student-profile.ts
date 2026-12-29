@@ -1538,41 +1538,220 @@ export async function generateDynamicStudyTwin(
   session: SessionPayload | { sub: string; name?: string; college: string }
 ): Promise<ScorecardData> {
   const profile = await getStudentAcademicProfile(session);
-  const isNew = profile.cgpa === 0 && profile.streakDays === 0;
+  const fullSession = toFullStudentSession(session, profile.name);
+  const subjects = profile.enrolledSubjects;
+
+  let signals: StudentReadinessSignals = {
+    quizAverage: 0,
+    certificates: 0,
+    aptitudeScore: 0,
+    ivScore: 0,
+    practicedRole: "",
+    resumeScore: 0,
+    avgSubjectScore: computeAvgSubjectScore(profile),
+  };
+  try {
+    signals = await loadStudentReadinessSignals(fullSession, profile);
+  } catch { /* ignore */ }
+
+  let planTasksTotal = 0;
+  let planTasksDone = 0;
+  let revisionTasksTotal = 0;
+  let revisionTasksDone = 0;
+  let completedPlanMinutes = 0;
+  try {
+    const plan = await studyPlanStore().get(fullSession.sub);
+    if (plan) {
+      planTasksTotal = plan.tasks.length;
+      for (const task of plan.tasks) {
+        if (task.done) {
+          planTasksDone += 1;
+          completedPlanMinutes += task.minutes;
+        }
+        if (task.kind === "revision") {
+          revisionTasksTotal += 1;
+          if (task.done) revisionTasksDone += 1;
+        }
+      }
+    }
+  } catch { /* ignore */ }
+
+  let mockTestAvg = 0;
+  try {
+    const mockRaw = await studentStateStore().get(fullSession.sub, "mock-tests");
+    if (mockRaw && typeof mockRaw === "object" && "scores" in mockRaw) {
+      const scoresMap = (mockRaw as { scores?: Record<string, { lastScore?: number }> }).scores ?? {};
+      const vals = Object.values(scoresMap)
+        .map((v) => Number(v?.lastScore))
+        .filter((n) => Number.isFinite(n) && n >= 0);
+      if (vals.length > 0) {
+        mockTestAvg = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+      }
+    }
+  } catch { /* ignore */ }
+
+  let refreshActiveDays = 0;
+  let refreshSeconds = 0;
+  let refreshPlays = 0;
+  try {
+    const refreshRaw = await studentStateStore().get(fullSession.sub, "refresh-zone");
+    if (refreshRaw && typeof refreshRaw === "object") {
+      const r = refreshRaw as {
+        days?: Record<string, number>;
+        stats?: Record<string, { plays?: number; seconds?: number }>;
+      };
+      refreshActiveDays = Object.keys(r.days ?? {}).length;
+      for (const st of Object.values(r.stats ?? {})) {
+        refreshPlays += Number(st?.plays ?? 0);
+        refreshSeconds += Number(st?.seconds ?? 0);
+      }
+    }
+  } catch { /* ignore */ }
+
+  let dailyCompletedCount = 0;
+  try {
+    const dailyRaw = await studentStateStore().get(fullSession.sub, "daily-plan");
+    if (dailyRaw && typeof dailyRaw === "object") {
+      const comp = (dailyRaw as { completions?: Record<string, string[]> }).completions ?? {};
+      for (const arr of Object.values(comp)) {
+        if (Array.isArray(arr)) dailyCompletedCount += arr.length;
+      }
+    }
+  } catch { /* ignore */ }
+
+  const avgSemesterProgress = subjects.length > 0
+    ? Math.round(subjects.reduce((sum, s) => sum + s.semesterProgress, 0) / subjects.length)
+    : 0;
+  const planPct = planTasksTotal > 0 ? Math.round((planTasksDone / planTasksTotal) * 100) : 0;
+  const learningPace = planTasksTotal > 0 && avgSemesterProgress > 0
+    ? Math.round(avgSemesterProgress * 0.6 + planPct * 0.4)
+    : avgSemesterProgress || planPct;
+
+  const retentionSignals = [
+    signals.quizAverage,
+    mockTestAvg,
+    signals.aptitudeScore,
+    signals.avgSubjectScore,
+  ].filter((v) => v > 0);
+  const retentionRate = retentionSignals.length > 0
+    ? Math.round(retentionSignals.reduce((a, b) => a + b, 0) / retentionSignals.length)
+    : 0;
+
+  const practiceConsistency = Math.min(
+    100,
+    profile.streakDays * 8 + Math.min(25, refreshActiveDays * 5) + Math.min(20, dailyCompletedCount * 3),
+  );
+
+  const revisionPct = revisionTasksTotal > 0 ? Math.round((revisionTasksDone / revisionTasksTotal) * 100) : 0;
+  const revisionDiscipline = revisionTasksTotal > 0
+    ? Math.min(100, Math.round(revisionPct * 0.7 + Math.min(30, refreshPlays * 3)))
+    : Math.min(100, Math.round(signals.avgSubjectScore * 0.5 + Math.min(35, refreshPlays * 5)));
+
+  const totalFocusMinutes = completedPlanMinutes + Math.round(refreshSeconds / 60) + dailyCompletedCount * 20;
+  const focusDuration = totalFocusMinutes > 0
+    ? Math.min(100, Math.max(15, Math.round(totalFocusMinutes / 4)))
+    : avgSemesterProgress > 0
+      ? Math.min(80, Math.round(avgSemesterProgress * 0.7))
+      : 0;
+
+  const dimensions = [
+    { name: "Learning pace", score: learningPace, target: 80, hint: "From completed lessons in My Courses & study tasks in AI Study Planner" },
+    { name: "Retention rate (7-day)", score: retentionRate, target: 75, hint: "From your scores in My Quizzes, Mock Tests & Exam Prep Hub" },
+    { name: "Practice consistency", score: practiceConsistency, target: 80, hint: "From your daily learning streak, Daily Routine & Refresh Zone" },
+    { name: "Revision discipline", score: revisionDiscipline, target: 75, hint: "From revision tasks in AI Study Planner & Refresh Zone rounds" },
+    { name: "Focus duration", score: focusDuration, target: 80, hint: "From study minutes logged in AI Study Planner, Daily Routine & Refresh Zone" },
+  ];
+
+  const overall = Math.round(dimensions.reduce((a, d) => a + d.score, 0) / dimensions.length);
+  const hasAnyActivity = dimensions.some((d) => d.score > 0) || profile.streakDays > 0 || profile.cgpa > 0;
+
+  const allUnits: Array<{ subject: string; topic: string; mastery: number }> = [];
+  for (const s of subjects) {
+    for (const u of s.units) {
+      allUnits.push({ subject: s.shortName, topic: u.title, mastery: u.mastery });
+    }
+  }
+  allUnits.sort((a, b) => a.mastery - b.mastery);
+  const weakestUnit = allUnits[0];
+  const strongestUnit = allUnits.length > 0 ? allUnits[allUnits.length - 1] : undefined;
+
+  const strengths: string[] = [];
+  const gaps: string[] = [];
+  const plan: string[] = [];
+
+  if (!hasAnyActivity) {
+    strengths.push(`Study Twin initialized for ${profile.degree} (${profile.department})`);
+    strengths.push("Ready to calibrate from your lessons, quizzes, mock tests, and study planner");
+    gaps.push("No learning sessions, quizzes, or study-planner tasks recorded yet");
+    plan.push("Complete a lesson in My Courses to start tracking your learning pace");
+    plan.push("Attempt a quiz in My Quizzes or Mock Tests to measure 7-day retention");
+    plan.push("Generate a schedule in AI Study Planner and mark tasks done");
+  } else {
+    for (const d of dimensions) {
+      if (d.score >= d.target && strengths.length < 3) {
+        strengths.push(`${d.name} meets target (${d.score}% vs ${d.target}%)`);
+      }
+    }
+    if (profile.streakDays > 0 && strengths.length < 3) {
+      strengths.push(`Active learning streak of ${profile.streakDays} day${profile.streakDays === 1 ? "" : "s"}`);
+    }
+    if (strongestUnit && strongestUnit.mastery >= 60 && strengths.length < 3) {
+      strengths.push(`Strongest topic: ${strongestUnit.topic} (${strongestUnit.subject}, ${strongestUnit.mastery}%)`);
+    }
+    if (strengths.length === 0) {
+      const bestDim = [...dimensions].sort((a, b) => b.score - a.score)[0];
+      if (bestDim) strengths.push(`Highest dimension so far: ${bestDim.name} (${bestDim.score}%)`);
+    }
+
+    const deficits = [...dimensions]
+      .filter((d) => d.score < d.target)
+      .sort((a, b) => (b.target - b.score) - (a.target - a.score));
+
+    for (const d of deficits) {
+      if (gaps.length >= 3) break;
+      gaps.push(
+        d.score === 0
+          ? `No ${d.name.toLowerCase()} activity recorded yet (target ${d.target}%)`
+          : `${d.name} is below target (${d.score}% vs ${d.target}%)`,
+      );
+    }
+    if (weakestUnit && weakestUnit.mastery < 60 && gaps.length < 3) {
+      gaps.push(`Lowest topic mastery: ${weakestUnit.topic} (${weakestUnit.subject}, ${weakestUnit.mastery}%)`);
+    }
+    if (gaps.length === 0) {
+      gaps.push("All 5 learning dynamics meet or exceed target benchmarks");
+    }
+
+    if (weakestUnit) {
+      plan.push(`Revise ${weakestUnit.topic} (${weakestUnit.subject}) for 25 minutes and take a practice quiz`);
+    }
+    for (const d of deficits) {
+      if (plan.length >= 3) break;
+      if (d.name === "Retention rate (7-day)") {
+        plan.push("Attempt a timed test in Mock Tests or My Quizzes to raise retention");
+      } else if (d.name === "Revision discipline") {
+        plan.push("Complete your pending revision blocks in AI Study Planner or Refresh Zone");
+      } else if (d.name === "Practice consistency") {
+        plan.push("Check off daily blocks in Daily Routine to build a steady study streak");
+      } else if (d.name === "Learning pace") {
+        plan.push("Finish the next unfinished lesson in My Courses");
+      } else if (d.name === "Focus duration") {
+        plan.push("Log focused study blocks in AI Study Planner or Daily Routine");
+      }
+    }
+    if (plan.length === 0) {
+      plan.push("Maintain your streak with daily spaced revision in AI Study Planner");
+    }
+  }
 
   return {
     template: "scorecard",
     headline: `AI Study Twin — ${profile.name}'s Learning Dynamics`,
-    overall: isNew ? 0 : 74,
-    dimensions: [
-      { name: "Learning pace", score: isNew ? 0 : 76, target: 80 },
-      { name: "Retention rate (7-day)", score: isNew ? 0 : 68, target: 75 },
-      { name: "Practice consistency", score: isNew ? 0 : 85, target: 80 },
-      { name: "Revision discipline", score: isNew ? 0 : 62, target: 75 },
-      { name: "Focus duration", score: isNew ? 0 : 78, target: 80 },
-    ],
-    strengths: isNew
-      ? [
-        "Study twin initialized for current academic curriculum",
-        "Optimal focus windows mapped to standard timetable",
-        "Cognitive model ready to calibrate with your first study session",
-      ]
-      : [
-        "Visual worked examples & concept diagrams increase retention by 2.4x",
-        "Peak cognitive focus observed between 08:30 AM – 11:30 AM",
-        `High consistency with a ${profile.streakDays}-day active learning streak`,
-      ],
-    gaps: isNew
-      ? ["Awaiting initial learning session telemetry to measure retention curve"]
-      : [
-        "Revision frequency slows down on weekends",
-        "Complex theoretical proofs show faster decay without practice recaps",
-      ],
-    plan: [
-      "Utilize 25-minute Pomodoro focus blocks with formula flashcards",
-      "Schedule Sunday morning 30-minute spaced revision for lowest-mastery units",
-      "Practice 5 adaptive quiz questions immediately after each class",
-    ],
+    overall,
+    dimensions,
+    strengths: strengths.slice(0, 3),
+    gaps: gaps.slice(0, 3),
+    plan: plan.slice(0, 3),
   };
 }
 

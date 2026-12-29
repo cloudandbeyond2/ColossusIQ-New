@@ -419,6 +419,7 @@ export function ScorecardTemplate({ data }: { data: ScorecardData }) {
                   <Progress value={d.score} tone={d.score >= d.target ? "teal" : toneForScore(d.score)} label={d.name} />
                   <span className="absolute -top-0.5 h-3 w-0.5 bg-ink" style={{ left: `${d.target}%` }} aria-hidden />
                 </div>
+                {d.hint ? <p className="mt-1 text-xs text-ink-3">{d.hint}</p> : null}
               </div>
             ))}
           </CardBody>
