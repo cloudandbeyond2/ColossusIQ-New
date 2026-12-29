@@ -8,12 +8,17 @@ import { dataBackend, getStore } from "@/lib/data";
 import { db, isUuid, requestUser } from "@/lib/data/postgres/db";
 import { collegeStream } from "./records";
 
+import { RESOURCES } from "@/config/resources";
+import { postgresGetHackathonsOverview } from "@/lib/data/postgres/hackathons";
 import { alumniStore } from "./alumni-store";
 import { analyzeResume } from "./ai";
+import { assignmentStore } from "./assignment-store";
+import { calendarStore } from "./calendar-store";
 import { getCommunicationOverview } from "./communication";
 import { prepAttemptStore } from "./prep-attempt-store";
 import { listProjects } from "./projects";
 import { studentStateStore } from "./student-state-store";
+import { studyPlanStore } from "./study-plan-store";
 
 export interface EnrolledSubject {
   code: string;
@@ -872,7 +877,7 @@ export async function getStudentAcademicProfile(
             title: lc.title,
             shortName: lc.title.length > 15 ? lc.code : lc.title,
             credits: lc.credits || 3,
-            facultyName: lc.facultyName || `Prof. ${idx % 2 === 0 ? "Dr. Meena Raghavan" : "Prof. R. Balaji"}`,
+            facultyName: lc.facultyName || "",
             facultyDesignation: "Faculty",
             semester,
             attendancePercent: hasActivity ? Math.min(100, 80 + ((idx * 5) % 18)) : 0,
@@ -895,7 +900,7 @@ export async function getStudentAcademicProfile(
             title: c.title,
             shortName: c.title.length > 15 ? c.code : c.title,
             credits: c.credits || 4,
-            facultyName: c.facultyName || `Prof. ${idx % 2 === 0 ? "Dr. Meena Raghavan" : "Prof. R. Balaji"}`,
+            facultyName: c.facultyName || "",
             facultyDesignation: "Faculty",
             semester: semester,
             attendancePercent: hasActivity ? Math.min(100, 80 + ((idx * 5) % 18)) : 0,
@@ -982,11 +987,40 @@ export async function getStudentAcademicProfile(
   };
 }
 
+const IST_OFFSET_MS = 5.5 * 3_600_000;
+
+function todayIstDate(): string {
+  return new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function diffIstDays(fromIso: string, toIso: string): number {
+  const a = Date.parse(`${fromIso}T00:00:00Z`);
+  const b = Date.parse(`${toIso}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
+  return Math.round((b - a) / 86_400_000);
+}
+
+function formatUpcomingWhen(dateIso: string, timeStr: string | undefined, todayIso: string): string {
+  const days = diffIstDays(todayIso, dateIso);
+  const timeSuffix = timeStr && timeStr.trim() && timeStr.trim().toLowerCase() !== "all day" ? ` · ${timeStr.trim()}` : "";
+  if (days === 0) return `Today${timeSuffix}`;
+  if (days === 1) return `Tomorrow${timeSuffix}`;
+  if (days > 1 && days <= 14) return `in ${days} days`;
+  const parsed = Date.parse(`${dateIso}T00:00:00Z`);
+  if (Number.isFinite(parsed)) {
+    const label = new Date(parsed).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+    return `${label}${timeSuffix}`;
+  }
+  return dateIso;
+}
+
 export async function generateDynamicStudentDashboard(
   session: SessionPayload | { sub: string; name?: string; college: string }
 ) {
   const profile = await getStudentAcademicProfile(session);
+  const fullSession = toFullStudentSession(session, profile.name);
   const subjects = profile.enrolledSubjects;
+  const todayIso = todayIstDate();
 
   // 1. Calculate academic semester progress and exam readiness
   const semesterProgress = Math.round(
@@ -1008,99 +1042,268 @@ export async function generateDynamicStudentDashboard(
       });
     }
   }
-  // Sort lowest mastery first
   allUnits.sort((a, b) => a.mastery - b.mastery);
   const weakTopics = allUnits.slice(0, 3);
   const weakest = weakTopics[0] || {
     subject: subjects[0]?.shortName || "Major",
     topic: "Core Concepts",
-    mastery: 50,
+    mastery: 0,
   };
 
-  // 3. Exam countdown based on stream
-  const mainSubject = subjects[0]?.shortName || "Semester";
-  const examName =
-    profile.stream === "medical"
-      ? "Pathology Internal Assessment II"
-      : profile.stream === "artsScience"
-        ? "Continuous Internal Assessment II"
-        : `${mainSubject} Internal Assessment II`;
-
-  // 4. Stream-specific projects and upcoming events
-  const projectMap: Record<Stream, { name: string; progress: number }> = {
-    engineering: { name: "Smart Campus AI & Autonomous Attendance", progress: 68 },
-    medical: { name: "ICMR-STS: Anaemia prevalence among adolescents", progress: 55 },
-    artsScience: { name: "Survey: Digital payment adoption among Tiruchy retailers", progress: 65 },
-    management: { name: "Omnichannel Consumer Acquisition & Retention Model", progress: 60 },
-    polytechnic: { name: "IoT Weather Monitoring & Microcontroller Board", progress: 72 },
+  // 3. Load real DB signals sequentially (PostgreSQL single-transaction safety)
+  let signals: StudentReadinessSignals = {
+    quizAverage: 0,
+    certificates: 0,
+    aptitudeScore: 0,
+    ivScore: 0,
+    practicedRole: "",
+    resumeScore: 0,
+    avgSubjectScore: computeAvgSubjectScore(profile),
   };
+  try {
+    signals = await loadStudentReadinessSignals(fullSession, profile);
+  } catch { /* fallback to zeroed signals */ }
 
-  const upcomingMap: Record<Stream, Array<{ title: string; when: string }>> = {
-    engineering: [
-      { title: `${mainSubject} IA-II Exam`, when: "in 9 days" },
-      { title: "Smart India Hackathon Internal Round", when: "Friday, 2:00 PM" },
-      { title: "Campus AI Buildathon Submission", when: "Oct 21" },
-    ],
-    medical: [
-      { title: "OSCE mock — 8 stations", when: "Friday, 2:00 PM" },
-      { title: "Pathology Internal Assessment II", when: "in 9 days" },
-      { title: "Rural health camp posting", when: "Oct 21" },
-    ],
-    artsScience: [
-      { title: "Continuous Internal Assessment II", when: "in 9 days" },
-      { title: "CBCS elective choice closes", when: "Friday" },
-      { title: "Tamil Mandram literary festival", when: "Oct 8" },
-    ],
-    management: [
-      { title: "Marketing Strategy Case Presentation", when: "in 5 days" },
-      { title: "Mid-Term Business Analytics Test", when: "in 9 days" },
-      { title: "Industry Mentorship Connect", when: "Oct 18" },
-    ],
-    polytechnic: [
-      { title: "Web Development Lab Practical Exam", when: "in 7 days" },
-      { title: "State Polytechnic Skill Competition", when: "Oct 24" },
-    ],
-  };
+  let commScore = 0;
+  try {
+    commScore = (await getCommunicationOverview(fullSession)).overall;
+  } catch {
+    commScore = 0;
+  }
 
-  // 5. Today's dynamic timetable mapped to enrolled subjects
-  const s1 = subjects[0] || { shortName: "Class 1", facultyName: "Faculty", units: [] };
-  const s2 = subjects[1] || { shortName: "Class 2", facultyName: "Faculty", units: [] };
-  const s3 = subjects[2] || { shortName: "Class 3", facultyName: "Faculty", units: [] };
+  let activeProjects: CareerProjectSummary[] = [];
+  try {
+    activeProjects = await loadCareerProjects(fullSession, profile.name);
+  } catch {
+    activeProjects = [];
+  }
+  const latestProject = activeProjects[0]
+    ? { name: activeProjects[0].title, progress: activeProjects[0].progress }
+    : { name: "No active project yet", progress: 0 };
 
-  const today = [
-    {
-      time: "09:00",
-      title: `${s1.shortName} lecture — ${s1.units[1]?.title || "Theory"} (${s1.facultyName.split(",")[0]})`,
-      kind: "class",
-    },
-    {
-      time: "11:00",
-      title: `${s2.shortName} class — ${s2.units[0]?.title || "Practice"} (${s2.facultyName.split(",")[0]})`,
-      kind: "class",
-    },
-    {
-      time: "14:00",
-      title: `${s3.shortName} laboratory / hands-on session`,
-      kind: "study",
-    },
-    {
-      time: "18:00",
-      title: "Placement aptitude & mock interview drill",
-      kind: "career",
-    },
-    {
+  const collegeScope = fullSession.college && fullSession.college !== "all" ? fullSession.college : "COL-1001";
+  let calendarItems: Awaited<ReturnType<ReturnType<typeof calendarStore>["list"]>> = [];
+  try {
+    const allCal = await calendarStore().list(collegeScope);
+    const deptLow = profile.department.toLowerCase();
+    calendarItems = allCal.filter((c) => {
+      const audOk = c.audience === "All" || c.audience === "Students";
+      const deptOk = !c.department || c.department === "All Departments" || c.department.toLowerCase() === deptLow;
+      return audOk && deptOk;
+    });
+  } catch {
+    calendarItems = [];
+  }
+
+  // 4. Real upcoming items from Academic Calendar, Campus Events, and Hackathons
+  const upcomingCandidates: Array<{ sortDate: string; title: string; when: string }> = [];
+  for (const c of calendarItems) {
+    const endOrDate = c.endDate || c.date;
+    if (endOrDate >= todayIso) {
+      const targetDate = c.date >= todayIso ? c.date : todayIso;
+      upcomingCandidates.push({
+        sortDate: targetDate,
+        title: c.title,
+        when: formatUpcomingWhen(targetDate, c.time, todayIso),
+      });
+    }
+  }
+
+  try {
+    if (RESOURCES.events) {
+      const events = await getStore().records.all(RESOURCES.events, collegeScope);
+      for (const ev of events) {
+        const status = typeof ev.status === "string" ? ev.status : "";
+        if (status && status !== "Published" && status !== "Active" && status !== "Upcoming") continue;
+        const dateStr = typeof ev.date === "string" ? ev.date.slice(0, 10) : "";
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr) && dateStr >= todayIso) {
+          const title = String(ev.title || ev.name || "").trim();
+          if (title && !upcomingCandidates.some((u) => u.title.toLowerCase() === title.toLowerCase())) {
+            upcomingCandidates.push({
+              sortDate: dateStr,
+              title,
+              when: formatUpcomingWhen(dateStr, typeof ev.time === "string" ? ev.time : undefined, todayIso),
+            });
+          }
+        }
+      }
+    }
+  } catch { /* ignore events lookup failure */ }
+
+  try {
+    if (dataBackend() === "postgres") {
+      const hacks = await postgresGetHackathonsOverview(fullSession);
+      for (const h of hacks.hackathons) {
+        if (h.status === "Open" || h.status === "Active" || h.status === "Upcoming") {
+          if (!upcomingCandidates.some((u) => u.title.toLowerCase() === h.name.toLowerCase())) {
+            upcomingCandidates.push({
+              sortDate: "9999-12-31",
+              title: h.name,
+              when: h.date || h.status,
+            });
+          }
+        }
+      }
+    }
+  } catch { /* ignore hackathons lookup failure */ }
+
+  upcomingCandidates.sort((a, b) => a.sortDate.localeCompare(b.sortDate));
+  const upcoming = upcomingCandidates.slice(0, 4).map(({ title, when }) => ({ title, when }));
+
+  // 5. Real exam countdown from Academic Calendar
+  const nextExamEntry = calendarItems
+    .filter((c) => c.date >= todayIso && (c.tag === "Assessment" || c.tag === "Exam cell"))
+    .sort((a, b) => a.date.localeCompare(b.date))[0];
+
+  const demoExamFallback =
+    dataBackend() === "memory"
+      ? profile.stream === "medical"
+        ? "Pathology Internal Assessment II"
+        : profile.stream === "artsScience"
+          ? "Continuous Internal Assessment II"
+          : `${subjects[0]?.shortName || "Semester"} Internal Assessment II`
+      : null;
+
+  const examCountdown = nextExamEntry
+    ? {
+        exam: nextExamEntry.title,
+        days: Math.max(0, diffIstDays(todayIso, nextExamEntry.date)),
+        syllabusCovered: semesterProgress,
+      }
+    : demoExamFallback
+      ? {
+          exam: demoExamFallback,
+          days: 9,
+          syllabusCovered: semesterProgress,
+        }
+      : {
+          exam: "No upcoming exam scheduled",
+          days: 0,
+          syllabusCovered: semesterProgress,
+        };
+
+  // 6. Today's dynamic schedule from Calendar, Study Planner, Daily Plan custom blocks, Assignments, and Enrolled Courses
+  const todayItems: Array<{ time: string; title: string; kind: string }> = [];
+
+  for (const c of calendarItems) {
+    const coversToday = c.date <= todayIso && (c.endDate ? c.endDate >= todayIso : c.date === todayIso);
+    if (coversToday) {
+      const m = /^(\d{1,2}:\d{2})/.exec(c.time || "");
+      const time = m ? m[1]!.padStart(5, "0") : "09:00";
+      const kind = c.tag === "Assessment" || c.tag === "Exam cell" ? "study" : "class";
+      todayItems.push({ time, title: c.title, kind });
+    }
+  }
+
+  try {
+    const plan = await studyPlanStore().get(fullSession.sub);
+    if (plan) {
+      const dayNum = diffIstDays(plan.startDate, todayIso) + 1;
+      if (dayNum >= 1 && dayNum <= plan.days) {
+        const todayTasks = plan.tasks.filter((t) => t.day === dayNum && !t.done).slice(0, 3);
+        for (const task of todayTasks) {
+          todayItems.push({
+            time: "19:00",
+            title: `${task.title} (${task.subject} · ${task.minutes} min)`,
+            kind: task.kind === "mock" ? "career" : "study",
+          });
+        }
+      }
+    }
+  } catch { /* ignore study plan lookup */ }
+
+  try {
+    const dailyRaw = await studentStateStore().get(fullSession.sub, "daily-plan");
+    if (dailyRaw && typeof dailyRaw === "object") {
+      const customByDate = (dailyRaw as { customBlocks?: Record<string, Array<{ time?: string; title?: string; category?: string }>> }).customBlocks;
+      const customToday = customByDate?.[todayIso];
+      if (Array.isArray(customToday)) {
+        for (const b of customToday) {
+          if (b.title) {
+            todayItems.push({
+              time: b.time || "17:00",
+              title: b.title,
+              kind: b.category === "Career" ? "career" : b.category === "Project" ? "project" : "study",
+            });
+          }
+        }
+      }
+    }
+  } catch { /* ignore daily-plan custom blocks */ }
+
+  try {
+    const assignments = await assignmentStore().list(fullSession, true);
+    for (const a of assignments) {
+      if (a.status === "Open" && a.dueAt && a.dueAt.slice(0, 10) === todayIso) {
+        todayItems.push({
+          time: "17:00",
+          title: `Due today: ${a.title}`,
+          kind: "study",
+        });
+      }
+    }
+  } catch { /* ignore assignment lookup */ }
+
+  // Add enrolled course sessions on non-holiday, non-Sunday days if schedule has room
+  const isHolidayToday = calendarItems.some(
+    (c) => c.tag === "Holiday" && c.date <= todayIso && (c.endDate ? c.endDate >= todayIso : c.date === todayIso)
+  );
+  const dow = new Date(Date.parse(`${todayIso}T00:00:00Z`)).getUTCDay();
+  if (!isHolidayToday && dow !== 0 && subjects.length > 0 && todayItems.length < 4) {
+    const s1 = subjects[0];
+    const s2 = subjects[1];
+    const s3 = subjects[2];
+    if (s1) {
+      const prof = s1.facultyName ? ` (${s1.facultyName.split(",")[0]})` : "";
+      todayItems.push({
+        time: "09:00",
+        title: `${s1.shortName} lecture — ${s1.units[1]?.title || s1.units[0]?.title || s1.title}${prof}`,
+        kind: "class",
+      });
+    }
+    if (s2) {
+      const prof = s2.facultyName ? ` (${s2.facultyName.split(",")[0]})` : "";
+      todayItems.push({
+        time: "11:00",
+        title: `${s2.shortName} class — ${s2.units[0]?.title || s2.title}${prof}`,
+        kind: "class",
+      });
+    }
+    if (s3) {
+      todayItems.push({
+        time: "14:00",
+        title: `${s3.shortName} laboratory / hands-on session`,
+        kind: "study",
+      });
+    }
+  }
+
+  if (subjects.length > 0 && !todayItems.some((it) => it.title.toLowerCase().includes("revision"))) {
+    todayItems.push({
       time: "21:00",
       title: `Revision: ${weakest.topic} (25 min)`,
       kind: "study",
-    },
-  ];
+    });
+  }
 
-  // 6. Dynamic AI Mentor recommendation and skills
-  const isNewStudent = avgIa === 0 && profile.cgpa === 0;
+  todayItems.sort((a, b) => a.time.localeCompare(b.time));
+  const today = todayItems.slice(0, 6);
+
+  // 7. Dynamic skills & career readiness from real DB signals
+  const techScore = computeTechnicalScore(profile, signals);
+  const projectsScore = computeProjectsScore(activeProjects);
+  const careerDims = [techScore, projectsScore, signals.aptitudeScore, commScore, signals.ivScore];
+  const careerReadiness = Math.round(careerDims.reduce((a, b) => a + b, 0) / careerDims.length);
+
+  // 8. Dynamic AI Mentor recommendation
+  const isNewStudent = avgIa === 0 && profile.cgpa === 0 && techScore === 0;
+  const examPhrase = nextExamEntry
+    ? ` and **${nextExamEntry.title}** is ${examCountdown.days === 0 ? "today" : `in ${examCountdown.days} day${examCountdown.days === 1 ? "" : "s"}`}`
+    : "";
 
   const recommendation = isNewStudent
-    ? `Welcome to **${profile.degree}**! Revise **${weakest.topic} (${weakest.subject})** and attempt your first practice quiz in **My Quizzes** to begin calculating your academic scorecard and mastery metrics.`
-    : `Revise **${weakest.topic} (${weakest.subject})** for 25 minutes and attempt the adaptive 10-question practice set — it is currently your lowest mastery topic (**${weakest.mastery}%**) and the **${examName}** is in 9 days.`;
+    ? `Welcome to **${profile.degree}**! Revise **${weakest.topic} (${weakest.subject})** and attempt your first practice quiz in **My Quizzes** to begin building your academic scorecard${examPhrase}.`
+    : `Revise **${weakest.topic} (${weakest.subject})** for 25 minutes and attempt the adaptive 10-question practice set — it is currently your lowest mastery topic (**${weakest.mastery}%**)${examPhrase}.`;
 
   return {
     name: profile.name,
@@ -1115,30 +1318,20 @@ export async function generateDynamicStudentDashboard(
       semesterProgress,
       examReadiness: isNewStudent ? 0 : examReadiness,
     },
-    skills: isNewStudent
-      ? {
-        technical: 0,
-        communication: 0,
-        interview: 0,
-      }
-      : {
-        technical: Math.min(95, Math.round(avgIa * 0.9 + 8)),
-        communication: Math.min(90, Math.round(avgIa * 0.8 + 10)),
-        interview: Math.min(85, Math.round(avgIa * 0.75 + 10)),
-      },
-    careerReadiness: isNewStudent ? 0 : Math.min(90, Math.round(avgIa * 0.8)),
+    skills: {
+      technical: techScore,
+      communication: commScore,
+      interview: signals.ivScore,
+    },
+    careerReadiness,
     today,
     recommendation,
-    project: projectMap[profile.stream] || projectMap.engineering,
-    upcoming: upcomingMap[profile.stream] || upcomingMap.engineering,
+    project: latestProject,
+    upcoming,
     streak: profile.streakDays,
     xp: profile.xp,
     weakTopics,
-    examCountdown: {
-      exam: examName,
-      days: 9,
-      syllabusCovered: semesterProgress,
-    },
+    examCountdown,
   };
 }
 
