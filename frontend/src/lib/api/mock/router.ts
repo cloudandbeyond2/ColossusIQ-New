@@ -237,6 +237,7 @@ import { platformHealth } from "./platform-pages";
 import { apiAreaOpen, apiAreaSlugs, disabledPairs, pairKey } from "@/lib/module-access";
 import { saveNaacReadiness } from "./naac-readiness";
 import { dispatchExperience } from "./experience";
+import { dispatchPassport } from "./passport";
 import { dispatchViva } from "./viva";
 import { dispatchResume } from "./resume";
 import { dispatchDrives } from "./drives";
@@ -643,6 +644,7 @@ export async function dispatch(method: string, segs: string[], rawBody: unknown,
   if (segs[0] === "ai-providers") return dispatchAiProviders(method, segs, rawBody, session);
   if (segs[0] === "certificate-desk") return dispatchCertificateDesk(method, segs, rawBody, session);
   if (segs[0] === "experience") return dispatchExperience(method, segs, rawBody, session);
+  if (segs[0] === "passport") return dispatchPassport(method, segs, session);
   if (segs[0] === "viva") return dispatchViva(method, segs, rawBody, session);
   if (segs[0] === "resume") return dispatchResume(method, segs, rawBody, session);
   if (segs[0] === "interview") return dispatchInterview(method, segs, rawBody, session);

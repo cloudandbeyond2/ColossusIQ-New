@@ -1758,63 +1758,18 @@ export async function generateDynamicStudyTwin(
 export async function generateDynamicPassport(
   session: SessionPayload | { sub: string; name?: string; college: string }
 ): Promise<GalleryData> {
-  const profile = await getStudentAcademicProfile(session);
-  const isNew = profile.cgpa === 0 && profile.streakDays === 0;
-
+  const { getStudentPassportOverview } = await import("./passport");
+  const overview = await getStudentPassportOverview(session);
   return {
     template: "gallery",
-    items: [
-      {
-        title: "Academic Transcript",
-        description: isNew
-          ? `CGPA 0.00 · 0 of ${profile.totalCredits} credits earned · Enrolled in Semester ${profile.semester}`
-          : `CGPA ${profile.cgpa.toFixed(2)} · ${profile.creditsEarned} of ${profile.totalCredits} credits earned across ${profile.semester} semesters`,
-        tag: "Exam Cell Verified",
-        meta: `Roll: ${profile.rollNo}`,
-        tone: isNew ? "neutral" : "teal",
-        progress: profile.totalCredits > 0 ? Math.round((profile.creditsEarned / profile.totalCredits) * 100) : 0,
-      },
-      {
-        title: "Verified Skill Profile",
-        description: `${profile.enrolledSubjects.map((s) => s.shortName).join(", ")} & practical laboratory competencies`,
-        tag: "Skill Graph",
-        meta: isNew ? "0 skills tracked" : "12 skills tracked",
-        tone: "brand",
-        progress: isNew ? 0 : 78,
-      },
-      {
-        title: "Department Project",
-        description: isNew ? "Capstones and innovative project submissions will be recorded here" : "Smart Campus AI & Autonomous Attendance · Faculty reviewed",
-        tag: "Project Hub",
-        meta: isNew ? "Not started" : "Milestone 4/5",
-        tone: "gold",
-        progress: isNew ? 0 : 80,
-      },
-      {
-        title: "Verified Certifications",
-        description: "HMAC Cryptographically signed certifications in core subjects",
-        tag: "Certificates",
-        meta: isNew ? "0 verified certs" : "2 verified certs",
-        tone: "sky",
-        progress: isNew ? 0 : 67,
-      },
-      {
-        title: "Campus Leadership & Clubs",
-        description: "Coding Club Lead & NSS Campus Volunteer",
-        tag: "Campus Life",
-        meta: isNew ? "New member" : "Active member",
-        tone: "teal",
-        progress: isNew ? 0 : 85,
-      },
-      {
-        title: "Placement Readiness",
-        description: "Quiz performance, certifications, aptitude, and AI mock interview",
-        tag: "Career",
-        meta: isNew ? "Readiness: 0/100" : "Readiness: 68/100",
-        tone: "amber",
-        progress: isNew ? 0 : 68,
-      },
-    ],
+    items: overview.sections.map((s) => ({
+      title: s.title,
+      description: s.description,
+      tag: s.tag,
+      meta: s.meta,
+      tone: s.tone,
+      progress: s.progress,
+    })),
   };
 }
 
@@ -1843,7 +1798,7 @@ function parseReviewAvg(raw: unknown): number {
   return Math.round(nums.reduce((a, b) => a + b, 0) / nums.length);
 }
 
-async function loadCareerProjects(
+export async function loadCareerProjects(
   fullSession: SessionPayload,
   profileName: string,
 ): Promise<CareerProjectSummary[]> {
@@ -1906,7 +1861,7 @@ interface StudentReadinessSignals {
   avgSubjectScore: number;
 }
 
-function toFullStudentSession(
+export function toFullStudentSession(
   session: SessionPayload | { sub: string; name?: string; college: string },
   fallbackName: string,
 ): SessionPayload {

@@ -84,7 +84,7 @@ export const MODULES: ModuleDef[] = [
   { slug: "skill-graph", title: "Skill Graph", description: "Every skill you are building — learned, in progress, weak, missing or job-ready.", group: "Student Success", roles: ["student"], template: "scorecard", icon: "graph", phase: "Phase 2" },
   { slug: "mission-planner", title: "Mission Planner", description: "Turn \"where do I want to be after graduation?\" into semester, monthly, weekly and daily plans.", group: "Student Success", roles: ["student"], template: "bespoke", icon: "target", phase: "Phase 2" },
   { slug: "study-twin", title: "AI Study Twin", description: "How you learn best — pace, strong and weak subjects, revision behaviour — adapted over time.", group: "Student Success", roles: ["student"], template: "scorecard", icon: "brain", phase: "Phase 2" },
-  { slug: "passport", title: "Digital Student Passport", description: "Your verified employability profile: academics, skills, projects, activities and achievements.", group: "Student Success", roles: ["student"], template: "gallery", icon: "passport", phase: "Phase 3" },
+  { slug: "passport", title: "Digital Student Passport", description: "Your verified employability profile: academics, skills, projects, activities and achievements.", group: "Student Success", roles: ["student"], template: "bespoke", icon: "passport", phase: "Phase 3" },
 
   // ───────────── Academics ─────────────
   { slug: "courses", title: "My Courses", description: "Courses published by your department — read each lesson, then take the 30-question final assessment for your certificate.", group: "Academics", roles: ["student"], template: "bespoke", resource: "courses", icon: "book", phase: "MVP" },

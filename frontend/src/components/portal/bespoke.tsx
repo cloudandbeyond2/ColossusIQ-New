@@ -104,6 +104,7 @@ const BESPOKE_SLUGS = new Set([
   "ai-observability",
   "audit-log",
   "skill-graph",
+  "passport",
 ]);
 
 export function hasBespoke(slug: string): boolean {
