@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 
 import { addOpening, listOpenings, removeOpening, type Opening } from "./job-openings";
 import type { SessionPayload } from "@/lib/auth/session";
-import { getStore } from "@/lib/data";
+import { getStore, dataBackend } from "@/lib/data";
+import { StoredResume } from "@/lib/api/resume-schemas";
 import { cleanText } from "@/lib/security/sanitize";
 import { packageText } from "@/lib/api/drive-schemas";
 import {
@@ -42,24 +43,9 @@ interface StoredStudentJobsData {
 async function loadStudentJobsData(s: SessionPayload): Promise<StoredStudentJobsData> {
   const raw = (await studentStateStore().get(s.sub, STATE_KEY)) ?? (await studentStateStore().get(s.sub, "jobs_state"));
   if (!raw || typeof raw !== "object") {
-    // Initial sample applications if brand new to showcase rich tracking immediately
     return {
-      applications: [
-        {
-          id: "app-init-1",
-          jobId: "curated-tcs-digital",
-          company: "Tata Consultancy Services",
-          role: "System Engineer - Digital Innovator",
-          type: "On-campus",
-          appliedAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
-          status: "Shortlisted",
-          stage: 2,
-          nextStep: "Round 2 Technical Assessment scheduled on campus",
-          resumeName: "Primary ATS Resume (Score: 88%)",
-          notes: "Focus on Algorithms and System Design.",
-        },
-      ],
-      savedIds: ["curated-zoho-sde", "curated-freshworks-assoc"],
+      applications: [],
+      savedIds: [],
     };
   }
   const data = raw as Partial<StoredStudentJobsData>;
@@ -395,7 +381,18 @@ function calculateMatch(
 // One publication rule for the feed, bookmarks and applications. Drives in
 // other states remain available on the placement office's management page.
 async function publishedJobs(s: SessionPayload): Promise<Opening[]> {
-  const [openings, drives] = await Promise.all([listOpenings(s.college), driveStore().list(s)]);
+  let openings: Opening[] = [];
+  try {
+    openings = await listOpenings(s.college);
+  } catch (err) {
+    console.warn("[jobs] listOpenings failed, continuing with drives:", err);
+  }
+  let drives: Awaited<ReturnType<ReturnType<typeof driveStore>["list"]>> = [];
+  try {
+    drives = await driveStore().list(s);
+  } catch (err) {
+    console.warn("[jobs] driveStore.list failed:", err);
+  }
   const driveJobs = drives.filter(d => d.status === "Open").map((d): Opening => ({
     id: `drive-${d.id}`,
     company: d.company,
@@ -427,6 +424,9 @@ async function publishedJobs(s: SessionPayload): Promise<Opening[]> {
   }));
 
   const jobs = [...openings, ...driveJobs];
+  if (dataBackend() === "postgres" && jobs.length > 0) {
+    return jobs;
+  }
   for (const curated of CURATED_JOBS) {
     if (!jobs.some(job => job.company.toLowerCase() === curated.company.toLowerCase() &&
       job.role.toLowerCase() === curated.role.toLowerCase())) {
@@ -448,11 +448,9 @@ export async function dispatchJobs(
     // 1. GET /api/v1/jobs - Placement Overview with live candidate matches
     if (method === "GET" && segs.length === 1) {
       const collegeScope = s.college;
-      const [snapshot, employersList, rawJobs] = await Promise.all([
-        placementSnapshot(s, collegeScope),
-        employerStore.list(s).catch(() => []),
-        publishedJobs(s),
-      ]);
+      const snapshot = await placementSnapshot(s, collegeScope);
+      const employersList = await employerStore.list(s).catch(() => []);
+      const rawJobs = await publishedJobs(s);
 
       const placementJobs: PlacementJobItem[] = rawJobs.map((j) => {
         const matching = snapshot.students.filter((st) => {
@@ -592,23 +590,25 @@ export async function dispatchJobs(
   const profile = await getStudentAcademicProfile(s);
   const readiness: Readiness = computeReadiness(await store.readiness.forStudent(s));
 
-  // Extract student skills from curriculum subjects and academic records
-  const studentSkills = [
-    "Data Structures",
-    "Algorithms",
-    "SQL",
-    "Database Management Systems",
-    "Operating Systems",
-    "Computer Networks",
-    "Python",
-    "Java",
-    "Object-Oriented Design",
-    "Problem Solving",
-  ];
+  // Extract student skills from curriculum subjects and saved resume
+  const studentSkills: string[] = [];
   for (const subj of profile.enrolledSubjects) {
     if (subj.shortName && !studentSkills.includes(subj.shortName)) studentSkills.push(subj.shortName);
     if (subj.title && !studentSkills.includes(subj.title)) studentSkills.push(subj.title);
+    for (const u of subj.units) {
+      if (u.mastery >= 50 && u.title && !studentSkills.includes(u.title)) studentSkills.push(u.title);
+    }
   }
+  try {
+    const rawResume = await studentStateStore().get(s.sub, "resume");
+    const parsedResume = StoredResume.safeParse(rawResume);
+    if (parsedResume.success) {
+      for (const sk of parsedResume.data.doc.skills) {
+        const clean = sk.trim();
+        if (clean && !studentSkills.includes(clean)) studentSkills.push(clean);
+      }
+    }
+  } catch { /* ignore */ }
 
   // 2. Load stored student applications and saved jobs
   const studentJobsData = await loadStudentJobsData(s);
