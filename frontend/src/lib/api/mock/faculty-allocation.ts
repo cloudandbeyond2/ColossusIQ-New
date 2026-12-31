@@ -25,6 +25,7 @@ export interface AllocatedClassSection {
     unit: string;
     title: string;
     classMastery: number;
+    submittedCount?: number;
   }>;
 }
 
@@ -1004,6 +1005,54 @@ export async function saveAttendanceSession(
   return fullRecord;
 }
 
+export async function deleteAttendanceSession(id: string, collegeScope?: string): Promise<boolean> {
+  if (dataBackend() === "postgres") {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      return false;
+    }
+    const t = db();
+    const collegeUuid = await resolveCollegeUuid(t, collegeScope);
+    const res = await t.attendanceSession.deleteMany({
+      where: {
+        id,
+        ...(collegeUuid ? { collegeId: collegeUuid } : {}),
+      },
+    });
+    return res.count > 0;
+  }
+
+  const store = getAttendanceStore();
+  const idx = store.findIndex((s) => s.id === id);
+  if (idx === -1) return false;
+  store.splice(idx, 1);
+  return true;
+}
+
+export async function deleteAllAttendanceSessions(collegeScope?: string, courseCode?: string): Promise<number> {
+  if (dataBackend() === "postgres") {
+    const t = db();
+    const collegeUuid = await resolveCollegeUuid(t, collegeScope);
+    const res = await t.attendanceSession.deleteMany({
+      where: {
+        ...(collegeUuid ? { collegeId: collegeUuid } : {}),
+        ...(courseCode && courseCode !== "all" ? { courseCode } : {}),
+      },
+    });
+    return res.count;
+  }
+
+  const store = getAttendanceStore();
+  const before = store.length;
+  if (courseCode && courseCode !== "all") {
+    for (let i = store.length - 1; i >= 0; i--) {
+      if (store[i]?.courseCode === courseCode) store.splice(i, 1);
+    }
+  } else {
+    store.splice(0, store.length);
+  }
+  return before - store.length;
+}
+
 const EXTRA_TIMETABLE_STATE_KEY = "extra-timetable-slots";
 
 export async function scheduleExtraClass(
@@ -1108,26 +1157,54 @@ export async function getFacultyAllocationProfile(
           const streamName = (await collegeStream(session.college)) || "engineering";
           const store = await getAttendanceHistory(undefined, session.college);
 
-          // Fetch real course units from database
+          // Fetch real course units from LearningCourse linked by courseRecordId or course code
           const courseIds = facCourses.map((c) => c.id);
-          const allUnits = await t.courseUnit.findMany({
-            where: { courseId: { in: courseIds } },
-            orderBy: { position: "asc" },
+          const courseCodes = facCourses.map((c) => c.code);
+          const learningCourses = await t.learningCourse.findMany({
+            where: {
+              collegeId: college.id,
+              OR: [{ courseRecordId: { in: courseIds } }, { code: { in: courseCodes } }],
+            },
+            include: {
+              courseUnits: { orderBy: { position: "asc" } },
+            },
           });
 
-          // Fetch real submission scores to calculate actual class average
+          // Fetch real graded assignment submissions & evaluation items scoped to this college
           const realSubs = await t.assignmentSubmission.findMany({
-            where: { marks: { not: null } },
-            select: { marks: true, assignment: { select: { maxMarks: true } } },
-            take: 50,
+            where: { collegeId: college.id, marks: { not: null } },
+            select: { userId: true, marks: true, assignment: { select: { maxMarks: true, course: true } } },
           });
-          const realAvgScore = realSubs.length > 0
-            ? Math.round(
-                realSubs.reduce((acc, s) => acc + (s.marks! / (s.assignment?.maxMarks || 10)) * 100, 0) / realSubs.length
-              )
-            : 72;
+          const evalRows = await t.evaluationItem.findMany({
+            where: { collegeId: college.id },
+            select: { studentId: true, assessment: true, question: true, aiScore: true, finalScore: true, maxScore: true },
+          });
+          const quizAttempts = await t.quizAttempt.findMany({
+            where: { collegeId: college.id, submittedAt: { not: null } },
+            select: {
+              studentId: true,
+              percentage: true,
+              score: true,
+              total: true,
+              quiz: { select: { title: true, subject: true, learningCourseId: true } },
+            },
+          });
 
-          const sections: AllocatedClassSection[] = facCourses.map((c, idx) => {
+          // Load persisted extra timetable slots first so sections can reflect real rooms/schedules
+          const facultyKey = `${session.college}:${session.sub}`;
+          const memExtraSlots = EXTRA_TIMETABLE_SLOTS[facultyKey] ?? [];
+          let persistedExtraSlots: ClassTimetableSlot[] = [];
+          try {
+            const savedState = await studentStateStore().get(session.sub, EXTRA_TIMETABLE_STATE_KEY);
+            if (Array.isArray((savedState as { slots?: ClassTimetableSlot[] } | null)?.slots)) {
+              persistedExtraSlots = (savedState as { slots: ClassTimetableSlot[] }).slots;
+            }
+          } catch {
+            // fallback to in-memory extra slots
+          }
+          const extraSlots = [...persistedExtraSlots, ...memExtraSlots];
+
+          const sections: AllocatedClassSection[] = facCourses.map((c) => {
             const deptStudents = allCollegeStudents.filter((s) => s.departmentId === c.departmentId);
             const studentCount = deptStudents.length;
             const deptCode = c.department.name.includes("Computer")
@@ -1143,31 +1220,137 @@ export async function getFacultyAllocationProfile(
             const secId = `sec-${c.id}`;
 
             const secSessions = store.filter((s) => matchesSection(s, secId, c.code));
-            let attendancePercent = Math.min(94, Math.max(78, 86 + ((idx * 5) % 9)));
+            let attendancePercent = 0;
             if (secSessions.length > 0) {
               const totalPct = secSessions.reduce((sum, s) => sum + s.attendancePercent, 0);
               attendancePercent = Math.round(totalPct / secSessions.length);
             }
 
-            // Find units for this specific course
-            const cUnits = allUnits.filter((u) => u.courseId === c.id);
-            const unitsList = cUnits.length >= 3
-              ? cUnits.slice(0, 5).map((u, uIdx) => {
-                  const variance = uIdx === 0 ? 10 : uIdx === 1 ? 4 : uIdx === 2 ? -18 : uIdx === 3 ? -2 : -26;
-                  return {
-                    id: u.id,
-                    unit: `Unit ${uIdx + 1}`,
-                    title: u.title,
-                    classMastery: Math.min(96, Math.max(38, realAvgScore + variance)),
-                  };
-                })
-              : [
-                  { id: `u-${c.id}-1`, unit: "Unit 1", title: `${c.title} Fundamentals & Principles`, classMastery: Math.min(94, realAvgScore + 10) },
-                  { id: `u-${c.id}-2`, unit: "Unit 2", title: "Methods, Architectures & Operations", classMastery: Math.min(90, realAvgScore + 4) },
-                  { id: `u-${c.id}-3`, unit: "Unit 3", title: "Advanced Analysis & Core Theorems", classMastery: Math.max(42, realAvgScore - 18) },
-                  { id: `u-${c.id}-4`, unit: "Unit 4", title: "Industry Applications & Optimization", classMastery: Math.max(50, realAvgScore - 2) },
-                  { id: `u-${c.id}-5`, unit: "Unit 5", title: "Emerging Frameworks & System Design", classMastery: Math.max(36, realAvgScore - 26) },
-                ];
+            const codeLower = c.code.toLowerCase();
+            const titleLower = c.title.toLowerCase();
+            const courseScores: number[] = [];
+            for (const s of realSubs) {
+              const ac = (s.assignment?.course || "").toLowerCase();
+              if (ac === codeLower || ac === titleLower || ac.includes(codeLower)) {
+                courseScores.push((s.marks! / (s.assignment?.maxMarks || 10)) * 100);
+              }
+            }
+            for (const ev of evalRows) {
+              const txt = `${ev.assessment || ""} ${ev.question || ""}`.toLowerCase();
+              if (txt.includes(codeLower) || txt.includes(titleLower)) {
+                const max = Number(ev.maxScore) || 100;
+                const raw = Number(ev.finalScore ?? ev.aiScore) || 0;
+                courseScores.push((raw / max) * 100);
+              }
+            }
+            const matchedLc = learningCourses.find(
+              (lc) => lc.courseRecordId === c.id || lc.code.toLowerCase() === codeLower
+            );
+            const matchedQuizAttempts = quizAttempts.filter((qa) => {
+              if (matchedLc && qa.quiz?.learningCourseId === matchedLc.id) return true;
+              const qTxt = `${qa.quiz?.title || ""} ${qa.quiz?.subject || ""}`.toLowerCase();
+              return qTxt.includes(codeLower) || qTxt.includes(titleLower);
+            });
+            for (const qa of matchedQuizAttempts) {
+              const pct =
+                qa.percentage !== null && qa.percentage !== undefined
+                  ? Number(qa.percentage)
+                  : qa.total && qa.total > 0
+                  ? ((qa.score ?? 0) / qa.total) * 100
+                  : null;
+              if (pct !== null && !Number.isNaN(pct)) courseScores.push(Math.round(pct));
+            }
+            const courseAvgScore =
+              courseScores.length > 0
+                ? Math.round(courseScores.reduce((acc, v) => acc + v, 0) / courseScores.length)
+                : 0;
+
+            const cUnits = matchedLc?.courseUnits ?? [];
+            const rawUnits =
+              cUnits.length > 0
+                ? cUnits.map((u) => ({ id: u.id, unit: `Unit ${u.position}`, title: u.title }))
+                : [
+                    { id: `u-${c.id}-1`, unit: "Unit 1", title: `${c.title} Fundamentals & Principles` },
+                    { id: `u-${c.id}-2`, unit: "Unit 2", title: "Methods, Architectures & Operations" },
+                    { id: `u-${c.id}-3`, unit: "Unit 3", title: "Advanced Analysis & Core Theorems" },
+                    { id: `u-${c.id}-4`, unit: "Unit 4", title: "Industry Applications & Optimization" },
+                    { id: `u-${c.id}-5`, unit: "Unit 5", title: "Emerging Frameworks & System Design" },
+                  ];
+            // Identify unit-specific vs course-wide quiz scores so a Unit 1 quiz doesn't inflate Units 2-5
+            const isUnitSpecificQuiz = (qa: (typeof matchedQuizAttempts)[number]) => {
+              const qTxt = `${qa.quiz?.title || ""} ${qa.quiz?.subject || ""}`.toLowerCase();
+              return rawUnits.some((u) => qTxt.includes(u.title.toLowerCase()) || qTxt.includes(u.unit.toLowerCase()));
+            };
+            const generalScores: number[] = [];
+            const generalStudentIds = new Set<string>();
+            for (const s of realSubs) {
+              const ac = (s.assignment?.course || "").toLowerCase();
+              if (ac === codeLower || ac === titleLower || ac.includes(codeLower)) {
+                generalScores.push((s.marks! / (s.assignment?.maxMarks || 10)) * 100);
+                if (s.userId) generalStudentIds.add(s.userId);
+              }
+            }
+            for (const ev of evalRows) {
+              const txt = `${ev.assessment || ""} ${ev.question || ""}`.toLowerCase();
+              if (txt.includes(codeLower) || txt.includes(titleLower)) {
+                const max = Number(ev.maxScore) || 100;
+                const raw = Number(ev.finalScore ?? ev.aiScore) || 0;
+                generalScores.push((raw / max) * 100);
+                if (ev.studentId) generalStudentIds.add(ev.studentId);
+              }
+            }
+            for (const qa of matchedQuizAttempts) {
+              if (isUnitSpecificQuiz(qa)) continue;
+              const pct =
+                qa.percentage !== null && qa.percentage !== undefined
+                  ? Number(qa.percentage)
+                  : qa.total && qa.total > 0
+                  ? ((qa.score ?? 0) / qa.total) * 100
+                  : null;
+              if (pct !== null && !Number.isNaN(pct)) {
+                generalScores.push(Math.round(pct));
+                if (qa.studentId) generalStudentIds.add(qa.studentId);
+              }
+            }
+            const generalAvgScore =
+              generalScores.length > 0
+                ? Math.round(generalScores.reduce((acc, v) => acc + v, 0) / generalScores.length)
+                : 0;
+
+            const unitsList = rawUnits.map((u) => {
+              const uTitleLower = u.title.toLowerCase();
+              const unitQuizScores: number[] = [];
+              const unitStudentIds = new Set<string>();
+              for (const qa of matchedQuizAttempts) {
+                const qTxt = `${qa.quiz?.title || ""} ${qa.quiz?.subject || ""}`.toLowerCase();
+                if (qTxt.includes(uTitleLower) || qTxt.includes(u.unit.toLowerCase())) {
+                  const pct =
+                    qa.percentage !== null && qa.percentage !== undefined
+                      ? Number(qa.percentage)
+                      : qa.total && qa.total > 0
+                      ? ((qa.score ?? 0) / qa.total) * 100
+                      : null;
+                  if (pct !== null && !Number.isNaN(pct)) {
+                    unitQuizScores.push(Math.round(pct));
+                    if (qa.studentId) unitStudentIds.add(qa.studentId);
+                  }
+                }
+              }
+              const hasUnitSpecific = unitQuizScores.length > 0;
+              const unitMastery = hasUnitSpecific
+                ? Math.round(unitQuizScores.reduce((acc, v) => acc + v, 0) / unitQuizScores.length)
+                : generalAvgScore;
+              const submittedCount = hasUnitSpecific ? unitStudentIds.size : generalStudentIds.size;
+              return { ...u, classMastery: unitMastery, submittedCount };
+            });
+
+            const secExtraSlot = extraSlots.find((es) => es.sectionId === secId || es.courseCode === c.code);
+            const room = secExtraSlot?.room || "Room TBA";
+            const nextClass = secExtraSlot
+              ? `${secExtraSlot.day} ${secExtraSlot.time}`
+              : secSessions[0]?.date
+              ? `Last: ${secSessions[0].date}`
+              : "Schedule TBA";
 
             return {
               id: secId,
@@ -1177,9 +1360,9 @@ export async function getFacultyAllocationProfile(
               section: sectionLabel,
               studentsCount: studentCount,
               attendancePercent,
-              averageScore: Math.min(95, Math.max(55, realAvgScore - (idx % 3) * 3)),
-              nextClass: idx === 0 ? "Today 09:00" : idx === 1 ? "Today 11:15" : "Tomorrow 10:00",
-              room: `LH-${202 + idx * 2}`,
+              averageScore: courseAvgScore,
+              nextClass,
+              room,
               hoursPerWeek,
               units: unitsList,
             };
@@ -1220,19 +1403,8 @@ export async function getFacultyAllocationProfile(
             });
           });
 
-          const facultyKey = `${session.college}:${session.sub}`;
-          const memExtraSlots = EXTRA_TIMETABLE_SLOTS[facultyKey] ?? [];
-          let persistedExtraSlots: ClassTimetableSlot[] = [];
-          try {
-            const savedState = await studentStateStore().get(session.sub, EXTRA_TIMETABLE_STATE_KEY);
-            if (Array.isArray((savedState as { slots?: ClassTimetableSlot[] } | null)?.slots)) {
-              persistedExtraSlots = (savedState as { slots: ClassTimetableSlot[] }).slots;
-            }
-          } catch {
-            // fallback to in-memory extra slots
-          }
           const seenSlotIds = new Set(timetable.map((s) => s.id));
-          for (const es of [...persistedExtraSlots, ...memExtraSlots]) {
+          for (const es of extraSlots) {
             if (!seenSlotIds.has(es.id)) {
               seenSlotIds.add(es.id);
               timetable.push(es);

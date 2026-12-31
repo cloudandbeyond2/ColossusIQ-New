@@ -26,6 +26,7 @@ import {
   FileSpreadsheet,
   Send,
   UserCheck,
+  Trash2,
 } from "@/components/ui/fi-icons";
 import * as XLSX from "xlsx";
 import { apiFetch } from "@/lib/api/client";
@@ -71,6 +72,13 @@ export function MyClassesModule({}: { role?: Role }) {
   const [isRosterModalOpen, setIsRosterModalOpen] = useState(false);
   const [rosterSection, setRosterSection] = useState<AllocatedClassSection | null>(null);
   const [isExtraClassModalOpen, setIsExtraClassModalOpen] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState<
+    | { type: "single"; id: string; label: string }
+    | { type: "selected"; ids: string[]; label: string }
+    | { type: "all"; courseCode: string; label: string }
+    | null
+  >(null);
+  const [selectedHistoryIds, setSelectedHistoryIds] = useState<string[]>([]);
   const [toastMessage, setToastMessage] = useState<{ text: string; ok: boolean } | null>(null);
 
   // Helper toast
@@ -214,6 +222,66 @@ export function MyClassesModule({}: { role?: Role }) {
     },
     onError: (err) => {
       showToast(err?.message || "Failed to save attendance record", false);
+    },
+  });
+
+  const deleteAttendanceMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch(`/api/v1/faculty/attendance/${encodeURIComponent(id)}`, z.object({ ok: z.boolean() }), {
+        method: "DELETE",
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["faculty-allocations"] });
+      qc.invalidateQueries({ queryKey: ["faculty-attendance"] });
+      qc.invalidateQueries({ queryKey: ["section-roster"] });
+      setDeleteConfirm(null);
+      showToast("Attendance session deleted.");
+    },
+    onError: (err) => {
+      showToast(err?.message || "Failed to delete attendance session", false);
+    },
+  });
+
+  const deleteSelectedMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      await Promise.all(
+        ids.map((id) =>
+          apiFetch(`/api/v1/faculty/attendance/${encodeURIComponent(id)}`, z.object({ ok: z.boolean() }), {
+            method: "DELETE",
+          })
+        )
+      );
+      return ids.length;
+    },
+    onSuccess: (count) => {
+      qc.invalidateQueries({ queryKey: ["faculty-allocations"] });
+      qc.invalidateQueries({ queryKey: ["faculty-attendance"] });
+      qc.invalidateQueries({ queryKey: ["section-roster"] });
+      setSelectedHistoryIds([]);
+      setDeleteConfirm(null);
+      showToast(`Deleted ${count} selected attendance record(s).`);
+    },
+    onError: (err) => {
+      showToast(err?.message || "Failed to delete selected attendance records", false);
+    },
+  });
+
+  const clearAttendanceMutation = useMutation({
+    mutationFn: (courseCode?: string) => {
+      const qs = courseCode && courseCode !== "all" ? `?courseCode=${encodeURIComponent(courseCode)}` : "";
+      return apiFetch(`/api/v1/faculty/attendance${qs}`, z.object({ ok: z.boolean(), count: z.number().optional() }), {
+        method: "DELETE",
+      });
+    },
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ["faculty-allocations"] });
+      qc.invalidateQueries({ queryKey: ["faculty-attendance"] });
+      qc.invalidateQueries({ queryKey: ["section-roster"] });
+      setDeleteConfirm(null);
+      showToast(`Deleted ${res.count ?? "all"} attendance record(s).`);
+    },
+    onError: (err) => {
+      showToast(err?.message || "Failed to delete attendance records", false);
     },
   });
 
@@ -569,7 +637,8 @@ export function MyClassesModule({}: { role?: Role }) {
             [
               { id: "sections", label: "Sections", icon: BookOpen, count: profile.assignedSections.length },
               { id: "timetable", label: "Timetable", icon: Calendar },
-              { id: "attendance", label: "Live Register", icon: UserCheck },
+              // Hidden redundant tab (attendance is handled via Take Attendance / Mark Attendance modal)
+              // { id: "attendance", label: "Live Register", icon: UserCheck },
               { id: "performance", label: "Performance", icon: BarChart3 },
               { id: "history", label: "History", icon: History, count: attendanceSessions.length },
             ] as const
@@ -803,7 +872,7 @@ export function MyClassesModule({}: { role?: Role }) {
                         Unit Breakdown <ChevronRight className="size-3" />
                       </button>
                       <span className="text-[10px] text-ink-3 font-medium">
-                        Semester 2026-27
+                        {sec.section.split("·")[1]?.trim() || sec.section}
                       </span>
                     </div>
                   </div>
@@ -1292,6 +1361,11 @@ export function MyClassesModule({}: { role?: Role }) {
                       )}
                     >
                       {unit.classMastery}% Class Mastery
+                      {typeof unit.submittedCount === "number" && (
+                        <span className="ml-1.5 font-sans font-normal text-ink-3">
+                          ({unit.submittedCount}/{activeSection.studentsCount} submitted)
+                        </span>
+                      )}
                     </span>
                   </div>
 
@@ -1443,6 +1517,35 @@ export function MyClassesModule({}: { role?: Role }) {
                 <FileSpreadsheet className="size-3.5" />
                 Export Excel (.xlsx)
               </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={
+                  attendanceSessions.length === 0 ||
+                  clearAttendanceMutation.isPending ||
+                  deleteSelectedMutation.isPending
+                }
+                onClick={() => {
+                  if (selectedHistoryIds.length > 0) {
+                    setDeleteConfirm({
+                      type: "selected",
+                      ids: selectedHistoryIds,
+                      label: `${selectedHistoryIds.length} selected attendance record(s)`,
+                    });
+                  } else {
+                    const scopeLabel =
+                      historySectionFilter === "all"
+                        ? `all ${attendanceSessions.length} attendance record(s)`
+                        : `all attendance records for ${historySectionFilter}`;
+                    setDeleteConfirm({ type: "all", courseCode: historySectionFilter, label: scopeLabel });
+                  }
+                }}
+                className="text-xs gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/60 border-rose-300 dark:border-rose-800"
+                title={selectedHistoryIds.length > 0 ? "Delete selected attendance records" : "Delete all attendance records"}
+              >
+                <Trash2 className="size-3.5" />
+                {selectedHistoryIds.length > 0 ? `Delete Selected (${selectedHistoryIds.length})` : "Delete All"}
+              </Button>
             </div>
           </div>
 
@@ -1452,18 +1555,38 @@ export function MyClassesModule({}: { role?: Role }) {
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="bg-surface-2 text-[11px] font-bold uppercase tracking-wider text-ink-3 border-b border-line">
                   <tr>
+                    <th className="w-10 px-4 py-3">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all visible attendance records"
+                        checked={
+                          paginatedHistory.length > 0 &&
+                          paginatedHistory.every((s) => selectedHistoryIds.includes(s.id))
+                        }
+                        onChange={(e) => {
+                          const pageIds = paginatedHistory.map((s) => s.id);
+                          if (e.target.checked) {
+                            setSelectedHistoryIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+                          } else {
+                            setSelectedHistoryIds((prev) => prev.filter((id) => !pageIds.includes(id)));
+                          }
+                        }}
+                        className="size-3.5 rounded border-line accent-brand cursor-pointer"
+                      />
+                    </th>
                     <th className="px-4 py-3">Date & Period</th>
                     <th className="px-4 py-3">Section & Course</th>
                     <th className="px-4 py-3">Topic Covered</th>
                     <th className="px-4 py-3 text-center">Turnout</th>
                     <th className="px-4 py-3">OD / Late</th>
                     <th className="px-4 py-3">Absent Rolls</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line/60 bg-surface">
                   {filteredHistory.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-ink-3">
+                      <td colSpan={8} className="py-8 text-center text-ink-3">
                         {attendanceSessions.length === 0
                           ? "No recorded sessions found yet. Take attendance to see logs here."
                           : "No attendance logs match your search or section filter."}
@@ -1472,6 +1595,21 @@ export function MyClassesModule({}: { role?: Role }) {
                   ) : (
                     paginatedHistory.map((session) => (
                       <tr key={session.id} className="hover:bg-surface-2/40 transition-colors">
+                        <td className="px-4 py-3">
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${session.courseCode} on ${session.date}`}
+                            checked={selectedHistoryIds.includes(session.id)}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedHistoryIds((prev) => [...prev, session.id]);
+                              } else {
+                                setSelectedHistoryIds((prev) => prev.filter((id) => id !== session.id));
+                              }
+                            }}
+                            className="size-3.5 rounded border-line accent-brand cursor-pointer"
+                          />
+                        </td>
                         <td className="px-4 py-3">
                           <p className="font-semibold text-ink">{session.date}</p>
                           <p className="text-[11px] text-ink-3">
@@ -1526,6 +1664,23 @@ export function MyClassesModule({}: { role?: Role }) {
                               None (0 Absent)
                             </span>
                           )}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            title="Delete attendance session"
+                            disabled={deleteAttendanceMutation.isPending}
+                            onClick={() => {
+                              setDeleteConfirm({
+                                type: "single",
+                                id: session.id,
+                                label: `${session.courseCode} on ${session.date}`,
+                              });
+                            }}
+                            className="inline-flex items-center justify-center rounded-lg p-1.5 text-ink-3 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 transition-colors disabled:opacity-40"
+                          >
+                            <Trash2 className="size-4" />
+                          </button>
                         </td>
                       </tr>
                     ))
@@ -2009,6 +2164,64 @@ export function MyClassesModule({}: { role?: Role }) {
               >
                 {extraClassMutation.isPending ? <Spinner className="size-3.5" /> : <Plus className="size-3.5" />}
                 Add to Timetable
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* ── Centered Delete Attendance Confirmation Modal ── */}
+      {deleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+          <Card className="w-full max-w-md border-line shadow-2xl overflow-hidden bg-surface">
+            <div className="p-5 space-y-3">
+              <div className="flex items-start gap-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
+                  <Trash2 className="size-5" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-ink">
+                    {deleteConfirm.type === "all"
+                      ? "Delete All Attendance Records"
+                      : deleteConfirm.type === "selected"
+                      ? "Delete Selected Attendance Records"
+                      : "Delete Attendance Session"}
+                  </h3>
+                  <p className="mt-1 text-xs text-ink-2">
+                    Are you sure you want to delete <span className="font-semibold text-ink">{deleteConfirm.label}</span>? This action cannot be undone.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="border-t border-line p-3.5 bg-surface-2/40 flex items-center justify-end gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={deleteAttendanceMutation.isPending || clearAttendanceMutation.isPending || deleteSelectedMutation.isPending}
+                onClick={() => setDeleteConfirm(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                disabled={deleteAttendanceMutation.isPending || clearAttendanceMutation.isPending || deleteSelectedMutation.isPending}
+                onClick={() => {
+                  if (deleteConfirm.type === "single") {
+                    deleteAttendanceMutation.mutate(deleteConfirm.id);
+                  } else if (deleteConfirm.type === "selected") {
+                    deleteSelectedMutation.mutate(deleteConfirm.ids);
+                  } else {
+                    clearAttendanceMutation.mutate(deleteConfirm.courseCode);
+                  }
+                }}
+                className="bg-rose-600 hover:bg-rose-700 text-white border-rose-600 gap-1.5"
+              >
+                {deleteAttendanceMutation.isPending || clearAttendanceMutation.isPending || deleteSelectedMutation.isPending ? (
+                  <Spinner className="size-3.5" />
+                ) : (
+                  <Trash2 className="size-3.5" />
+                )}
+                Delete
               </Button>
             </div>
           </Card>

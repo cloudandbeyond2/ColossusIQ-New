@@ -272,6 +272,8 @@ import {
   getSectionRoster,
   getAttendanceHistory,
   saveAttendanceSession,
+  deleteAttendanceSession,
+  deleteAllAttendanceSessions,
   scheduleExtraClass,
 } from "./faculty-allocation";
 import {
@@ -2731,6 +2733,20 @@ async function dispatchFaculty(
       records: Array.isArray(rec.records) ? rec.records : [],
     }, session.college, session.sub, session.name);
     return ok({ ok: true, session: saved });
+  }
+
+  // DELETE /faculty/attendance/:id — remove an attendance session
+  if (method === "DELETE" && segs.length === 3 && segs[1] === "attendance") {
+    const removed = await deleteAttendanceSession(segs[2]!, session.college);
+    if (!removed) return notFound();
+    return ok({ ok: true });
+  }
+
+  // DELETE /faculty/attendance — remove all attendance sessions (optionally filtered by courseCode)
+  if (method === "DELETE" && segs.length === 2 && segs[1] === "attendance") {
+    const courseCode = query.get("courseCode") || undefined;
+    const count = await deleteAllAttendanceSessions(session.college, courseCode);
+    return ok({ ok: true, count });
   }
 
   // POST /faculty/question-papers/generate — synthesize question paper with Gemini AI
