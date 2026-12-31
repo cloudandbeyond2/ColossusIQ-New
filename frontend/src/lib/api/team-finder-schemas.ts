@@ -6,9 +6,10 @@ export const TeamCandidateSchema = z.object({
   dept: z.string(),
   skills: z.array(z.string()),
   looking: z.string(),
-  match: z.number(),
+  match: z.number().nullable().optional(),
   bio: z.string().optional(),
   cgpa: z.string().optional(),
+  certificatesCount: z.number().optional(),
 });
 export type TeamCandidate = z.infer<typeof TeamCandidateSchema>;
 
@@ -49,6 +50,7 @@ export const TeamFinderOverviewSchema = z.object({
   stream: z.string().optional().default("engineering"),
   isMedical: z.boolean().optional().default(false),
   role: z.string().optional().default("student"),
+  departments: z.array(z.string()).optional().default([]),
   candidates: z.array(TeamCandidateSchema),
   requests: z.array(TeamRequestItemSchema),
   myProjects: z.array(

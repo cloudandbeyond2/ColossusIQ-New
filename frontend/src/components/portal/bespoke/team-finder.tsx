@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import Link from "next/link";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Users,
@@ -14,6 +15,8 @@ import {
   X,
   UserPlus,
   Send,
+  Award,
+  ArrowUpRight,
 } from "lucide-react";
 import { z } from "zod";
 import { apiFetch } from "@/lib/api/client";
@@ -24,15 +27,6 @@ import {
 import { TemplateSkeleton } from "@/components/modules/shared";
 import { Badge, Button, Card, CardBody, EmptyState } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
-
-const DEPARTMENTS = [
-  "All",
-  "Computer Science & Engineering",
-  "Information Technology",
-  "Electronics & Communication",
-  "Artificial Intelligence & Data Science",
-  "Management Studies",
-] as const;
 
 export function TeamFinderModule() {
   const qc = useQueryClient();
@@ -291,8 +285,8 @@ export function TeamFinderModule() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {displayedCandidates.map((cand) => (
-              <Card key={cand.id} className="transition-all hover:shadow-md">
-                <CardBody className="flex h-full flex-col gap-3.5">
+              <Card key={cand.id} className="flex flex-col transition-all hover:shadow-md">
+                <CardBody className="flex flex-1 flex-col gap-3.5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-teal/10 font-sans text-sm font-bold uppercase text-teal">
@@ -312,41 +306,65 @@ export function TeamFinderModule() {
                         ) : null}
                       </div>
                     </div>
-                    <Badge tone="teal" className="shrink-0 text-[11px]">
-                      {cand.match}% Match
-                    </Badge>
+                    {typeof cand.match === "number" && (
+                      <Badge tone="teal" className="shrink-0 text-[11px]">
+                        {cand.match}% Match
+                      </Badge>
+                    )}
                   </div>
 
                   {cand.bio && <p className="line-clamp-2 text-xs leading-relaxed text-ink-2">{cand.bio}</p>}
 
-                  <div className="flex flex-wrap gap-1.5">
-                    {cand.skills.map((skill) => (
-                      <span
-                        key={skill}
-                        className="rounded-lg border border-line bg-surface-2 px-2 py-0.5 text-xs text-ink-2"
-                      >
-                        {skill}
+                  {cand.skills.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {cand.skills.map((skill) => (
+                        <span
+                          key={skill}
+                          title={skill}
+                          className="max-w-full truncate rounded-lg border border-line bg-surface-2 px-2.5 py-0.5 text-xs text-ink-2"
+                        >
+                          {skill}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs italic text-ink-3">No skills or resume profile added yet.</p>
+                  )}
+
+                  {(cand.certificatesCount ?? 0) > 0 && (
+                    <Link
+                      href={isFaculty ? `/${data.role || "faculty"}/issued-certificates` : "/student/my-certificates"}
+                      className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-teal/25 bg-teal/5 px-2.5 py-1 text-xs font-medium text-teal transition-colors hover:bg-teal/10"
+                    >
+                      <Award className="size-3.5 shrink-0" />
+                      <span>
+                        {cand.certificatesCount} Certificate{cand.certificatesCount === 1 ? "" : "s"}
                       </span>
-                    ))}
+                      <ArrowUpRight className="size-3 shrink-0" />
+                    </Link>
+                  )}
+
+                  <div className="mt-auto space-y-3 pt-1">
+                    {cand.looking && (
+                      <p className="text-xs text-ink-3">
+                        Focus: <span className="font-medium text-ink">{cand.looking}</span>
+                      </p>
+                    )}
+
+                    <Button
+                      variant="secondary"
+                      className="w-full gap-2 text-xs"
+                      onClick={() => {
+                        setInviteModalCandidate(cand);
+                        if (data.myProjects.length > 0) {
+                          setSelectedProjectId(data.myProjects[0]!.id);
+                        }
+                      }}
+                    >
+                      <UserPlus className="size-3.5 text-teal" />
+                      <span>{isFaculty ? "Allocate to Project" : "Invite to Project"}</span>
+                    </Button>
                   </div>
-
-                  <p className="mt-auto text-xs text-ink-3">
-                    Focus: <span className="font-medium text-ink">{cand.looking}</span>
-                  </p>
-
-                  <Button
-                    variant="secondary"
-                    className="w-full gap-2 text-xs"
-                    onClick={() => {
-                      setInviteModalCandidate(cand);
-                      if (data.myProjects.length > 0) {
-                        setSelectedProjectId(data.myProjects[0]!.id);
-                      }
-                    }}
-                  >
-                    <UserPlus className="size-3.5 text-teal" />
-                    <span>{isFaculty ? "Allocate to Project" : "Invite to Project"}</span>
-                  </Button>
                 </CardBody>
               </Card>
             ))}
@@ -354,8 +372,16 @@ export function TeamFinderModule() {
         ))}
 
       {/* TAB 2: ACTIVE CAMPUS REQUESTS */}
-      {activeTab === "requests" && (
-        <div className="grid gap-4 md:grid-cols-2">
+      {activeTab === "requests" &&
+        (filteredRequests.length === 0 ? (
+          <Card className="p-8 text-center border-dashed">
+            <EmptyState
+              title="No active campus team requests"
+              body="Post a team request to find teammates for your project."
+            />
+          </Card>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
           {filteredRequests.map((req) => (
             <Card key={req.id} className="transition-all hover:shadow-md">
               <CardBody className="space-y-4">
@@ -405,8 +431,8 @@ export function TeamFinderModule() {
               </CardBody>
             </Card>
           ))}
-        </div>
-      )}
+          </div>
+        ))}
 
       {/* INVITE TO PROJECT MODAL */}
       {inviteModalCandidate && (
@@ -493,7 +519,7 @@ export function TeamFinderModule() {
           defaultDepartment={myDept}
           departmentOptions={[
             "Any",
-            ...Array.from(new Set([myDept, ...DEPARTMENTS.filter((d) => d !== "All"), ...otherDepartments.filter((d) => d !== "All Other Departments")])),
+            ...Array.from(new Set([myDept, ...(data.departments ?? []), ...otherDepartments.filter((d) => d !== "All Other Departments")])),
           ]}
           onClose={() => setIsPostOpen(false)}
           onSubmit={(req) => postRequestMutation.mutate(req)}

@@ -11,6 +11,7 @@ import { listProjects } from "./projects";
 import { studentStateStore } from "./student-state-store";
 import { sharedState } from "./global-state";
 import { dataBackend } from "@/lib/data";
+import { db } from "@/lib/data/postgres/db";
 import { postgresAddProjectTeammate } from "@/lib/data/postgres/projects";
 import { getStudentAcademicProfile } from "./student-profile";
 import { getStudentsList } from "./students-store";
@@ -228,7 +229,9 @@ export async function getTeamFinderOverview(
     }
   } catch {}
 
-  if (mergedMap.size === 0 || dataBackend() === "memory") {
+  const isPg = dataBackend() === "postgres";
+
+  if (!isPg && mergedMap.size === 0) {
     for (const item of sharedRequests) {
       if (!mergedMap.has(item.id)) mergedMap.set(item.id, item);
     }
@@ -237,39 +240,179 @@ export async function getTeamFinderOverview(
   const requests = [...mergedMap.values()]
     .map((r) => ({
       ...r,
-      applicantsCount:
-        r.id === "req-init-1"
-          ? Math.max(r.applicantsCount ?? 0, 2) + (appCounts.get(r.id) ?? 0)
-          : Math.max(r.applicantsCount ?? 0, appCounts.get(r.id) ?? 0),
+      applicantsCount: Math.max(r.applicantsCount ?? 0, appCounts.get(r.id) ?? 0),
     }))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
+  // Target skills from active team requests & user's projects for real match scoring
+  const targetSkillSet = new Set<string>();
+  for (const r of requests) {
+    for (const sk of r.skillsRequired) {
+      if (sk.trim()) targetSkillSet.add(sk.trim().toLowerCase());
+    }
+  }
+  for (const p of myProjects) {
+    if (p.domain?.trim()) targetSkillSet.add(p.domain.trim().toLowerCase());
+  }
+
+  let departmentsList: string[] = [];
   let candidates: TeamCandidate[] = [];
-  try {
-    const students = await getStudentsList({ collegeId: session.college });
-    if (students && students.length > 0) {
+
+  if (isPg) {
+    try {
+      const t = db();
+      const students = await getStudentsList({ collegeId: session.college });
+
+      // Load real student enrichment (resume analyses, certificates, user notes) and departments from Postgres
+      const studentIds = students.map((s) => s.id).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+      const pgStudents = studentIds.length
+        ? await t.student.findMany({
+            where: { id: { in: studentIds } },
+            select: {
+              id: true,
+              userId: true,
+              collegeId: true,
+              user: { select: { notes: true } },
+              resumeAnalyses: {
+                orderBy: { createdAt: "desc" },
+                take: 1,
+                select: { targetRole: true, result: true },
+              },
+              _count: {
+                select: { certificates: true },
+              },
+            },
+          })
+        : [];
+
+      const pgById = new Map(pgStudents.map((ps) => [ps.id, ps]));
+      const pgUserIds = pgStudents.map((ps) => ps.userId).filter(Boolean);
+      const resumeStates = pgUserIds.length
+        ? await t.studentState.findMany({
+            where: { userId: { in: pgUserIds }, key: "resume" },
+            select: { userId: true, data: true },
+          })
+        : [];
+      const resumeByUserId = new Map(resumeStates.map((rs) => [rs.userId, rs.data]));
+      const collegeUuid = pgStudents[0]?.collegeId;
+      if (collegeUuid) {
+        const deptRows = await t.department.findMany({
+          where: {
+            OR: [
+              { students: { some: { collegeId: collegeUuid } } },
+              { courses: { some: { collegeId: collegeUuid } } },
+            ],
+          },
+          select: { name: true },
+          orderBy: { name: "asc" },
+        });
+        departmentsList = deptRows.map((d) => d.name);
+      }
+
       const isStudent = session.role === "student";
       const selfName = isStudent ? (session.name || "").toLowerCase().trim() : "";
+
       candidates = students
         .filter((s) => !selfName || s.name.toLowerCase().trim() !== selfName)
         .map((s, idx) => {
-          const profile = getCandidateSkills(s.department || "General", isMedical);
+          const pg = pgById.get(s.id);
+          let notes: { skills?: unknown; bio?: string; looking?: string; cgpa?: string | number } = {};
+          try {
+            if (pg?.user?.notes) notes = JSON.parse(pg.user.notes);
+          } catch {}
+
+          const skillSet = new Set<string>();
+          if (Array.isArray(notes.skills)) {
+            for (const sk of notes.skills) {
+              if (typeof sk === "string" && sk.trim()) skillSet.add(sk.trim());
+            }
+          }
+          const resumeData = pg?.userId ? (resumeByUserId.get(pg.userId) as { doc?: { skills?: unknown; summary?: string } } | undefined) : undefined;
+          const resumeDoc = resumeData?.doc;
+          if (Array.isArray(resumeDoc?.skills)) {
+            for (const sk of resumeDoc.skills) {
+              if (typeof sk === "string" && sk.trim()) skillSet.add(sk.trim());
+            }
+          }
+          const latestResume = pg?.resumeAnalyses?.[0];
+          if (latestResume?.result && typeof latestResume.result === "object") {
+            const resObj = latestResume.result as Record<string, unknown>;
+            for (const key of ["skills", "matchedSkills", "extractedSkills", "keySkills", "keywordsFound"]) {
+              const arr = resObj[key];
+              if (Array.isArray(arr)) {
+                for (const sk of arr) {
+                  if (typeof sk === "string" && sk.trim()) skillSet.add(sk.trim());
+                }
+              }
+            }
+          }
+          const skills = Array.from(skillSet).slice(0, 6);
+          const certificatesCount = pg?._count?.certificates ?? 0;
+          const bio =
+            typeof notes.bio === "string" && notes.bio.trim()
+              ? notes.bio.trim()
+              : typeof resumeDoc?.summary === "string" && resumeDoc.summary.trim()
+              ? resumeDoc.summary.trim()
+              : undefined;
+          const looking =
+            typeof notes.looking === "string" && notes.looking.trim()
+              ? notes.looking.trim()
+              : latestResume?.targetRole?.trim() || "";
+          const rawCgpa = s.cgpa || notes.cgpa;
+          const cgpa = rawCgpa !== undefined && rawCgpa !== null && String(rawCgpa).trim() ? String(rawCgpa) : undefined;
+
+          let match: number | null = null;
+          if (targetSkillSet.size > 0 && skills.length > 0) {
+            const matchedCount = skills.filter((sk) => targetSkillSet.has(sk.toLowerCase())).length;
+            if (matchedCount > 0) {
+              match = Math.min(99, Math.round(50 + (matchedCount / targetSkillSet.size) * 50));
+            }
+          }
+
           return {
             id: s.id || `cand-${idx + 1}`,
             name: s.name,
             dept: s.department || (isMedical ? "Anatomy" : "Computer Science & Engineering"),
-            skills: profile.skills,
-            looking: profile.looking,
-            match: Math.min(98, Math.max(78, 95 - ((idx * 3) % 17))),
-            bio: profile.bio,
-            cgpa: String(s.cgpa || "8.5"),
+            skills,
+            looking,
+            match,
+            bio,
+            cgpa,
+            certificatesCount,
           };
         });
-    }
-  } catch {}
+    } catch {}
+  } else {
+    try {
+      const students = await getStudentsList({ collegeId: session.college });
+      if (students && students.length > 0) {
+        const isStudent = session.role === "student";
+        const selfName = isStudent ? (session.name || "").toLowerCase().trim() : "";
+        candidates = students
+          .filter((s) => !selfName || s.name.toLowerCase().trim() !== selfName)
+          .map((s, idx) => {
+            const profile = getCandidateSkills(s.department || "General", isMedical);
+            return {
+              id: s.id || `cand-${idx + 1}`,
+              name: s.name,
+              dept: s.department || (isMedical ? "Anatomy" : "Computer Science & Engineering"),
+              skills: profile.skills,
+              looking: profile.looking,
+              match: Math.min(98, Math.max(78, 95 - ((idx * 3) % 17))),
+              bio: profile.bio,
+              cgpa: String(s.cgpa || "8.5"),
+            };
+          });
+      }
+    } catch {}
 
-  if (candidates.length === 0) {
-    candidates = DEFAULT_CANDIDATES;
+    if (candidates.length === 0) {
+      candidates = DEFAULT_CANDIDATES;
+    }
+  }
+
+  if (departmentsList.length === 0) {
+    departmentsList = Array.from(new Set(candidates.map((c) => c.dept).filter(Boolean))).sort();
   }
 
   return {
@@ -277,6 +420,7 @@ export async function getTeamFinderOverview(
     stream,
     isMedical,
     role: session.role || "student",
+    departments: departmentsList,
     candidates,
     requests,
     myProjects,
