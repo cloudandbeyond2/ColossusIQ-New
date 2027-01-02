@@ -184,6 +184,8 @@ export function ProjectsModule({ role }: { role: Role }) {
   const staffQuery = useQuery({
     queryKey: ["staff", role],
     queryFn: () => apiFetch("/api/v1/modules/staff", StaffQuerySchema),
+    // Only the student project creation form uses mentor choices.
+    enabled: role === "student",
     staleTime: 60_000,
   });
 

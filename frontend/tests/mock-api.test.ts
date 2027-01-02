@@ -610,9 +610,15 @@ describe("Campus hackathons API and team registration", () => {
 });
 
 describe("Academic calendar API and dynamic live management", () => {
-  it("fetches academic calendar overview with semester info, KPIs and seeded milestones", async () => {
+  it.each([
+    ["2026-09-15", "Odd Semester 2026–27"],
+    ["2027-01-02", "Even Semester 2026–27"],
+  ])("fetches academic calendar overview, KPIs and seeded milestones on %s", async (date, term) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(date + "T06:00:00Z"));
     const instSession = session("institution");
-    const res = await dispatch("GET", ["academic-calendar"], undefined, instSession, new URLSearchParams());
+    const res = await dispatch("GET", ["academic-calendar"], undefined, instSession, new URLSearchParams())
+      .finally(() => vi.useRealTimers());
     expect(res.status).toBe(200);
     const body = res.body as {
       semester: { name: string; currentWeek: number; totalWeeks: number };
@@ -620,7 +626,7 @@ describe("Academic calendar API and dynamic live management", () => {
       items: Array<{ id: string; title: string; tag: string; date: string }>;
       canManage: boolean;
     };
-    expect(body.semester.name).toContain("Odd Semester");
+    expect(body.semester.name).toBe(term);
     expect(body.kpis.totalEvents).toBeGreaterThanOrEqual(7);
     expect(body.items.some((i) => i.title.includes("Gandhi Jayanti"))).toBe(true);
     expect(body.items.some((i) => i.tag === "Assessment")).toBe(true);

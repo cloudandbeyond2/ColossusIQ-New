@@ -299,6 +299,16 @@ describe.skipIf(!url)("PostgreSQL backend", { timeout: 30_000 }, () => {
     });
   });
 
+  describe("faculty portal", () => {
+    it("loads teaching data on a migrated database without staff directory access", async () => {
+      const faculty = await as("faculty@ait.edu.in", "faculty", "COL-1001");
+      for (const path of ["home/faculty", "faculty/me/allocations", "question-bank/folders", "projects"]) {
+        expect((await call("GET", path, faculty)).status, path).toBe(200);
+      }
+      expect((await call("GET", "modules/staff", faculty)).status).toBe(403);
+    });
+  });
+
   describe("sign-in", () => {
     it.skipIf(PASSWORD.length < 8)("checks the password, the role in that college, and locks after 5 failures", async () => {
       const ok = await m.accounts.authenticate({ email: "hod@ait.edu.in", password: PASSWORD, role: "hod", college: "COL-1001" });
