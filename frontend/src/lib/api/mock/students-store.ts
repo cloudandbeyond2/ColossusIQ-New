@@ -193,7 +193,7 @@ export async function getStudentsList(opts?: StudentFilters): Promise<StudentRec
         readiness,
         signal,
         email: s.user.email,
-        phone: s.college.phone,
+        phone: meta.phone ?? s.college.phone,
         collegeId: s.college.publicId,
         collegeName: s.college.name,
         createdAt: s.createdAt.toISOString(),
@@ -274,16 +274,20 @@ export async function getStudentById(id: string): Promise<StudentRecord | null> 
       include: { user: true, college: true, department: true },
     });
     if (!s) return null;
+    let meta: Partial<StudentInput> = {};
+    try {
+      if (s.user.notes) meta = JSON.parse(s.user.notes);
+    } catch {}
     return {
       id: s.id,
       name: s.user.fullName,
       roll: s.rollNo,
-      section: `${s.department.name.includes("Computer") ? "CSE" : "ENG"}-A`,
-      cgpa: 8.0,
-      readiness: 75,
-      signal: "None",
+      section: meta.section || `${s.department.name.includes("Computer") ? "CSE" : "ENG"}-A`,
+      cgpa: meta.cgpa ?? 8.0,
+      readiness: meta.readiness ?? 75,
+      signal: meta.signal || "None",
       email: s.user.email,
-      phone: s.college.phone,
+      phone: meta.phone ?? s.college.phone,
       collegeId: s.college.publicId,
       collegeName: s.college.name,
       createdAt: s.createdAt.toISOString(),
@@ -373,10 +377,11 @@ export async function createStudent(
 
     const meta = {
       section: cleanText(input.section || "CSE-A", 30).trim().toUpperCase(),
-    department: input.department ? cleanText(input.department, 80).trim() : undefined,
+      department: input.department ? cleanText(input.department, 80).trim() : undefined,
       cgpa: Math.round(Number(input.cgpa || 7.5) * 100) / 100,
       readiness: Math.min(100, Math.max(0, Math.round(Number(input.readiness || 60)))),
       signal: input.signal || "None",
+      ...(input.phone ? { phone: cleanText(input.phone, 20).trim() } : {}),
     };
 
     // Ensure user exists
@@ -452,7 +457,7 @@ export async function createStudent(
       readiness: meta.readiness,
       signal: meta.signal,
       email: student.user.email,
-      phone: input.phone ? cleanText(input.phone, 20).trim() : undefined,
+      phone: meta.phone ?? student.college.phone,
       collegeId: student.college.publicId,
       collegeName: student.college.name,
       createdAt: student.createdAt.toISOString(),
@@ -600,6 +605,7 @@ export async function updateStudent(
     if (data.cgpa !== undefined) meta.cgpa = Math.round(Number(data.cgpa) * 100) / 100;
     if (data.readiness !== undefined) meta.readiness = Math.min(100, Math.max(0, Math.round(Number(data.readiness))));
     if (data.signal !== undefined) meta.signal = data.signal;
+    if (data.phone !== undefined) meta.phone = cleanText(data.phone, 20).trim();
 
     await t.user.update({
       where: { id: student.userId },
@@ -624,7 +630,7 @@ export async function updateStudent(
       readiness: finalReadiness,
       signal: finalSignal,
       email: data.email ? cleanText(data.email, 120).trim() : student.user.email,
-      phone: data.phone ? cleanText(data.phone, 20).trim() : undefined,
+      phone: meta.phone ?? student.college.phone,
       collegeId: student.college.publicId,
       collegeName: student.college.name,
       department: deptName,

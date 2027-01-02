@@ -862,6 +862,8 @@ export function StudentsModule({ role }: { role: Role }) {
                   <th className="px-4 py-3">CGPA</th>
                   <th className="px-4 py-3">Career Readiness</th>
                   <th className="px-4 py-3">Support Signal</th>
+                  <th className="px-4 py-3">Email</th>
+                  <th className="px-4 py-3">Phone</th>
                   {canManage && <th className="px-4 py-3 text-right">Actions</th>}
                 </tr>
               </thead>
@@ -982,6 +984,18 @@ export function StudentsModule({ role }: { role: Role }) {
                         >
                           {student.signal}
                         </Badge>
+                      </td>
+
+                      {/* Email */}
+                      <td className="px-4 py-3.5 text-xs text-ink-2">
+                        <span className="truncate block max-w-[190px]" title={student.email || ""}>
+                          {student.email || "–"}
+                        </span>
+                      </td>
+
+                      {/* Phone */}
+                      <td className="px-4 py-3.5 text-xs text-ink-2 font-mono">
+                        {student.phone || "–"}
                       </td>
 
                       {/* Actions: Edit & Delete */}
@@ -1287,6 +1301,17 @@ export function StudentsModule({ role }: { role: Role }) {
                   </Field>
                 </div>
 
+                <Field label="Phone" htmlFor="inp-phone">
+                  <input
+                    id="inp-phone"
+                    type="tel"
+                    value={newStudent.phone || ""}
+                    onChange={(e) => setNewStudent({ ...newStudent, phone: e.target.value })}
+                    placeholder="e.g. 9876543210"
+                    className={inputClass}
+                  />
+                </Field>
+
                 <div className="flex justify-end gap-2 pt-3 border-t border-line">
                   <Button
                     type="button"
@@ -1543,18 +1568,42 @@ export function StudentsModule({ role }: { role: Role }) {
                 </Field>
               </div>
 
-              <Field label="Support Signal" htmlFor="edit-sig">
-                <select
-                  id="edit-sig"
-                  value={editingStudent.signal}
-                  onChange={(e) => setEditingStudent({ ...editingStudent, signal: e.target.value as StudentItem["signal"] })}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field label="Support Signal" htmlFor="edit-sig">
+                  <select
+                    id="edit-sig"
+                    value={editingStudent.signal}
+                    onChange={(e) => setEditingStudent({ ...editingStudent, signal: e.target.value as StudentItem["signal"] })}
+                    className={inputClass}
+                  >
+                    <option value="None">None</option>
+                    <option value="Review suggested">Review suggested</option>
+                    <option value="At risk">At risk</option>
+                    <option value="High performer">High performer</option>
+                  </select>
+                </Field>
+
+                <Field label="Email Address" htmlFor="edit-email">
+                  <input
+                    id="edit-email"
+                    type="email"
+                    value={editingStudent.email || ""}
+                    onChange={(e) => setEditingStudent({ ...editingStudent, email: e.target.value })}
+                    placeholder={emailPlaceholder}
+                    className={inputClass}
+                  />
+                </Field>
+              </div>
+
+              <Field label="Phone" htmlFor="edit-phone">
+                <input
+                  id="edit-phone"
+                  type="tel"
+                  value={editingStudent.phone || ""}
+                  onChange={(e) => setEditingStudent({ ...editingStudent, phone: e.target.value })}
+                  placeholder="e.g. 9876543210"
                   className={inputClass}
-                >
-                  <option value="None">None</option>
-                  <option value="Review suggested">Review suggested</option>
-                  <option value="At risk">At risk</option>
-                  <option value="High performer">High performer</option>
-                </select>
+                />
               </Field>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-line">
