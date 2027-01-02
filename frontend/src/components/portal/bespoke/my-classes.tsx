@@ -41,6 +41,7 @@ import {
   inputClass,
 } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
+import { ATTENDANCE_PERIODS, istToday, newRegister, periodTime, type AttendanceMark } from "@/lib/attendance";
 import type { AllocatedClassSection, StudentRosterItem, AttendanceSessionRecord, FacultyAllocationProfile } from "@/lib/api/mock/faculty-allocation";
 
 /* ── Tab Keys ────────────────────────────────────────────────────────────── */
@@ -75,7 +76,7 @@ export function MyClassesModule({}: { role?: Role }) {
   const [deleteConfirm, setDeleteConfirm] = useState<
     | { type: "single"; id: string; label: string }
     | { type: "selected"; ids: string[]; label: string }
-    | { type: "all"; courseCode: string; label: string }
+    | { type: "all"; section: string; label: string }
     | null
   >(null);
   const [selectedHistoryIds, setSelectedHistoryIds] = useState<string[]>([]);
@@ -125,7 +126,7 @@ export function MyClassesModule({}: { role?: Role }) {
   const studentsRoster = useMemo(() => rosterData?.students ?? [], [rosterData]);
 
   /* ── 4. Interactive Attendance Marker State ──────────────────────────────── */
-  const [attendanceDate, setAttendanceDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [attendanceDate, setAttendanceDate] = useState(() => istToday());
   const [attendancePeriod, setAttendancePeriod] = useState(1);
   const [attendanceTopic, setAttendanceTopic] = useState("");
   const [rosterSearch, setRosterSearch] = useState("");
@@ -137,10 +138,8 @@ export function MyClassesModule({}: { role?: Role }) {
   const [historyPageSize, setHistoryPageSize] = useState(10);
   const [historyPage, setHistoryPage] = useKeyedState(JSON.stringify([historySearch, historySectionFilter, historyPageSize]), 1);
 
-  const initialMarks = useMemo(() => Object.fromEntries(
-    (rosterData?.students ?? []).map((s) => [s.id, s.status || "Present"])
-  ), [rosterData]);
-  const [attendanceMarks, setAttendanceMarks] = useKeyedState<Record<string, "Present" | "Absent" | "Late" | "OD">>(rosterData, initialMarks);
+  const initialMarks = useMemo(() => newRegister(rosterData?.students ?? []), [rosterData]);
+  const [attendanceMarks, setAttendanceMarks] = useKeyedState<Record<string, AttendanceMark>>(rosterData, initialMarks);
 
   // Attendance status counts
   const attendanceStats = useMemo(() => {
@@ -199,7 +198,7 @@ export function MyClassesModule({}: { role?: Role }) {
           courseTitle: currentSec.courseTitle,
           section: currentSec.section,
           date: attendanceDate,
-          timeSlot: `${attendancePeriod === 1 ? "09:00 - 10:00" : attendancePeriod === 2 ? "10:00 - 11:00" : "11:15 - 12:15"}`,
+          timeSlot: periodTime(attendancePeriod),
           period: attendancePeriod,
           topicTaught: attendanceTopic.trim() || `${currentSec.shortName} Lecture Session`,
           totalStudents: studentsRoster.length,
@@ -267,8 +266,8 @@ export function MyClassesModule({}: { role?: Role }) {
   });
 
   const clearAttendanceMutation = useMutation({
-    mutationFn: (courseCode?: string) => {
-      const qs = courseCode && courseCode !== "all" ? `?courseCode=${encodeURIComponent(courseCode)}` : "";
+    mutationFn: (section: string) => {
+      const qs = section !== "all" ? `?section=${encodeURIComponent(section)}` : "";
       return apiFetch(`/api/v1/faculty/attendance${qs}`, z.object({ ok: z.boolean(), count: z.number().optional() }), {
         method: "DELETE",
       });
@@ -1048,6 +1047,7 @@ export function MyClassesModule({}: { role?: Role }) {
                 <input
                   type="date"
                   value={attendanceDate}
+                  max={istToday()}
                   onChange={(e) => setAttendanceDate(e.target.value)}
                   className={cn(inputClass, "mt-1.5 text-xs")}
                 />
@@ -1060,11 +1060,9 @@ export function MyClassesModule({}: { role?: Role }) {
                   onChange={(e) => setAttendancePeriod(Number(e.target.value))}
                   className={cn(inputClass, "mt-1.5 text-xs")}
                 >
-                  <option value={1}>Period 1 (09:00 - 10:00)</option>
-                  <option value={2}>Period 2 (10:00 - 11:00)</option>
-                  <option value={3}>Period 3 (11:15 - 12:15)</option>
-                  <option value={4}>Period 4 (13:15 - 14:15)</option>
-                  <option value={5}>Period 5 (14:15 - 15:15)</option>
+                  {ATTENDANCE_PERIODS.map((p) => (
+                    <option key={p.period} value={p.period}>Period {p.period} ({p.time})</option>
+                  ))}
                 </select>
               </div>
 
@@ -1537,7 +1535,7 @@ export function MyClassesModule({}: { role?: Role }) {
                       historySectionFilter === "all"
                         ? `all ${attendanceSessions.length} attendance record(s)`
                         : `all attendance records for ${historySectionFilter}`;
-                    setDeleteConfirm({ type: "all", courseCode: historySectionFilter, label: scopeLabel });
+                    setDeleteConfirm({ type: "all", section: historySectionFilter, label: scopeLabel });
                   }
                 }}
                 className="text-xs gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/60 border-rose-300 dark:border-rose-800"
@@ -1787,6 +1785,7 @@ export function MyClassesModule({}: { role?: Role }) {
                   <input
                     type="date"
                     value={attendanceDate}
+                    max={istToday()}
                     onChange={(e) => setAttendanceDate(e.target.value)}
                     className={cn(inputClass, "mt-1 text-xs")}
                   />
@@ -1798,11 +1797,9 @@ export function MyClassesModule({}: { role?: Role }) {
                     onChange={(e) => setAttendancePeriod(Number(e.target.value))}
                     className={cn(inputClass, "mt-1 text-xs")}
                   >
-                    <option value={1}>Period 1 (09:00 - 10:00)</option>
-                    <option value={2}>Period 2 (10:00 - 11:00)</option>
-                    <option value={3}>Period 3 (11:15 - 12:15)</option>
-                    <option value={4}>Period 4 (13:15 - 14:15)</option>
-                    <option value={5}>Period 5 (14:15 - 15:15)</option>
+                    {ATTENDANCE_PERIODS.map((p) => (
+                      <option key={p.period} value={p.period}>Period {p.period} ({p.time})</option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -2211,7 +2208,7 @@ export function MyClassesModule({}: { role?: Role }) {
                   } else if (deleteConfirm.type === "selected") {
                     deleteSelectedMutation.mutate(deleteConfirm.ids);
                   } else {
-                    clearAttendanceMutation.mutate(deleteConfirm.courseCode);
+                    clearAttendanceMutation.mutate(deleteConfirm.section);
                   }
                 }}
                 className="bg-rose-600 hover:bg-rose-700 text-white border-rose-600 gap-1.5"

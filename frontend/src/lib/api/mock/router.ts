@@ -1,4 +1,5 @@
 import "server-only";
+import { AttendanceInput } from "@/lib/api/attendance-schemas";
 import { z } from "zod";
 import type { SessionPayload } from "@/lib/auth/session";
 import { can, canManageStudentDirectory, ROLES } from "@/lib/auth/roles";
@@ -2688,6 +2689,13 @@ async function dispatchFaculty(
   session: SessionPayload,
   query: URLSearchParams
 ): Promise<MockResult> {
+  // /faculty and /faculty/:id are the staff directory; everything else under /faculty is teaching work.
+  const isTeaching = ["me", "classes", "attendance", "question-papers", "analytics", "remedial"].includes(segs[1] ?? "");
+  const allowed = isTeaching
+    ? can(session.role, "courses:manage")
+    : can(session.role, "department:manage") || can(session.role, "users:manage");
+  if (!allowed) return forbidden();
+
   // GET /faculty/me/allocations or GET /faculty/classes — faculty subject & section allocations
   if (
     (method === "GET" && segs.length === 3 && segs[1] === "me" && segs[2] === "allocations") ||
@@ -2710,28 +2718,14 @@ async function dispatchFaculty(
 
   // POST /faculty/attendance — record attendance session in PostgreSQL
   if (method === "POST" && segs.length === 2 && segs[1] === "attendance") {
-    const rec = rawBody as Partial<Parameters<typeof saveAttendanceSession>[0]>;
-    if (!rec?.sectionId || !rec?.date) {
-      return err(400, "invalid_body", "sectionId and date are required");
+    const parsed = AttendanceInput.safeParse(rawBody);
+    if (!parsed.success) {
+      return err(400, "invalid_body", parsed.error.issues[0]?.message ?? "Check the attendance details.");
     }
-    const saved = await saveAttendanceSession({
-      sectionId: String(rec.sectionId),
-      courseCode: String(rec.courseCode || ""),
-      courseTitle: String(rec.courseTitle || ""),
-      section: String(rec.section || ""),
-      date: String(rec.date),
-      timeSlot: String(rec.timeSlot || "09:00 - 10:00"),
-      period: Number(rec.period || 1),
-      topicTaught: String(rec.topicTaught || "Lecture Topic"),
-      totalStudents: Number(rec.totalStudents || 60),
-      presentCount: Number(rec.presentCount || 0),
-      absentCount: Number(rec.absentCount || 0),
-      lateCount: Number(rec.lateCount || 0),
-      odCount: Number(rec.odCount || 0),
-      attendancePercent: Number(rec.attendancePercent || 0),
-      absentRolls: Array.isArray(rec.absentRolls) ? rec.absentRolls : [],
-      records: Array.isArray(rec.records) ? rec.records : [],
-    }, session.college, session.sub, session.name);
+    const saved = await saveAttendanceSession(parsed.data, session.college, session.sub, session.name);
+    if (!saved) {
+      return err(409, "conflict", "Attendance is already saved for this class, date and period. Delete that record first to mark it again.");
+    }
     return ok({ ok: true, session: saved });
   }
 
@@ -2742,10 +2736,10 @@ async function dispatchFaculty(
     return ok({ ok: true });
   }
 
-  // DELETE /faculty/attendance — remove all attendance sessions (optionally filtered by courseCode)
+  // DELETE /faculty/attendance — remove all attendance sessions (optionally filtered by courseCode or section)
   if (method === "DELETE" && segs.length === 2 && segs[1] === "attendance") {
     const courseCode = query.get("courseCode") || undefined;
-    const count = await deleteAllAttendanceSessions(session.college, courseCode);
+    const count = await deleteAllAttendanceSessions(session.college, courseCode, query.get("section") || undefined);
     return ok({ ok: true, count });
   }
 
@@ -2889,11 +2883,6 @@ async function dispatchFaculty(
     const courseTitle = data?.courseTitle ? String(data.courseTitle) : undefined;
     const worksheet = await generateAiRemedialWorksheet(topic, unit, courseTitle);
     return ok({ ok: true, worksheet });
-  }
-
-  // Only roles with department:manage or users:manage may manage faculty
-  if (!can(session.role, "department:manage") && !can(session.role, "users:manage") && !can(session.role, "student:read-any")) {
-    return forbidden();
   }
 
   const collegeId = session.college === ALL_COLLEGES ? query.get("college") || null : session.college;

@@ -900,12 +900,13 @@ export async function getAttendanceHistory(sectionId?: string, collegeScope?: st
   return [...store];
 }
 
+/** Saves a register, or returns null when that class, date and period already has one. */
 export async function saveAttendanceSession(
   record: Omit<AttendanceSessionRecord, "id" | "createdAt">,
   collegeScope?: string,
   facultyId?: string,
   facultyName?: string
-): Promise<AttendanceSessionRecord> {
+): Promise<AttendanceSessionRecord | null> {
   const newId = `att-rec-${Date.now()}`;
   const fullRecord: AttendanceSessionRecord = {
     ...record,
@@ -913,14 +914,19 @@ export async function saveAttendanceSession(
     createdAt: new Date().toISOString(),
   };
 
-  const store = getAttendanceStore();
-  const updatedStore = [fullRecord, ...store];
-  setAttendanceStore(updatedStore);
-
   if (dataBackend() === "postgres") {
     try {
       const t = db();
       const collegeUuid = await resolveCollegeUuid(t, collegeScope);
+
+      // Held until the request's transaction ends, so two simultaneous saves cannot both pass the check below.
+      const slotKey = ["attendance", collegeUuid, record.sectionId, record.date, record.period].join("|");
+      await t.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${slotKey}, 0))`;
+      const existing = await t.attendanceSession.findFirst({
+        where: { collegeId: collegeUuid, sectionId: record.sectionId, classDate: new Date(`${record.date}T00:00:00Z`), period: record.period },
+        select: { id: true },
+      });
+      if (existing) return null;
 
       const inserted = await t.$queryRaw<Array<{ id: string }>>`
         INSERT INTO attendance_sessions (
@@ -965,7 +971,10 @@ export async function saveAttendanceSession(
       `;
 
       const sessionDbId = inserted[0]?.id;
-      if (sessionDbId && record.records && record.records.length > 0) {
+      if (!sessionDbId) throw new Error("Missing saved attendance session ID");
+      // History and deletion use the database UUID, not the public display ID.
+      fullRecord.id = sessionDbId;
+      if (record.records && record.records.length > 0) {
         for (const sr of record.records) {
           await t.$executeRaw`
             INSERT INTO attendance_records (
@@ -988,7 +997,12 @@ export async function saveAttendanceSession(
       }
     } catch (e) {
       console.warn("[faculty-allocation] Error saving attendance to PostgreSQL:", e);
+      throw e;
     }
+  } else {
+    const store = getAttendanceStore();
+    if (store.some((s) => s.sectionId === record.sectionId && s.date === record.date && s.period === record.period)) return null;
+    setAttendanceStore([fullRecord, ...store]);
   }
 
   // Update section average attendance dynamically in allocation table
@@ -1028,7 +1042,7 @@ export async function deleteAttendanceSession(id: string, collegeScope?: string)
   return true;
 }
 
-export async function deleteAllAttendanceSessions(collegeScope?: string, courseCode?: string): Promise<number> {
+export async function deleteAllAttendanceSessions(collegeScope?: string, courseCode?: string, section?: string): Promise<number> {
   if (dataBackend() === "postgres") {
     const t = db();
     const collegeUuid = await resolveCollegeUuid(t, collegeScope);
@@ -1036,6 +1050,7 @@ export async function deleteAllAttendanceSessions(collegeScope?: string, courseC
       where: {
         ...(collegeUuid ? { collegeId: collegeUuid } : {}),
         ...(courseCode && courseCode !== "all" ? { courseCode } : {}),
+        ...(section ? { sectionName: { equals: section, mode: "insensitive" as const } } : {}),
       },
     });
     return res.count;
@@ -1043,12 +1058,11 @@ export async function deleteAllAttendanceSessions(collegeScope?: string, courseC
 
   const store = getAttendanceStore();
   const before = store.length;
-  if (courseCode && courseCode !== "all") {
-    for (let i = store.length - 1; i >= 0; i--) {
-      if (store[i]?.courseCode === courseCode) store.splice(i, 1);
-    }
-  } else {
-    store.splice(0, store.length);
+  for (let i = store.length - 1; i >= 0; i--) {
+    const s = store[i]!;
+    const courseMatches = !courseCode || courseCode === "all" || s.courseCode === courseCode;
+    const sectionMatches = !section || s.section.toLowerCase() === section.toLowerCase();
+    if (courseMatches && sectionMatches) store.splice(i, 1);
   }
   return before - store.length;
 }
