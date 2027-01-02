@@ -300,6 +300,28 @@ describe.skipIf(!url)("PostgreSQL backend", { timeout: 30_000 }, () => {
   });
 
   describe("faculty portal", () => {
+    it("returns an attendance ID usable immediately for history and scoped deletion", async () => {
+      const faculty = await as("faculty@ait.edu.in", "faculty", "COL-1001");
+      const other = await as("faculty@kaveri.ac.in", "faculty", "COL-1002");
+      const created = await call("POST", "faculty/attendance", faculty, {
+        sectionId: "CSE-A", section: "A", courseCode: "CS101", date: "2026-10-01",
+        topicTaught: "Indexing", totalStudents: 1, presentCount: 1, attendancePercent: 100,
+        records: [{ rollNo: "ITEST1", name: "Integration Student 1", status: "Present" }],
+      });
+      expect(created.status).toBe(200);
+      const { session: { id } } = created.body as { session: { id: string } };
+      const path = `faculty/attendance/${id}`;
+      expect((await call("DELETE", path, other)).status).toBe(404);
+      const history = await call("GET", "faculty/attendance", faculty);
+      expect(history.body).toMatchObject({
+        sessions: expect.arrayContaining([expect.objectContaining({ id, topicTaught: "Indexing" })]),
+      });
+      expect(await m.prisma().attendanceRecord.count({ where: { sessionId: id } })).toBe(1);
+      expect((await call("DELETE", path, faculty)).status).toBe(200);
+      expect(await m.prisma().attendanceRecord.count({ where: { sessionId: id } })).toBe(0);
+      expect((await call("DELETE", path, faculty)).status).toBe(404);
+    });
+
     it("loads teaching data on a migrated database without staff directory access", async () => {
       const faculty = await as("faculty@ait.edu.in", "faculty", "COL-1001");
       for (const path of ["home/faculty", "faculty/me/allocations", "question-bank/folders", "projects"]) {
