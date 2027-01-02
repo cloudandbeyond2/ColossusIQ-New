@@ -1,5 +1,7 @@
+import { hash } from "@node-rs/argon2";
 import { cleanText } from "@/lib/security/sanitize";
 import { dataBackend } from "@/lib/data";
+import { ARGON2 } from "@/lib/data/postgres/auth";
 import { db } from "@/lib/data/postgres/db";
 import { streamOfType } from "@/config/streams";
 
@@ -267,6 +269,42 @@ function isUuid(str: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
 }
 
+/** Ensure a student user has a student roleAssignment and (in dev) a DEV_PASSWORD credential. */
+async function ensureStudentAccountAccess(
+  t: ReturnType<typeof db>,
+  userId: string,
+  collegeId: string,
+  departmentId: number
+): Promise<void> {
+  const existingRole = await t.roleAssignment.findFirst({
+    where: { userId, role: "student", collegeId },
+    select: { id: true, departmentId: true },
+  });
+  if (!existingRole) {
+    await t.roleAssignment.create({
+      data: { userId, role: "student", collegeId, departmentId },
+    });
+  } else if (existingRole.departmentId !== departmentId) {
+    await t.roleAssignment.update({
+      where: { id: existingRole.id },
+      data: { departmentId },
+    });
+  }
+
+  if (process.env.DEV_PASSWORD && process.env.NODE_ENV !== "production") {
+    const existingCred = await t.userCredential.findUnique({
+      where: { userId },
+      select: { userId: true },
+    });
+    if (!existingCred) {
+      const passwordHash = await hash(process.env.DEV_PASSWORD, ARGON2);
+      await t.userCredential.create({
+        data: { userId, passwordHash },
+      });
+    }
+  }
+}
+
 export async function getStudentById(id: string): Promise<StudentRecord | null> {
   if (dataBackend() === "postgres") {
     const s = await db().student.findFirst({
@@ -278,6 +316,7 @@ export async function getStudentById(id: string): Promise<StudentRecord | null> 
     try {
       if (s.user.notes) meta = JSON.parse(s.user.notes);
     } catch {}
+
     return {
       id: s.id,
       name: s.user.fullName,
@@ -446,6 +485,8 @@ export async function createStudent(
       });
     }
 
+    await ensureStudentAccountAccess(t, user.id, college.id, dept.id);
+
     return {
       id: student.id,
       name: student.user.fullName,
@@ -498,6 +539,7 @@ export async function importStudents(
       const rec = await createStudent(item, collegeId);
       created.push(rec);
     }
+
     return { imported: created.length, students: created };
   }
 
@@ -588,11 +630,8 @@ export async function updateStudent(
       },
     });
 
-    if (deptId !== student.departmentId && student.userId) {
-      await t.roleAssignment.updateMany({
-        where: { userId: student.userId, role: "student", collegeId: student.collegeId },
-        data: { departmentId: deptId },
-      });
+    if (student.userId) {
+      await ensureStudentAccountAccess(t, student.userId, student.collegeId, deptId);
     }
 
     let meta: Partial<StudentInput> = {};
